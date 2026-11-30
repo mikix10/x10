@@ -72,10 +72,19 @@ jobs:
         run: docker run --rm "$IMAGE:${{ github.sha }}" --skip-network
 
       - name: Rendre la taille construite
+        # Au journal ET au resume. Le resume se lit dans l'interface ; le
+        # journal est le seul des deux qu'on recupere en ligne de commande,
+        # et c'est par la que la mesure revient dans une note. Releve le
+        # 30/11/2026 : la taille n'allait qu'au resume, donc nulle part
+        # d'exploitable.
         env:
           IMAGE: x10-verifier
         run: |
           TAILLE=$(docker image inspect --format='{{.Size}}' "$IMAGE:${{ github.sha }}")
-          echo "### Image construite, non publiee" >> "$GITHUB_STEP_SUMMARY"
-          echo '' >> "$GITHUB_STEP_SUMMARY"
-          echo "Taille : $((TAILLE / 1024 / 1024)) Mio" >> "$GITHUB_STEP_SUMMARY"
+          MESSAGE="Taille : $((TAILLE / 1024 / 1024)) Mio"
+          echo "$MESSAGE"
+          {
+            echo "### Image construite, non publiee"
+            echo ''
+            echo "$MESSAGE"
+          } >> "$GITHUB_STEP_SUMMARY"
