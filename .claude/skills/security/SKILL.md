@@ -27,9 +27,7 @@ Document vivant, à compléter au fil des sources et des moyens d'accès intégr
 
 ### Identifiants personnels — un angle mort distinct
 
-`gitleaks` traque des **secrets**. Une adresse de messagerie ou un chemin de répertoire personnel n'en est pas un : il les laisse passer, et le *push protection* de GitHub aussi. Ce ne sont pourtant pas des informations anodines sur un dépôt public, dont l'historique est permanent.
-
-Le hook `no-personal-identifiers` comble cet angle mort. Voir le skill `commit`.
+`gitleaks` traque des **secrets** ; une adresse de messagerie ou un chemin nominatif n'en est pas un, donc il les laisse passer. Le hook `no-personal-identifiers` comble cet angle mort — **le raisonnement et le motif sont dans le skill `commit`**, et ne se redisent pas ici.
 
 La configuration personnelle du mainteneur — identité, chemins, outillage du poste — vit dans un `CLAUDE.local.md` non versionné, jamais dans `AGENTS.md` ni dans un skill.
 
@@ -122,9 +120,8 @@ La marche à suivre : avis de sécurité GitHub (GHSA) en mode privé, correctif
 
 ## 5. En place depuis
 
-- **Dependabot** et **CodeQL** sont actifs depuis le 12/10/2026, la condition posée ici — du code métier plutôt que des ébauches — étant remplie. Dependabot couvre `github-actions` et `uv`, en groupes relus ensemble et majeures isolées ; CodeQL analyse `python` **et** `actions`, cette seconde langue vérifiant nos propres workflows.
+- **Dependabot** et **CodeQL** sont actifs depuis le 09/10/2026 (`e449c02`), la condition posée ici — du code métier plutôt que des ébauches — étant remplie. Dependabot couvre `github-actions` et `uv`, en groupes relus ensemble et majeures isolées ; CodeQL analyse `python` **et** `actions`, cette seconde langue vérifiant nos propres workflows.
 
 ## 6. À mettre en place plus tard
 
 - **SECURITY.md** : politique de divulgation publique, à écrire au moment de la première publication PyPI, quand le projet aura des utilisateurs à qui s'adresser.
-- **Montée de version des actions GitHub** : `checkout` et `upload-artifact` sont en v4, `setup-uv` en v5, alors que v7 et v10 existent. Épinglés sur SHA donc immuables, mais en retard. À traiter comme un changement fonctionnel à part entière, testé, pas glissé dans un commit de sécurité.
