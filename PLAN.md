@@ -184,10 +184,14 @@ absents — emprises géographiques, séries temporelles, qualité.
 
 ## Le travail en vol
 
-**Relevé le 26/11/2026.** Une branche porte du travail commité et jamais
-proposé : `feat/image-de-verification`, du 24/11 — 413 lignes, un
-`Dockerfile` à base épinglée par empreinte, un manifeste de Job, un
-vérificateur et son workflow de construction.
+**Relevé le 26/11/2026, à jour au 30/11.** Une branche porte du travail
+commité et jamais proposé : `feat/sonde-de-deploiement` — 331 lignes en
+quatre fichiers, une sonde de vérification de déploiement, un `Dockerfile`
+à base épinglée par empreinte et un manifeste de `Job`.
+
+Son workflow de construction, lui, est sur `main` depuis le 30/11 :
+déclenchement manuel seul, aucun registre, aucune image publiée. Un premier
+lancement rend 147 Mio et cinq contrôles passés.
 
 > **Pourquoi cette ligne existe.** Le 26/11, une analyse de l'état du dépôt a
 > conclu qu'aucun `Dockerfile` n'existait. C'était vrai de `main` et faux du
