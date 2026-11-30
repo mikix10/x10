@@ -27,6 +27,7 @@ dependencies = [
   "x10-catalog",
   "x10-connectors",
   "x10-models",
+  "x10-storage",
 ]
 
 [project.optional-dependencies]
@@ -44,6 +45,7 @@ Repository = "https://github.com/mikix10/x10"
 x10-catalog = { workspace = true }
 x10-connectors = { workspace = true }
 x10-models = { workspace = true }
+x10-storage = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/x10_client"]

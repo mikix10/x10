@@ -12,6 +12,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from x10_storage import StorageAdapter, open_storage
+
 
 class MissingConfiguration(RuntimeError):
     """Un réglage obligatoire n'est pas dans l'environnement."""
@@ -38,9 +40,27 @@ class Settings:
     #: Où accumuler les comptes rendus, pour en déduire la disponibilité.
     state: Path
 
+    #: **Où vit le journal des exécutions, et c'est une autre notion que
+    #: `state`.** `state` est un dossier local ; le journal est un
+    #: emplacement, qui peut n'avoir aucun chemin — d'où la chaîne. Les
+    #: confondre reviendrait à promettre un `Path` là où un magasin
+    #: d'objets n'en a pas, et la promesse se romprait à l'exécution.
+    #: Vide, le journal est le dossier d'état : le comportement local ne
+    #: change pas.
+    journal: str = ""
+
     #: Plafond de volume par acquisition. `None` laisse celui du connecteur,
     #: qui en a un : ne pas en imposer un ici évite d'en avoir deux.
     max_bytes: int | None = None
+
+    def open_journal(self) -> StorageAdapter:
+        """Résout le journal en magasin, ou **refuse en nommant le schéma**.
+
+        Aucun repli : un emplacement que personne ne sait servir doit lever
+        ici, au démarrage, et non écrire dans un conteneur qui emportera
+        tout en mourant après avoir eu l'air de fonctionner.
+        """
+        return open_storage(self.journal or str(self.state))
 
     @classmethod
     def from_env(cls, environment: dict[str, str] | None = None) -> Settings:
@@ -63,6 +83,8 @@ class Settings:
             Path(raw_state).expanduser().resolve() if raw_state else destination / DEFAULT_STATE_DIR
         )
 
+        journal = env.get("X10_JOURNAL", "").strip()
+
         ceiling = env.get("X10_MAX_BYTES", "").strip()
         max_bytes = int(ceiling) if ceiling else None
         if max_bytes is not None and max_bytes <= 0:
@@ -72,7 +94,12 @@ class Settings:
                 "ceiling."
             )
 
-        return cls(destination=destination, state=state, max_bytes=max_bytes)
+        return cls(
+            destination=destination,
+            state=state,
+            journal=journal,
+            max_bytes=max_bytes,
+        )
 
 
 __all__ = ["DEFAULT_STATE_DIR", "MissingConfiguration", "Settings"]

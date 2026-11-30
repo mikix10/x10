@@ -38,9 +38,11 @@ x10_client.__all__: UnknownRequest
 x10_client.__all__: Verdict
 x10_client.__all__: as_tsv
 x10_client.__all__: contract_fingerprint
+x10_client.__all__: journal
 x10_client.__all__: load
 x10_client.__all__: observe
 x10_client.__all__: run
+x10_client.__all__: summarise
 x10_client.availability.Availability.bytes_total
 x10_client.availability.Availability.last_run
 x10_client.availability.Availability.median_duration_ms
@@ -50,7 +52,9 @@ x10_client.availability.Availability.successes
 x10_client.availability.Availability.usable
 x10_client.availability.__all__: Availability
 x10_client.availability.__all__: observe
+x10_client.availability.__all__: summarise
 x10_client.config.Settings.destination
+x10_client.config.Settings.journal
 x10_client.config.Settings.max_bytes
 x10_client.config.Settings.state
 x10_client.config.__all__: DEFAULT_STATE_DIR
@@ -60,6 +64,15 @@ x10_client.credentials.Credentials.parts
 x10_client.credentials.__all__: Credentials
 x10_client.credentials.__all__: ENVIRONMENT
 x10_client.credentials.__all__: MissingCredential
+x10_client.journal.JournalRead.entries
+x10_client.journal.JournalRead.unreadable
+x10_client.journal.__all__: DuplicateRecord
+x10_client.journal.__all__: JournalRead
+x10_client.journal.__all__: LEGACY_KEY
+x10_client.journal.__all__: PREFIX
+x10_client.journal.__all__: read
+x10_client.journal.__all__: record_key
+x10_client.journal.__all__: write
 x10_client.options.NormaliseOptions.compress
 x10_client.options.NormaliseOptions.dropped_fields
 x10_client.options.NormaliseOptions.errors
@@ -518,7 +531,10 @@ x10_models.__all__: Retrieval
 x10_models.__all__: Rights
 x10_models.__all__: SourceTerms
 x10_models.__all__: Variable
-x10_storage.StorageRecord.key
-x10_storage.StorageRecord.payload
+x10_storage.__all__: FileSystemStorage
+x10_storage.__all__: KNOWN_SCHEMES
+x10_storage.__all__: MemoryStorage
+x10_storage.__all__: PARTIAL_SUFFIX
 x10_storage.__all__: StorageAdapter
-x10_storage.__all__: StorageRecord
+x10_storage.__all__: UnsupportedLocation
+x10_storage.__all__: open_storage

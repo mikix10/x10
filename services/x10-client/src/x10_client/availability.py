@@ -17,11 +17,14 @@ n'en émet aucune**, et c'est son principal trait.
 
 from __future__ import annotations
 
-import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import Any
+
+from x10_storage import StorageAdapter
+
+from . import journal
 
 
 @dataclass(frozen=True)
@@ -65,30 +68,12 @@ class Availability:
         return self.usable / self.runs if self.runs else None
 
 
-def _lines(state: Path) -> list[dict[str, Any]]:
-    target = state / "runs.jsonl"
-    if not target.is_file():
-        return []
-    kept = []
-    for line in target.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        try:
-            kept.append(json.loads(line))
-        except json.JSONDecodeError:
-            # Une ligne tronquee — ecriture interrompue — ne disqualifie pas
-            # les autres. On la passe plutot que de perdre tout l'historique.
-            continue
-    return kept
-
-
-def observe(state: Path, source: str | None = None) -> tuple[Availability, ...]:
-    """Ce que l'historique accumulé dit, source par source.
-
-    Ne lit que des fichiers locaux. Aucun appel réseau, par construction.
-    """
+def summarise(
+    entries: Sequence[dict[str, Any]], source: str | None = None
+) -> tuple[Availability, ...]:
+    """Le resume, sur des enregistrements deja lus. Pure, donc testable seule."""
     by_source: dict[str, list[dict[str, Any]]] = {}
-    for line in _lines(state):
+    for line in entries:
         name = str(line.get("source", "?"))
         if source is not None and name != source:
             continue
@@ -108,11 +93,11 @@ def observe(state: Path, source: str | None = None) -> tuple[Availability, ...]:
                 source=name,
                 runs=len(runs),
                 successes=sum(1 for a in acquisitions if a.get("outcome") == "success"),
-                # Le verdict est sérialisé depuis le 16/10/2026 ; avant, il
-                # fallait le recalculer depuis les granules, donc connaître
-                # notre découpage. Un historique antérieur n'en porte pas, et
-                # `"complete"` absent compte alors comme inexploitable — ce
-                # qui est le bon défaut : on ne sait pas, donc on n'affirme pas.
+                # Le verdict est serialise depuis le 16/10/2026 ; avant, il
+                # fallait le recalculer depuis les granules, donc connaitre
+                # notre decoupage. Un historique anterieur n'en porte pas, et
+                # `"complete"` absent compte alors comme inexploitable -- ce
+                # qui est le bon defaut : on ne sait pas, donc on n'affirme pas.
                 usable=sum(1 for e in runs if e.get("verdict") == "complete"),
                 last_run=(datetime.fromisoformat(timestamps[-1]) if timestamps else None),
                 median_duration_ms=(durations[len(durations) // 2] if durations else None),
@@ -122,4 +107,17 @@ def observe(state: Path, source: str | None = None) -> tuple[Availability, ...]:
     return tuple(observed)
 
 
-__all__ = ["Availability", "observe"]
+def observe(storage: StorageAdapter, source: str | None = None) -> tuple[Availability, ...]:
+    """Ce que l'historique accumule dit, source par source.
+
+    Ne lit que le journal. Aucun appel reseau, par construction.
+
+    **Prend un magasin et non un chemin depuis le 30/11/2026** : le journal
+    peut vivre ailleurs que sur un disque, et un `Path` ne saurait pas le
+    dire. Ce qui est illisible est ecarte du resume ; qui doit le savoir
+    appelle `journal.read()`, qui le nomme.
+    """
+    return summarise(journal.read(storage).entries, source)
+
+
+__all__ = ["Availability", "observe", "summarise"]

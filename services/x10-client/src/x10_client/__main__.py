@@ -21,7 +21,10 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .availability import observe
+from x10_storage import UnsupportedLocation
+
+from . import journal
+from .availability import summarise
 from .config import MissingConfiguration, Settings
 from .report import Verdict
 from .session import Session, UnknownRequest
@@ -62,7 +65,21 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.command == "observe":
-        observed = observe(settings.state)
+        try:
+            read = journal.read(settings.open_journal())
+        except UnsupportedLocation as exc:
+            print(f"Journal : {exc}", file=sys.stderr)
+            return 2
+        # Dit, et pas ecarte en silence : un enregistrement illisible est une
+        # execution absente du constat, et l'ignorer ferait passer un trou
+        # pour une absence de trafic.
+        if read.unreadable:
+            print(
+                f"{len(read.unreadable)} enregistrement(s) illisible(s), exclu(s) du "
+                f"constat : {', '.join(read.unreadable[:5])}",
+                file=sys.stderr,
+            )
+        observed = summarise(read.entries)
         if not observed:
             print("Aucune exécution enregistrée — rien à constater.")
             return 0

@@ -23,7 +23,6 @@ pouvoir être traité sans acquisition du tout.
 
 from __future__ import annotations
 
-import json
 import time
 import uuid
 from collections.abc import Callable
@@ -34,7 +33,9 @@ from pathlib import Path
 from x10_connectors import BaseConnector, ConnectorResult, base, grib2, netcdf_cf
 from x10_connectors.contract import output_contract
 from x10_models import Retrieval
+from x10_storage import StorageAdapter
 
+from . import journal
 from .config import Settings
 from .credentials import Credentials
 from .options import DEFAULT_OPTIONS, NormaliseOptions
@@ -298,6 +299,13 @@ class Session:
         où la source allait bien et où c'était nous qui échouions.
         """
         options = (options or DEFAULT_OPTIONS).model_copy(update={"errors": "report"})
+
+        # **Résolu avant de télécharger, et c'est le point.** Un journal
+        # qu'on ne sait pas écrire doit faire refuser le départ, pas se
+        # découvrir après cent quarante mébioctets : la chaîne refuse de
+        # partir plutôt que de produire à moitié.
+        storage = self.settings.open_journal()
+
         started = datetime.now(UTC)
         start = time.perf_counter_ns()
 
@@ -338,28 +346,30 @@ class Session:
                 acquisition=acquisition,
                 granules=granules,
             )
-            self._accumulate(report)
+            self._accumulate(report, storage)
         return report
 
     # --- Constater, ne pas tester --------------------------------------------
 
-    def _accumulate(self, report: PipelineReport) -> Path:
-        """Ajoute le compte rendu à l'état, pour en déduire la disponibilité.
+    def _accumulate(self, report: PipelineReport, storage: StorageAdapter | None = None) -> str:
+        """Dépose le compte rendu au journal, pour en déduire la disponibilité.
 
         **Aucune requête n'est émise ici.** La disponibilité se constate sur
         le trafic réel — une acquisition dit déjà si la source a répondu, en
         combien de temps et pour quel volume. Sonder pour vérifier qu'on peut
         sonder dépenserait un crédit fini auprès du producteur, et pour rien.
 
-        Une ligne par exécution, ajoutée en fin de fichier : le format se
-        relit, se coupe et s'analyse sans rien charger en mémoire.
+        **Un objet par exécution depuis le 30/11/2026**, et non plus une
+        ligne ajoutée à un fichier : l'ajout suppose un système de fichiers,
+        que le conteneur emporte en mourant. Le pourquoi du changement de
+        forme est dans `journal`.
         """
-        self.settings.state.mkdir(parents=True, exist_ok=True)
-        target = self.settings.state / "runs.jsonl"
-        with target.open("a", encoding="utf-8", newline="\n") as stream:
-            stream.write(json.dumps(json.loads(report.model_dump_json()), ensure_ascii=False))
-            stream.write("\n")
-        return target
+        return journal.write(
+            storage if storage is not None else self.settings.open_journal(),
+            report.started_at,
+            report.run_id,
+            report.model_dump_json(),
+        )
 
 
 __all__ = ["Session", "UnknownRequest"]

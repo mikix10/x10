@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from fixtures_grib2_min import minimal_granule
 from x10_client import PipelineReport, Session, Verdict
+from x10_client import journal as client_journal
 from x10_client import session as module_session
 
 from x10_connectors import ConnectorResult
@@ -159,8 +160,9 @@ def test_chaque_execution_s_ajoute_a_l_etat(session, tmp_path, monkeypatch):
     session.run(FakeRequest())
     session.run(FakeRequest())
 
-    journal = session.settings.state / "runs.jsonl"
-    lines = [json.loads(x) for x in journal.read_text(encoding="utf-8").splitlines()]
+    magasin = session.settings.open_journal()
+    cles = magasin.keys(client_journal.PREFIX)
+    lines = [json.loads(magasin.get(c)) for c in cles]
     assert len(lines) == 2
     assert all(x["source"] == "source-factice" for x in lines)
     assert PipelineReport.model_validate(lines[0]).verdict is Verdict.COMPLETE
