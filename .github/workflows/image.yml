@@ -1,0 +1,81 @@
+# Construction de l'image de verification -- A LA DEMANDE, et rien d'autre.
+#
+# `workflow_dispatch` est le SEUL declencheur : ni `push`, ni `pull_request`,
+# ni `schedule`. Ce travail ne part jamais tout seul, et n'entre dans aucune
+# verification obligatoire. Il existe parce que le poste du mainteneur n'a
+# pas de demon Docker -- le service exige une elevation indisponible --, donc
+# le runner est la seule machine qui sache construire cette image.
+#
+# Il vit sur la branche par defaut parce que GitHub ne propose au
+# declenchement manuel que ce qu'il y voit ; `--ref <branche>` execute
+# ensuite la version et le contenu de cette branche.
+#
+# Rien n'est publie : aucun registre, aucun login, aucun secret, aucun droit
+# d'ecriture. Il repond a « l'image construit-elle, et demarre-t-elle »,
+# jamais a « ou la tirer ». Une image publiee s'entretient, et installer les
+# paquets depuis le depot coute dix secondes.
+#
+# Aucune action tierce hors `checkout`, epinglee par empreinte : le moyen le
+# plus sur d'epingler une action est de ne pas l'ajouter.
+name: Image de verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  construire:
+    name: Construire l'image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Exiger que la reference porte la sonde
+        # Sur la branche par defaut, `deploy/` n'existe pas tant que la sonde
+        # n'est pas fusionnee. Le dire franchement vaut mieux qu'un echec de
+        # `grep` que personne ne sait lire.
+        run: |
+          test -f deploy/Dockerfile || {
+            echo "::error::deploy/Dockerfile absent de cette reference."\
+                 "Relancer avec --ref sur la branche qui porte la sonde."
+            exit 1
+          }
+
+      - name: Refuser une empreinte de base non renseignee
+        # Le Dockerfile epingle son image de base par empreinte. Si un jour
+        # elle est remplacee par une etiquette, la reproductibilite tombe en
+        # silence -- et c'est elle qui fonde la promesse « une empreinte
+        # d'image identifie le code ET les tables ».
+        run: |
+          grep -qE '^FROM .+@sha256:[0-9a-f]{64}$' deploy/Dockerfile \
+            || { echo "::error::l'image de base doit etre epinglee par empreinte"; exit 1; }
+
+      - name: Construire
+        env:
+          IMAGE: x10-verifier
+        run: docker build -f deploy/Dockerfile -t "$IMAGE:${{ github.sha }}" .
+
+      - name: Verifier que l'image repond hors ligne
+        # Le sortant du runner n'est pas celui de la cible : on ne sonde donc
+        # pas les producteurs ici. On verifie ce qui ne depend que de
+        # l'image -- qu'elle demarre, importe la pile et rende ses empreintes.
+        env:
+          IMAGE: x10-verifier
+        run: docker run --rm "$IMAGE:${{ github.sha }}" --skip-network
+
+      - name: Rendre la taille construite
+        env:
+          IMAGE: x10-verifier
+        run: |
+          TAILLE=$(docker image inspect --format='{{.Size}}' "$IMAGE:${{ github.sha }}")
+          echo "### Image construite, non publiee" >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo "Taille : $((TAILLE / 1024 / 1024)) Mio" >> "$GITHUB_STEP_SUMMARY"
