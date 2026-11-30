@@ -36,6 +36,16 @@ grib = [
   "x10-connectors[grib]",
 ]
 
+# Le seul point d'entrée exécutable du dépôt, et il est ici parce que c'est
+# ici qu'est l'appelant : `services/` consomme, `packages/` ne s'invoque pas.
+# Ce que cela change concrètement — un ordonnanceur écrit `x10 run …` au lieu
+# de `python -m x10_client run …`, donc sans dépendre ni de l'interpréteur
+# utilisé pour installer, ni de la présence du répertoire de travail dans
+# `sys.path`. Dans un conteneur, c'est la différence entre un point d'entrée
+# et une incantation.
+[project.scripts]
+x10 = "x10_client.__main__:main"
+
 [project.urls]
 Homepage = "https://github.com/mikix10/x10"
 Repository = "https://github.com/mikix10/x10"

@@ -63,13 +63,29 @@ jobs:
           IMAGE: x10-verifier
         run: docker build -f deploy/Dockerfile -t "$IMAGE:${{ github.sha }}" .
 
+      - name: Verifier que le point d'entree de collecte se resout
+        # Ce que ce controle attrape, et que rien d'autre n'attrape : un
+        # `[project.scripts]` mal oriente. Une cible d'entree qui ne pointe
+        # sur rien s'installe sans bruit -- l'erreur n'apparait qu'a
+        # l'appel, donc dans l'orchestrateur, donc trop tard. Ici elle
+        # apparait a la construction.
+        env:
+          IMAGE: x10-verifier
+        run: docker run --rm "$IMAGE:${{ github.sha }}" run --help
+
       - name: Verifier que l'image repond hors ligne
         # Le sortant du runner n'est pas celui de la cible : on ne sonde donc
         # pas les producteurs ici. On verifie ce qui ne depend que de
         # l'image -- qu'elle demarre, importe la pile et rende ses empreintes.
+        #
+        # `--entrypoint` est OBLIGATOIRE depuis que le point d'entree par
+        # defaut est la commande de collecte : sans lui, cette etape
+        # passerait `--skip-network` a `x10`, qui le refuserait.
         env:
           IMAGE: x10-verifier
-        run: docker run --rm "$IMAGE:${{ github.sha }}" --skip-network
+        run: |
+          docker run --rm --entrypoint python "$IMAGE:${{ github.sha }}" \
+            /opt/verifier.py --skip-network
 
       - name: Rendre la taille construite
         # Au journal ET au resume. Le resume se lit dans l'interface ; le

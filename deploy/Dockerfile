@@ -5,10 +5,17 @@
 # tables que l'integration continue, et que le sortant atteint les
 # producteurs que les connecteurs declarent.
 #
-# Le point d'entree de collecte n'est volontairement pas ici : il depend
-# d'une decision de depot encore ouverte -- aucun membre ne declare
-# `[project.scripts]`, et promouvoir la ligne de commande en paquet publie
-# est un arbitrage qui engage l'integrateur. Ce fichier ne le prejuge pas.
+# Elle porte aussi le point d'entree de collecte depuis le 30/11/2026 :
+# `x10-client` declare `[project.scripts]`, et c'est cette commande qui est
+# le POINT D'ENTREE PAR DEFAUT. La sonde, elle, se demande explicitement --
+# `command: ["python", "/opt/verifier.py"]` dans un manifeste,
+# `--entrypoint python` sous Docker.
+#
+# L'inverse avait ete envisage, et il est pire : une tache de collecte dont
+# le `command:` manque rendrait alors le rapport de la sonde et un code 0,
+# soit une collecte qui n'a rien collecte et qui se declare reussie. Avec
+# `x10` par defaut, le meme oubli rend l'aide et un code 2. Entre deux
+# defauts, le plus cher est celui qui ne se voit pas.
 
 # L'image de base est epinglee par EMPREINTE, jamais par etiquette : une
 # etiquette est mutable, et c'est exactement la doctrine qui fait epingler
@@ -41,7 +48,12 @@ COPY services/ services/
 # Sans lui, deux constructions du meme commit embarqueraient deux versions
 # d'ecCodes -- donc deux jeux de tables sous une meme empreinte d'image, et
 # la tracabilite que l'empreinte est censee porter serait fausse.
-RUN uv sync --frozen --no-dev --package x10-connectors --extra grib
+#
+# C'est `x10-client` qui est installe, et non `x10-connectors` seul : il
+# apporte la commande `x10`, et tire le connecteur par dependance. Ce que
+# cela ajoute au-dela du paquet precedent est du Python pur -- le catalogue
+# et les modeles -- la pile scientifique etant deja la par l'extra `grib`.
+RUN uv sync --frozen --no-dev --package x10-client --extra grib
 
 COPY deploy/verifier.py /opt/verifier.py
 
@@ -50,4 +62,4 @@ COPY deploy/verifier.py /opt/verifier.py
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin x10
 USER 10001
 
-ENTRYPOINT ["python", "/opt/verifier.py"]
+ENTRYPOINT ["x10"]

@@ -38,6 +38,13 @@ spec:
           # qui identifie le code ET les tables embarquees. A renseigner
           # depuis la sortie du workflow de construction.
           image: ghcr.io/mikix10/x10/verifier@sha256:A_RENSEIGNER
+          # EXPLICITE, et ce n'est pas une redondance : le point d'entree
+          # par defaut de l'image est la commande de collecte `x10`. Sans
+          # cette ligne, cette tache lancerait une collecte. L'inverse --
+          # une collecte qui oublierait son `command:` et obtiendrait la
+          # sonde -- rendrait un code 0 sans avoir rien collecte, et c'est
+          # ce defaut-la qui a decide du defaut de l'image.
+          command: ["python", "/opt/verifier.py"]
           args:
             # Renseigner les empreintes relevees en integration continue
             # pour que l'ecart entre deux deploiements devienne un echec

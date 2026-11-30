@@ -28,6 +28,15 @@ from .session import Session, UnknownRequest
 
 
 def _request(args: argparse.Namespace) -> object:
+    """Construit la requête d'une exécution depuis la ligne de commande.
+
+    **Limite mesurée le 30/11/2026, et elle n'est pas de forme.** La
+    commande n'exprime qu'`MeteoFrancePntRequest` ; `EcmwfIfsRequest` est
+    pourtant résolue par `session._CONNECTORS`, donc atteignable en
+    bibliothèque et pas en commande — alors que l'IFS est le domaine pilote.
+    Aucun format de configuration ne manque pour la lever : ses champs
+    s'écrivent en options, c'est une surface à étendre.
+    """
     from x10_connectors import MeteoFrancePntRequest
 
     return MeteoFrancePntRequest(
@@ -39,7 +48,9 @@ def _request(args: argparse.Namespace) -> object:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="x10_client", description=__doc__.splitlines()[0])
+    # `prog` suit la commande installée, pas le module : c'est `x10` qu'on
+    # tape, et une aide qui en nomme un autre envoie chercher ailleurs.
+    parser = argparse.ArgumentParser(prog="x10", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command")
 
     p = sub.add_parser("run", help="acquiert et normalise une sélection")
