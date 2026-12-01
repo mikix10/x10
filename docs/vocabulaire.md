@@ -93,11 +93,11 @@ d'ISO 19115-2 et de CF.
 |---|---|---|---|---|
 | `SpatialExtent.bbox` | `bbox` | `EX_GeographicBoundingBox` | `geospatial_lat_min`… (ACDD) | emprise WGS84 : ouest, sud, est, nord |
 | `SpatialExtent.crs` | `proj:code` | `MD_ReferenceSystem` | variable `grid_mapping` | référentiel **natif** des données |
-| `Acquisition.constellation` | `constellation` | `MI_Platform` (groupe) | `platform` (attribut global) | famille de satellites |
-| `Acquisition.platforms` | `platform` | `MI_Platform.identifier` | `platform` | satellite |
-| `Acquisition.instruments` | `instruments` | `MI_Instrument` | `instrument` | capteur |
-| `Acquisition.processing_level` | `processing:level` | `MD_ProcessStep` / `processingLevel` | `processing_level` (ACDD) | niveau L1C, L2A… |
-| `Variable.band` | `eo:common_name` | `MD_Band` | — | bande, par son nom commun |
+| `Acquisition.constellation` | `constellation` | — (ISO n'a pas de notion de constellation) | — | famille de satellites |
+| `Acquisition.platforms` | `platform` | `MI_Platform.identifier` | `platform` (ACDD) ; nom standard CF `platform_name` | satellite |
+| `Acquisition.instruments` | `instruments` | `MI_Instrument` | `instrument` (ACDD) | capteur |
+| `Acquisition.processing_level` | `processing:level` | `MD_Identification.processingLevel` (19115-1) | `processing_level` (ACDD) | niveau L1C, L2A… |
+| `Variable.band` | `eo:common_name` (v1.1.0, vocabulaire fermé) | `MD_Band` | — | bande, par son nom commun |
 | `Variable.central_wavelength_um` | `eo:center_wavelength` (µm) | `MD_Band.peakResponse` | `radiation_wavelength` (m), coordonnée | longueur d'onde centrale |
 
 **Les noms de plateforme sont normalisés à l'entrée** — minuscules, tirets —,

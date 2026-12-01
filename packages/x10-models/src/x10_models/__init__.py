@@ -18,12 +18,13 @@ sans rien reprendre du modèle.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 #: Rôles d'un acteur. Vocabulaire fermé, délibérément : un champ libre se
 #: dégrade en texte que personne ne peut plus agréger.
@@ -91,6 +92,32 @@ class Agent(BaseModel):
     url: str | None = None
 
 
+#: Noms communs de bande de l'extension STAC `eo` v1.1.0 — vocabulaire **fermé**
+#: : un nom de producteur (`B04`, `SR_B4`) y est refusé. Une bande sans nom
+#: commun reste nommée dans la vue source, et sort ici sans nom de bande.
+BandName = Literal[
+    "coastal",
+    "blue",
+    "green",
+    "red",
+    "yellow",
+    "pan",
+    "rededge",
+    "rededge071",
+    "rededge075",
+    "rededge078",
+    "nir",
+    "nir08",
+    "nir09",
+    "cirrus",
+    "swir16",
+    "swir22",
+    "lwir",
+    "lwir11",
+    "lwir12",
+]
+
+
 class Variable(BaseModel):
     """Une grandeur d'un jeu, **dans le vocabulaire normalisé et lui seul**.
 
@@ -127,11 +154,11 @@ class Variable(BaseModel):
     #: `red`, `nir`, `swir16`. Vocabulaire fermé de l'extension `eo`, et non
     #: le nom du producteur (`B04`, `B4`, `SR_B4`), qui change d'un capteur à
     #: l'autre pour la même longueur d'onde. `None` hors imagerie.
-    band: str | None = None
+    band: BandName | None = None
     #: Longueur d'onde centrale de la bande, en **micromètres** — l'unité de
     #: `eo:center_wavelength`. CF ne nomme pas de champ équivalent : il
-    #: porte la longueur d'onde en coordonnée (`radiation_wavelength`), ce
-    #: que la sortie NetCDF fait.
+    #: porte la longueur d'onde en coordonnée scalaire `radiation_wavelength`,
+    #: en mètres.
     central_wavelength_um: float | None = Field(default=None, gt=0)
     #: Nombre de membres, quand la grandeur vient d'une prévision
     #: d'ensemble. `None` pour un déterministe — et c'est une distinction,
@@ -222,6 +249,10 @@ class InventorySource(BaseModel):
     granules: tuple[str, ...] = ()
 
 
+#: `AUTORITÉ:CODE` — `EPSG:32635`, `OGC:CRS84`.
+_CRS = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9._-]+$")
+
+
 class SpatialExtent(BaseModel):
     """Où porte une information : une emprise, et le référentiel natif.
 
@@ -253,7 +284,7 @@ class SpatialExtent(BaseModel):
             raise ValueError(f"Longitudes outside [-180, 180]: {self.bbox}.")
         if not (-90.0 <= sud <= nord <= 90.0):
             raise ValueError(f"Latitudes outside [-90, 90] or south above north: {self.bbox}.")
-        if self.crs is not None and ":" not in self.crs:
+        if self.crs is not None and not _CRS.match(self.crs):
             raise ValueError(f"A CRS is written AUTHORITY:CODE, got {self.crs!r}.")
         return self
 
@@ -269,8 +300,14 @@ class SpatialExtent(BaseModel):
             return [(ouest, 180.0), (-180.0, est)] if e.crosses_antimeridian() else [(ouest, est)]
 
         en_latitude = self.bbox[1] <= other.bbox[3] and other.bbox[1] <= self.bbox[3]
+        # +180 et -180 sont le même méridien : on compare aussi l'autre emprise
+        # décalée d'un tour, sans quoi deux emprises qui s'y touchent seraient
+        # disjointes alors que la docstring dit « bords compris ».
         en_longitude = any(
-            a0 <= b1 and b0 <= a1 for a0, a1 in intervalles(self) for b0, b1 in intervalles(other)
+            a0 <= b1 + tour and b0 + tour <= a1
+            for a0, a1 in intervalles(self)
+            for b0, b1 in intervalles(other)
+            for tour in (-360.0, 0.0, 360.0)
         )
         return en_latitude and en_longitude
 
@@ -292,6 +329,12 @@ def canonical_platform(name: str) -> str:
     return forme
 
 
+#: Un nom de plateforme, normalisé **par son type** : toute valeur qui entre
+#: dans un modèle par validation passe par `canonical_platform`. Une chaîne
+#: n'est jamais itérée caractère par caractère, et une valeur non textuelle
+#: lève une `ValidationError` comme n'importe quel champ.
+PlatformName = Annotated[str, AfterValidator(canonical_platform)]
+
 #: Niveaux de traitement admis. Ceux des agences — CEOS, NASA, ESA les
 #: emploient tous — sans le suffixe de produit : `L2A` est un niveau 2
 #: Sentinel-2, `L2` en est la famille.
@@ -303,8 +346,14 @@ class Acquisition(BaseModel):
 
     STAC `constellation`, `platform`, `instruments` et `processing:level` ;
     ISO 19115-2 `MI_AcquisitionInformation`. **Les noms sont normalisés à la
-    construction** par `canonical_platform` : un nom tel que l'hôte l'écrit
-    n'entre jamais.
+    validation** par `canonical_platform` : un nom tel que l'hôte l'écrit
+    n'entre pas par `Acquisition(...)` ni par `model_validate`. Pydantic
+    laisse deux portes ouvertes, `model_construct` et `model_copy(update=...)`,
+    qui contournent toute validation — aucun code de X10 ne les emprunte.
+
+    Le jeu de niveaux est **fermé** alors que `processing:level` est libre en
+    STAC : un niveau inconnu est refusé plutôt que deviné (C3), et s'ajoute
+    quand une source réelle l'emploie.
 
     La **version** de traitement — la *processing baseline* de Sentinel-2 —
     n'est pas ici : elle varie d'une prise de vue à l'autre au sein d'un même
@@ -313,23 +362,19 @@ class Acquisition(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    constellation: str | None = None
-    platforms: tuple[str, ...] = ()
-    instruments: tuple[str, ...] = ()
+    constellation: PlatformName | None = None
+    platforms: tuple[PlatformName, ...] = ()
+    instruments: tuple[PlatformName, ...] = ()
     processing_level: ProcessingLevel | None = None
 
-    @model_validator(mode="before")
-    @classmethod
-    def _noms_normalises(cls, valeurs: object) -> object:
-        if not isinstance(valeurs, dict):
-            return valeurs
-        sortie = dict(valeurs)
-        if sortie.get("constellation"):
-            sortie["constellation"] = canonical_platform(sortie["constellation"])
-        for cle in ("platforms", "instruments"):
-            if sortie.get(cle):
-                sortie[cle] = tuple(canonical_platform(v) for v in sortie[cle])
-        return sortie
+    @model_validator(mode="after")
+    def _sans_doublon(self) -> Acquisition:
+        """Deux graphies d'un même satellite deviennent un doublon une fois
+        normalisées : c'est une erreur de saisie, pas deux satellites."""
+        for nom, valeurs in (("platforms", self.platforms), ("instruments", self.instruments)):
+            if len(set(valeurs)) != len(valeurs):
+                raise ValueError(f"Duplicate names in {nom} once normalised: {valeurs}.")
+        return self
 
 
 class Dataset(BaseModel):
@@ -531,12 +576,14 @@ __all__ = [
     "Acquisition",
     "Agent",
     "AgentRole",
+    "BandName",
     "Dataset",
     "Distribution",
     "GeoPoint",
     "InventorySource",
     "Observation",
     "PhysicalDomain",
+    "PlatformName",
     "ProcessingLevel",
     "Provenance",
     "Retrieval",

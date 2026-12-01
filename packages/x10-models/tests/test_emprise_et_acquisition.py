@@ -130,3 +130,41 @@ def test_un_jeu_de_prevision_reste_sans_acquisition() -> None:
     )
     assert jeu.spatial_extent is None
     assert jeu.acquisition is None
+
+
+def test_une_chaine_seule_n_est_pas_decoupee_en_caracteres() -> None:
+    """Relecture du 01/12/2026 : `platforms="S2A"` rendait `('s', '2', 'a')`."""
+    with pytest.raises(ValidationError):
+        Acquisition(platforms="S2A")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("valeurs", [{"constellation": 2}, {"platforms": [None]}])
+def test_une_valeur_non_textuelle_leve_une_erreur_de_validation(valeurs) -> None:
+    with pytest.raises(ValidationError):
+        Acquisition.model_validate(valeurs)
+
+
+def test_deux_graphies_d_un_meme_satellite_sont_un_doublon() -> None:
+    with pytest.raises(ValidationError, match="Duplicate"):
+        Acquisition(platforms=("Sentinel-2A", "sentinel_2a"))
+
+
+def test_une_constellation_vide_est_refusee() -> None:
+    with pytest.raises(ValidationError):
+        Acquisition(constellation="")
+
+
+def test_deux_emprises_qui_se_touchent_a_l_antimeridien_se_recoupent() -> None:
+    est = SpatialExtent(bbox=(170.0, 0.0, 180.0, 10.0))
+    assert est.intersects(SpatialExtent(bbox=(-180.0, 0.0, -170.0, 10.0)))
+    assert not est.intersects(SpatialExtent(bbox=(-179.0, 0.0, -170.0, 10.0)))
+
+
+def test_un_nom_de_bande_du_producteur_est_refuse() -> None:
+    with pytest.raises(ValidationError):
+        Variable(band="B04")  # type: ignore[arg-type]
+
+
+def test_un_referentiel_reduit_au_separateur_est_refuse() -> None:
+    with pytest.raises(ValidationError):
+        SpatialExtent(bbox=TUILE_35SNA, crs=":")
