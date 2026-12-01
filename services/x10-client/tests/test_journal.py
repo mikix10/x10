@@ -8,13 +8,14 @@ contre un emplacement que personne ne sait servir.
 
 from __future__ import annotations
 
+import sys
 from datetime import UTC, datetime
 
 import pytest
 from x10_client import Session, Settings, journal
 from x10_client import session as module_session
 
-from x10_storage import MemoryStorage, UnsupportedLocation
+from x10_storage import MemoryStorage, MissingBackend, UnsupportedLocation
 
 
 class FakeRequest:
@@ -73,7 +74,7 @@ def test_un_magasin_d_objets_fait_refuser_le_depart_avant_tout_telechargement(
     factice echoue le test s'il est seulement construit.
     """
     monkeypatch.setenv("X10_DESTINATION", str(tmp_path / "sortie"))
-    monkeypatch.setenv("X10_JOURNAL", "s3://un-seau/x10/journal")
+    monkeypatch.setenv("X10_JOURNAL", "https://exemple.invalid/journal")
 
     class ConnecteurInterdit:
         def __init__(self, *_args, **_kwargs):
@@ -85,6 +86,49 @@ def test_un_magasin_d_objets_fait_refuser_le_depart_avant_tout_telechargement(
         Session.from_env().run(FakeRequest())
 
 
+def test_un_magasin_d_objets_sans_son_extra_fait_refuser_le_depart_de_meme(tmp_path, monkeypatch):
+    """La même garantie sur le cas qui arrivera vraiment.
+
+    `s3://` est désormais servi — mais seulement là où l'extra est installé.
+    Une image construite sans lui ne doit pas écrire le journal sur un
+    disque de conteneur après avoir eu l'air d'accepter l'adresse.
+    """
+    monkeypatch.setitem(sys.modules, "boto3", None)
+    monkeypatch.setenv("X10_DESTINATION", str(tmp_path / "sortie"))
+    monkeypatch.setenv("X10_JOURNAL", "s3://un-seau/x10/journal")
+
+    class ConnecteurInterdit:
+        def __init__(self, *_args, **_kwargs):
+            raise AssertionError("la chaine a commence alors que le journal est inecrivable")
+
+    monkeypatch.setattr(module_session, "_connector_for", lambda _r: ConnecteurInterdit)
+
+    with pytest.raises(MissingBackend, match="--extra s3"):
+        Session.from_env().run(FakeRequest())
+
+
+def test_un_magasin_d_objets_servi_laisse_partir_la_chaine(tmp_path, monkeypatch):
+    """Le pendant du test précédent, et sans lui il prouverait trop.
+
+    Un refus qui refuserait aussi le cas valable ne démontrerait rien :
+    avec son adaptateur, une adresse `s3://` se résout et l'exécution part.
+    """
+    moto = pytest.importorskip("moto")
+    boto3 = pytest.importorskip("boto3")
+
+    for variable in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        monkeypatch.setenv(variable, "essai")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    monkeypatch.setenv("X10_DESTINATION", str(tmp_path / "sortie"))
+    monkeypatch.setenv("X10_JOURNAL", "s3://x10-essai/journal")
+
+    with moto.mock_aws():
+        boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="x10-essai")
+        magasin = Session.from_env().settings.open_journal()
+        magasin.put("runs/essai.json", b"{}")
+        assert magasin.keys() == ("runs/essai.json",)
+
+
 def test_la_ligne_de_commande_traduit_un_journal_inecrivable_en_code_deux(
     tmp_path, monkeypatch, capsys
 ):
@@ -93,9 +137,20 @@ def test_la_ligne_de_commande_traduit_un_journal_inecrivable_en_code_deux(
     from x10_client.__main__ import main
 
     monkeypatch.setenv("X10_DESTINATION", str(tmp_path))
-    monkeypatch.setenv("X10_JOURNAL", "s3://un-seau/x10/journal")
+    monkeypatch.setenv("X10_JOURNAL", "https://exemple.invalid/journal")
     assert main(["observe"]) == 2
     assert "Journal" in capsys.readouterr().err
+
+
+def test_un_extra_absent_sort_aussi_en_deux_en_nommant_la_commande(tmp_path, monkeypatch, capsys):
+    """Le message dit quoi taper. Une trace d'import ne le dit pas."""
+    from x10_client.__main__ import main
+
+    monkeypatch.setitem(sys.modules, "boto3", None)
+    monkeypatch.setenv("X10_DESTINATION", str(tmp_path))
+    monkeypatch.setenv("X10_JOURNAL", "s3://un-seau/x10/journal")
+    assert main(["observe"]) == 2
+    assert "--extra s3" in capsys.readouterr().err
 
 
 # --- La relecture --------------------------------------------------------------

@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from x10_storage import (
+    KNOWN_SCHEMES,
     PARTIAL_SUFFIX,
     FileSystemStorage,
     MemoryStorage,
@@ -23,17 +24,41 @@ from x10_storage import (
     open_storage,
 )
 
-ADAPTATEURS = ("memoire", "disque")
+ADAPTATEURS = ("memoire", "disque", "objets")
 
 
 @pytest.fixture
-def magasin(request, tmp_path) -> StorageAdapter:
-    """Les deux implémentations passent les mêmes épreuves de surface.
+def magasin(request, tmp_path, monkeypatch):
+    """Les trois implémentations passent les mêmes épreuves de surface.
 
     C'est ce qui donne son sens au magasin sur disque : il n'est utile que
-    s'il se comporte comme celui qu'il remplace.
+    s'il se comporte comme celui qu'il remplace. Et c'est ce qui rend le
+    magasin d'objets substituable sans relire le code de l'appelant — la
+    propriété qui permet de n'éprouver en local que ce qui tournera là-bas.
+
+    Le préfixe non vide n'est pas décoratif : il fait éprouver, par chacune
+    de ces épreuves, que ce qui entre par `put` ressort par `keys`.
     """
-    return MemoryStorage() if request.param == "memoire" else FileSystemStorage(tmp_path)
+    if request.param == "memoire":
+        yield MemoryStorage()
+        return
+    if request.param == "disque":
+        yield FileSystemStorage(tmp_path)
+        return
+
+    moto = pytest.importorskip("moto", reason="l'outillage du magasin d'objets n'est pas installé")
+    boto3 = pytest.importorskip("boto3", reason="l'extra s3 n'est pas installé")
+    from x10_storage.s3 import S3Storage
+
+    # Identifiants factices posés d'abord : sans eux, une interception
+    # défaillante ferait partir la requête avec ceux du poste.
+    for variable in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        monkeypatch.setenv(variable, "essai")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    with moto.mock_aws():
+        client = boto3.client("s3", region_name="us-east-1")
+        client.create_bucket(Bucket="x10-essai")
+        yield S3Storage("x10-essai", prefix="x10/journal", client=client)
 
 
 # --- La surface commune -------------------------------------------------------
@@ -157,15 +182,22 @@ def test_une_adresse_file_donne_le_meme_magasin(tmp_path):
     assert magasin.root == Path(tmp_path).resolve()
 
 
-def test_un_magasin_d_objets_est_refuse_en_se_nommant():
+def test_un_schema_inconnu_est_refuse_en_se_nommant():
     """**Et ne se rabat pas sur le disque.** Un repli silencieux écrirait le
     journal dans un conteneur qui l'emporte en mourant, après avoir eu l'air
     de fonctionner — ce que ce paquet existe pour empêcher."""
     with pytest.raises(UnsupportedLocation) as leve:
-        open_storage("s3://un-seau/x10/journal")
-    assert "s3" in str(leve.value)
-
-
-def test_un_schema_inconnu_est_refuse_lui_aussi():
-    with pytest.raises(UnsupportedLocation):
         open_storage("https://exemple.invalid/journal")
+    assert "https" in str(leve.value)
+
+
+def test_les_schemas_annonces_sont_ceux_qui_resolvent(tmp_path):
+    """`KNOWN_SCHEMES` est une annonce, et une annonce se vérifie.
+
+    Y laisser un schéma que `open_storage` refuse ferait mentir le message
+    d'erreur lui-même, qui l'énumère pour orienter l'appelant.
+    """
+    assert set(KNOWN_SCHEMES) == {"", "file", "s3"}
+    assert isinstance(open_storage(str(tmp_path)), FileSystemStorage)
+    assert isinstance(open_storage(Path(tmp_path).resolve().as_uri()), FileSystemStorage)
+    # Le cas `s3` demande un client, donc il est éprouvé dans `test_s3`.

@@ -36,6 +36,12 @@ dependencies = [
 grib = [
   "x10-connectors[grib]",
 ]
+# Journal sur magasin d'objets. Sans cet extra, un `X10_JOURNAL` en `s3://`
+# fait refuser le depart en nommant la commande a taper -- il n'ecrit pas le
+# journal sur le disque d'un conteneur qui l'emportera en mourant.
+s3 = [
+  "x10-storage[s3]",
+]
 
 [project.urls]
 Homepage = "https://github.com/mikix10/x10"

@@ -22,7 +22,9 @@ clés différentes. Le contrat d'atomicité est tenu par `x10-storage`.
 > Aucune source intégrée n'exige d'identifiant à ce jour, donc rien ne fuit
 > aujourd'hui ; le filtrage prévu par le skill `security` devient en
 > revanche une condition de la première source authentifiée, et non une
-> précaution.
+> précaution. **Depuis le 01/12/2026, le magasin partagé n'est plus une
+> hypothèse** : `X10_JOURNAL` accepte une adresse `s3://`, et la portée
+> d'une fuite est celle du seau.
 
 **L'historique déjà écrit n'est pas perdu.** `read()` lit toujours un
 `runs.jsonl` présent dans le magasin, et le fusionne avec les

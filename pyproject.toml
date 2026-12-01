@@ -39,6 +39,14 @@ dev = [
   # deux en Python pur. Pas de roue Linux ARM, sans effet sur notre
   # integration continue qui est en x86-64.
   "cf-units>=3.3",
+  # Magasin d'objets. L'adaptateur S3 est du code metier, et l'integration
+  # continue doit l'exercer -- meme raisonnement que la pile GRIB ci-dessus.
+  # `moto` sert un S3 en memoire : client botocore reel, serialisation reelle,
+  # exceptions reelles, aucune sortie reseau. Un faux client ecrit a la main
+  # n'eprouverait que l'idee qu'on se fait du service, soit precisement ce que
+  # ce depot refuse ailleurs.
+  "boto3>=1.34",
+  "moto[s3]>=5.0",
 ]
 
 [tool.uv]
@@ -139,4 +147,12 @@ ignore_missing_imports = true
 # d'import est relachee, module par module, comme le prevoit AGENTS.md.
 [[tool.mypy.overrides]]
 module = ["cfgrib.*", "eccodes.*", "gribapi.*"]
+ignore_missing_imports = true
+
+# Magasin d'objets. Verifie le 01/12/2026 : ni `boto3` ni `botocore` ne
+# publient de marqueur `py.typed`. Les stubs vivent dans une distribution
+# tierce (`boto3-stubs`) que nous n'installons pas -- elle pese un paquet par
+# service AWS, pour un adaptateur de trois methodes.
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*"]
 ignore_missing_imports = true

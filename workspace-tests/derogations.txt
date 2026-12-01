@@ -1,3 +1,4 @@
+mypy.override [boto3.*, botocore.*] -> ignore_missing_imports=True
 mypy.override [cfgrib.*, eccodes.*, gribapi.*] -> ignore_missing_imports=True
 mypy.override [ecmwf.opendata.*, multiurl.*] -> ignore_missing_imports=True
 mypy.strict = True

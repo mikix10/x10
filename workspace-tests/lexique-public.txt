@@ -534,7 +534,14 @@ x10_models.__all__: Variable
 x10_storage.__all__: FileSystemStorage
 x10_storage.__all__: KNOWN_SCHEMES
 x10_storage.__all__: MemoryStorage
+x10_storage.__all__: MissingBackend
 x10_storage.__all__: PARTIAL_SUFFIX
 x10_storage.__all__: StorageAdapter
 x10_storage.__all__: UnsupportedLocation
 x10_storage.__all__: open_storage
+x10_storage.s3.S3Client.exceptions
+x10_storage.s3.S3Exceptions.NoSuchKey
+x10_storage.s3.__all__: DEFAULT_PAGE_SIZE
+x10_storage.s3.__all__: S3Client
+x10_storage.s3.__all__: S3Storage
+x10_storage.s3.__all__: default_client

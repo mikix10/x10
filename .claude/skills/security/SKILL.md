@@ -107,6 +107,18 @@ Le contrat d'interface décrit cette limite aux intégrateurs : la tenir à jour
 - Métadonnées XML : utiliser `defusedxml`, jamais `xml.etree` nu. Les entités externes permettent la lecture de fichiers locaux et le SSRF.
 - Jamais de `pickle`, `eval` ou `yaml.load` non sûr sur une donnée distante.
 
+### Où X10 écrit — un magasin distant est une surface, pas une commodité
+
+Les points ci-dessus portent sur ce que X10 **lit**. Depuis le 01/12/2026, il écrit aussi ailleurs que sur son disque : `X10_JOURNAL` accepte une adresse `s3://`. Trois règles, et la première est celle qui se perd en premier.
+
+- **Aucun identifiant ne transite par X10.** La bibliothèque cliente résout les siens par sa chaîne standard ; nous ne les lisons pas, ne les nommons pas, ne les journalisons pas. Un test de `workspace-tests/` interdit à tout fichier de `packages/` de lire l'environnement — c'est lui qui tient la règle, pas la bonne volonté.
+- **L'emplacement vient de l'exploitant, jamais d'une entrée distante.** C'est une classe de confiance différente de celle d'une URL de catalogue, et l'y confondre ferait accepter un jour qu'une réponse de producteur choisisse où l'on écrit.
+- **Une clé de magasin est une entrée comme une autre.** Elle passe par le même contrôle que sur disque — pas de chemin absolu, pas de `..`, pas de contre-oblique —, bien qu'un magasin d'objets les accepte : un seau recopié vers un système de fichiers les rendrait traversants.
+
+Et ce qu'il faut assumer : **le message d'erreur d'un magasin nomme le seau et le point de terminaison**. Il sort sur la sortie d'erreur de l'exploitant, sur son infrastructure, et le masquer rendrait une panne de configuration indiagnosticable. La règle est de ne pas l'envoyer ailleurs.
+
+**Le rayon d'une fuite change avec l'emplacement.** Tant que le journal vivait dans le conteneur, `error.message` — seul champ dont le texte vient d'une bibliothèque tierce — ne fuyait que là. Sur un magasin partagé, le filtrage prévu plus haut devient une **condition** de la première source authentifiée.
+
 ### Exposition par l'API
 
 - Ne pas refléter dans une réponse d'erreur un chemin de système de fichiers, une URL interne ou une trace d'exception.

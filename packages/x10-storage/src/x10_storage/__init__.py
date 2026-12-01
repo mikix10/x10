@@ -22,12 +22,15 @@ objet complet. Rien ne grossit, donc rien ne se perd à grossir.
 > Un enregistrement de journal pèse quelques kibioctets : la contrainte ne
 > coûte rien.
 
-**Ce paquet ne dépend de rien, et ne connaît aucun magasin distant.** Il
-fournit le mécanisme ; l'application fournit l'emplacement. `open_storage`
-refuse nommément un schéma qu'aucun adaptateur ne sert, plutôt que de se
-rabattre en silence sur le disque local — un repli silencieux écrirait les
-comptes rendus dans un conteneur qui les emporte en mourant, ce qui est
-exactement la panne que ce module existe pour fermer.
+**Le noyau ne dépend de rien.** Le magasin d'objets vit dans `s3`, derrière
+l'extra du même nom, et n'est chargé que lorsqu'un `s3://` est présenté :
+qui journalise sur disque n'installe aucune pile infonuagique.
+
+**Et rien ne se replie en silence.** `open_storage` refuse en nommant soit
+le schéma qu'aucun adaptateur ne sert, soit l'extra qui manque — deux
+pannes distinctes, deux messages. Un repli sur le disque local écrirait les
+comptes rendus dans un conteneur qui les emporte en mourant, après avoir eu
+l'air de fonctionner.
 """
 
 from __future__ import annotations
@@ -45,11 +48,21 @@ PARTIAL_SUFFIX = ".x10-partial"
 
 #: Schémas qu'un adaptateur de ce paquet sait servir. L'inexistence des
 #: autres se mesure comme le reste : elle se déclare.
-KNOWN_SCHEMES = ("", "file")
+KNOWN_SCHEMES = ("", "file", "s3")
 
 
 class UnsupportedLocation(ValueError):
     """L'emplacement demandé n'a pas d'adaptateur dans cette installation."""
+
+
+class MissingBackend(UnsupportedLocation):
+    """L'adaptateur existe, mais sa dépendance optionnelle n'est pas là.
+
+    Sous-classe, et non exception sœur : l'appelant qui traite « je ne sais
+    pas servir cet emplacement » traite déjà ce cas, et n'a rien à changer.
+    Qui veut distinguer le peut, parce que celui-ci se répare par une
+    commande.
+    """
 
 
 def _checked(key: str) -> str:
@@ -158,11 +171,9 @@ class FileSystemStorage(StorageAdapter):
 def open_storage(location: str) -> StorageAdapter:
     """Résout un emplacement en adaptateur, ou **refuse en le nommant**.
 
-    Accepte un chemin nu, une adresse `file://`, et rien d'autre à ce jour.
-    Un `s3://` est reconnu pour être refusé explicitement : il n'y a pas
-    d'adaptateur de magasin d'objets dans ce paquet, et se rabattre sur le
-    disque local donnerait un journal qui disparaît avec le conteneur en
-    ayant eu l'air de fonctionner.
+    Un chemin nu, une adresse `file://`, une adresse `s3://`. Tout le reste
+    lève : se rabattre sur le disque local donnerait un journal qui disparaît
+    avec le conteneur, après avoir eu l'air de fonctionner.
     """
     parsed = urlparse(location)
     scheme = parsed.scheme.lower()
@@ -176,11 +187,19 @@ def open_storage(location: str) -> StorageAdapter:
         return FileSystemStorage(url2pathname(parsed.path))
     if scheme == "":
         return FileSystemStorage(location)
+    if scheme == "s3":
+        # Importé ici et nulle part ailleurs : c'est ce qui garde `boto3`
+        # optionnel. Une importation en tête de paquet rendrait l'extra
+        # obligatoire sans que personne l'ait décidé.
+        from .s3 import S3Storage
+
+        if not parsed.netloc:
+            raise UnsupportedLocation(f"{location!r}: an s3:// address needs a bucket name.")
+        return S3Storage(parsed.netloc, parsed.path)
     raise UnsupportedLocation(
         f"{location!r}: no adapter for scheme {scheme!r}. "
-        f"This installation serves {KNOWN_SCHEMES!r}. An object store needs an "
-        "adapter honouring the single-operation put contract; falling back to "
-        "local disk here would silently lose every record when the container ends."
+        f"This installation serves {KNOWN_SCHEMES!r}. Falling back to local disk "
+        "here would silently lose every record when the container ends."
     )
 
 
@@ -189,6 +208,7 @@ __all__ = [
     "PARTIAL_SUFFIX",
     "FileSystemStorage",
     "MemoryStorage",
+    "MissingBackend",
     "StorageAdapter",
     "UnsupportedLocation",
     "open_storage",

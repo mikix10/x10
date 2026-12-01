@@ -64,6 +64,28 @@ Lue de l'environnement, jamais codée en dur.
 | `X10_DESTINATION` | où déposer les artefacts et les sorties | obligatoire |
 | `X10_MAX_BYTES` | plafond de volume par acquisition | celui du connecteur |
 | `X10_STATE` | où accumuler les comptes rendus | `<destination>/.x10` |
+| `X10_JOURNAL` | **où vit le journal des exécutions** | le dossier d'état |
+
+### `X10_JOURNAL`, et pourquoi ce n'est pas `X10_STATE`
+
+`X10_STATE` est un dossier ; le journal est un **emplacement**, qui peut
+n'avoir aucun chemin. Un conteneur emporte son disque en mourant : pour que
+les exécutions survivent au pod, le journal se pose ailleurs.
+
+```bash
+X10_JOURNAL=s3://un-seau/x10/journal   # demande l'extra `s3`
+X10_JOURNAL=/var/lib/x10/journal       # un chemin nu reste accepté
+```
+
+**Rien ne se replie en silence.** Un `s3://` sans l'extra, ou un schéma
+qu'aucun adaptateur ne sert, fait **refuser le départ** — avant le premier
+octet téléchargé, et en nommant la commande à taper. Écrire sur le disque
+local à la place donnerait un journal qui disparaît avec le conteneur, après
+avoir eu l'air de fonctionner.
+
+Les identifiants et le point de terminaison se règlent par la chaîne
+standard de `boto3`. **X10 n'en lit aucun, n'en nomme aucun et n'en
+journalise aucun** : un paquet publié ne détient pas de secret.
 
 ## Secrets
 
