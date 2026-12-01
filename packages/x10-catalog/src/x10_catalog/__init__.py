@@ -15,9 +15,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from x10_models import Dataset, Distribution, PhysicalDomain, Variable
+from x10_models import (
+    Dataset,
+    Distribution,
+    PhysicalDomain,
+    SpatialExtent,
+    Variable,
+    canonical_platform,
+)
 
 
 class CatalogEntry(BaseModel):
@@ -92,10 +99,29 @@ class Query(BaseModel):
     #: jusque-là — une capacité, pas une disponibilité du moment.
     step_hours: int | None = None
     domain: PhysicalDomain | None = None
+    #: Zone d'intérêt. Retient les jeux dont l'emprise la **recoupe** ; un jeu
+    #: sans emprise décrite n'est pas écarté — on ne sait pas, donc on
+    #: n'affirme pas, comme pour l'échéance.
+    extent: SpatialExtent | None = None
+    #: Bande spectrale, par son nom commun STAC — `red`, `nir`.
+    band: str | None = None
+    #: Satellite ou constellation, ramené à la forme canonique dès la requête :
+    #: `Sentinel 2` et `sentinel-2` désignent la même chose.
+    platform: str | None = None
+
+    @field_validator("platform")
+    @classmethod
+    def _plateforme_canonique(cls, valeur: str | None) -> str | None:
+        return canonical_platform(valeur) if valeur is not None else None
 
     def narrow(self, **contraintes: object) -> Query:
-        """Resserre la requête, et rend la nouvelle."""
-        return self.model_copy(update=contraintes)
+        """Resserre la requête, et rend la nouvelle.
+
+        **Revalidée**, et non copiée : `model_copy` contournerait les
+        validateurs, et une plateforme écrite `Sentinel 2` entrerait telle
+        quelle — la faute même que la normalisation existe pour empêcher.
+        """
+        return Query.model_validate({**self.model_dump(), **contraintes})
 
 
 #: Axes sur lesquels on sait rendre les valeurs encore ouvertes. Vocabulaire
@@ -104,7 +130,15 @@ class Query(BaseModel):
 #:
 #: Le jour où la vue source s'ouvrira, elle ajoutera ses propres axes ici —
 #: `short_name`, `level_type` — sans rien changer au mécanisme.
-FACET_AXES = ("standard_name", "level_reference", "level", "domain", "producer")
+FACET_AXES = (
+    "standard_name",
+    "level_reference",
+    "level",
+    "domain",
+    "producer",
+    "band",
+    "platform",
+)
 
 
 class Registry(BaseModel):
@@ -189,6 +223,8 @@ class Registry(BaseModel):
                 valeurs.add(entry.dataset.domain)
             elif axis == "producer":
                 valeurs.add(entry.dataset.producer.name)
+            elif axis == "platform":
+                valeurs.update(_plateformes(entry.dataset))
             else:
                 for variable in entry.dataset.variables:
                     if not _variable_satisfait(variable, ouverte):
@@ -242,7 +278,7 @@ class Registry(BaseModel):
                 {
                     "id": jeu.identifier,
                     "type": "Feature",
-                    "geometry": None,
+                    "geometry": _geometrie(jeu.spatial_extent),
                     "time": None,
                     "properties": {
                         "title": jeu.title,
@@ -269,9 +305,40 @@ class Registry(BaseModel):
         return tuple(records)
 
 
+def _plateformes(jeu: Dataset) -> set[str]:
+    """La constellation et les satellites d'un jeu, déjà normalisés."""
+    if jeu.acquisition is None:
+        return set()
+    noms = set(jeu.acquisition.platforms)
+    if jeu.acquisition.constellation:
+        noms.add(jeu.acquisition.constellation)
+    return noms
+
+
+def _geometrie(emprise: SpatialExtent | None) -> dict[str, Any] | None:
+    """L'emprise en géométrie GeoJSON, comme OGC API - Records l'attend.
+
+    Une emprise qui traverse l'antiméridien devient **deux** polygones :
+    GeoJSON (RFC 7946, §3.1.9) demande de la couper plutôt que d'écrire un
+    polygone qui ferait le tour du globe dans l'autre sens.
+    """
+    if emprise is None:
+        return None
+    ouest, sud, est, nord = emprise.bbox
+
+    def anneau(o: float, e: float) -> list[list[list[float]]]:
+        return [[[o, sud], [e, sud], [e, nord], [o, nord], [o, sud]]]
+
+    if emprise.crosses_antimeridian():
+        return {"type": "MultiPolygon", "coordinates": [anneau(ouest, 180.0), anneau(-180.0, est)]}
+    return {"type": "Polygon", "coordinates": anneau(ouest, est)}
+
+
 def _variable_satisfait(variable: Variable, query: Query) -> bool:
     """Une grandeur répond-elle aux contraintes qui la concernent ?"""
     if query.standard_name is not None and variable.standard_name != query.standard_name:
+        return False
+    if query.band is not None and variable.band != query.band:
         return False
     if query.level_reference is not None and variable.level_reference != query.level_reference:
         return False
@@ -292,7 +359,22 @@ def _satisfait(entry: CatalogEntry, query: Query) -> bool:
         and jeu.max_step_hours < query.step_hours
     ):
         return False
-    if query.standard_name is None and query.level_reference is None and query.level is None:
+    if (
+        query.extent is not None
+        and jeu.spatial_extent is not None
+        and not jeu.spatial_extent.intersects(query.extent)
+    ):
+        return False
+    # Une plateforme demandée écarte un jeu qui n'en a pas : une prévision
+    # numérique n'a pas de satellite, et ce n'est pas une inconnue.
+    if query.platform is not None and query.platform not in _plateformes(jeu):
+        return False
+    if (
+        query.standard_name is None
+        and query.level_reference is None
+        and query.level is None
+        and query.band is None
+    ):
         return True
     return any(_variable_satisfait(v, query) for v in jeu.variables)
 
