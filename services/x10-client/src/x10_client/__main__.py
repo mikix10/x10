@@ -35,7 +35,13 @@ import argparse
 import sys
 from collections.abc import Callable
 
-from x10_connectors import copernicus_dem, copernicus_sentinel2, ecmwf_ifs, meteofrance_pnt
+from x10_connectors import (
+    copernicus_dem,
+    copernicus_sentinel2,
+    ecmwf_ifs,
+    meteofrance_pnt,
+    nasa_hls,
+)
 from x10_connectors.stac import StacRequest, StacSource
 from x10_storage import UnsupportedLocation
 
@@ -203,6 +209,11 @@ SOURCES: dict[str, _Source] = {
         "altitude Copernicus DEM GLO-30, fenêtre COG par catalogue STAC",
         _stac_options(copernicus_dem.SOURCE),
         _stac_request(copernicus_dem.CopernicusDemRequest),
+    ),
+    nasa_hls.SOURCE_NAME: (
+        "réflectance NASA HLS L30 (Landsat), fenêtre COG, jeton Earthdata",
+        _stac_options(nasa_hls.SOURCE),
+        _stac_request(nasa_hls.HlsL30Request),
     ),
 }
 

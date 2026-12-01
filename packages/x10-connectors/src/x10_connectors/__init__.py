@@ -20,6 +20,7 @@ from . import (
     geotiff,
     grib2,
     meteofrance_pnt,
+    nasa_hls,
     netcdf_cf,
     stac,
 )
@@ -49,6 +50,7 @@ from .meteofrance_pnt import (
     MeteoFrancePntRequest,
     Transport,
 )
+from .nasa_hls import HlsL30Connector, HlsL30Request
 from .netcdf_cf import UnconvertibleUnitError, write_netcdf
 from .observability import (
     EVENT_CATEGORY,
@@ -76,6 +78,8 @@ __all__ = [
     "EcmwfIfsRequest",
     "EcsJsonFormatter",
     "GribUnavailableError",
+    "HlsL30Connector",
+    "HlsL30Request",
     "MeteoFrancePntConnector",
     "MeteoFrancePntError",
     "MeteoFrancePntRequest",
@@ -101,6 +105,7 @@ __all__ = [
     "geotiff",
     "grib2",
     "meteofrance_pnt",
+    "nasa_hls",
     "netcdf_cf",
     "output_contract",
     "safe_target",

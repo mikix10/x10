@@ -430,3 +430,23 @@ def test_une_periode_se_donne_entiere_ou_pas_du_tout() -> None:
     with pytest.raises(ValueError, match="together"):
         stac.StacRequest(bbox=BBOX, start="2023-08-27", bands=("red",))
     assert stac.StacRequest(bbox=BBOX, bands=("red",)).start is None
+
+
+def test_hls_envoie_le_jeton_a_son_origine(tmp_path: Path) -> None:
+    from x10_connectors.nasa_hls import CREDENTIAL, HlsL30Connector, HlsL30Request
+
+    hote = "data.lpdaac.earthdatacloud.nasa.gov"
+    item = {
+        "id": "HLS.L30.T35SNA.2023215T084619.v2.0",
+        "properties": {"datetime": "2023-08-03T08:46:19.198Z", "eo:cloud_cover": 0},
+        "assets": {"B04": {"href": f"https://{hote}/lp-prod-protected/HLSL30.020/a/B04.tif"}},
+    }
+    lecteur = FauxLecteur()
+    HlsL30Connector(
+        tmp_path,
+        HlsL30Request(bbox=BBOX, start="2023-08-01", end="2023-08-31", bands=("red",)),
+        catalogue=FauxCatalogue({"lpcloud": [item]}),
+        reader=lecteur,
+    ).fetch()
+    assert lecteur.authentifies == [True]
+    assert CREDENTIAL == ("earthdata", "token")

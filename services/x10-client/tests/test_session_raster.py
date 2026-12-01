@@ -81,3 +81,21 @@ def test_un_compte_sans_echelle_declaree_est_partiel(session: Session, tmp_path:
     rapport = session.normalise_granule(_granule(tmp_path / "nu.tif", terre, **balises))
     assert rapport.verdict is Verdict.PARTIAL
     assert "without a standard name" in rapport.reason
+
+
+def test_le_client_resout_le_jeton_de_l_utilisateur_et_le_transmet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le client résout, le connecteur reçoit — le connecteur ne lit rien."""
+    from x10_client import credentials as module
+
+    from x10_connectors import HlsL30Request
+
+    monkeypatch.setitem(module.ENVIRONMENT, "earthdata", {"token": "X10_EARTHDATA_TOKEN"})
+    session = Session.from_env(
+        {"X10_DESTINATION": str(tmp_path), "X10_EARTHDATA_TOKEN": "jeton-factice-de-test"}
+    )
+    connecteur = session._connector(HlsL30Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",)))
+    jeton = connecteur.reader._token  # type: ignore[attr-defined]
+    assert jeton is not None
+    assert jeton.get_secret_value() == "jeton-factice-de-test"

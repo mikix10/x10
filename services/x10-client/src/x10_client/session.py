@@ -56,6 +56,7 @@ _CONNECTORS = {
     "EcmwfIfsRequest": ("ecmwf_ifs", "EcmwfIfsOpenDataConnector"),
     "Sentinel2Request": ("copernicus_sentinel2", "Sentinel2Connector"),
     "CopernicusDemRequest": ("copernicus_dem", "CopernicusDemConnector"),
+    "HlsL30Request": ("nasa_hls", "HlsL30Connector"),
 }
 
 #: Suffixes des granules raster. **L'aiguillage se fait sur le granule**, pas
@@ -157,9 +158,19 @@ class Session:
         """
         self.settings.destination.mkdir(parents=True, exist_ok=True)
         factory = _connector_for(request)
-        extra = (
+        extra: dict[str, object] = (
             {"max_bytes": self.settings.max_bytes} if self.settings.max_bytes is not None else {}
         )
+        # **Le client résout, le connecteur reçoit.** Un module qui déclare
+        # `CREDENTIAL` reçoit l'identifiant de l'utilisateur qui exécute ; un
+        # identifiant absent laisse partir la requête sans jeton, et le refus
+        # du producteur se lit dans le compte rendu, nommé comme tel.
+        import importlib
+
+        module = importlib.import_module(factory.__module__)
+        if (requis := getattr(module, "CREDENTIAL", None)) is not None:
+            emetteur, part = requis
+            extra["token"] = self.credentials.get(emetteur, part)
         return factory(self.settings.destination, request, **extra)
 
     def acquire(self, request: object) -> ConnectorResult:
