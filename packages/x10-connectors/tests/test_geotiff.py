@@ -213,3 +213,43 @@ def test_un_granule_en_latitude_longitude_rend_lat_et_lon(tmp_path: Path) -> Non
     assert jeu["elevation"].dims == ("lat", "lon")
     assert jeu["elevation"].attrs["standard_name"] == "surface_altitude"
     np.testing.assert_allclose(jeu["elevation"].values, donnees)
+
+
+# --- Relecture du 01/12/2026 : une valeur codée exige une échelle ----------------
+
+
+@pytest.mark.parametrize(
+    ("echelle", "decalage", "balises"),
+    [
+        (1.0, 0.0, {"CATALOGUE_OFFSET": "-0.1"}),
+        (1.0, 0.0, {"CATALOGUE_OFFSET": "-0.1", "CATALOGUE_OFFSET_APPLIED": "True"}),
+        (1.0, -0.1, {}),
+    ],
+)
+def test_un_decalage_sans_echelle_ne_fait_pas_une_reflectance(
+    echelle: float, decalage: float, balises: dict[str, str]
+) -> None:
+    sans = {k: v for k, v in TAGS_C1.items() if not k.startswith("CATALOGUE_")}
+    decision = _decide(echelle, decalage, {**sans, **balises})
+    assert decision.radiometry == "undeclared"
+
+
+def test_une_date_avec_fuseau_est_ramenee_en_utc(tmp_path: Path) -> None:
+    balises = {**TAGS_C1, "DATETIME": "2023-08-27T10:59:47+02:00"}
+    jeu, _ = geotiff.open_granule(
+        granule(tmp_path / "g.tif", terre_c1(), scale=0.0001, offset=-0.1, tags=balises)
+    )
+    assert str(jeu["time"].values).startswith("2023-08-27T08:59:47")
+
+
+def test_une_grille_tournee_est_refusee(tmp_path: Path) -> None:
+    with pytest.raises(geotiff.UnsupportedProjectionError, match="rotated"):
+        geotiff.open_granule(
+            granule(
+                tmp_path / "t.tif",
+                terre_c1(),
+                scale=0.0001,
+                offset=-0.1,
+                transform=(10.0, 1.0, 499980.0, 0.0, -10.0, 4100040.0),
+            )
+        )

@@ -37,6 +37,9 @@ ne se chargent qu'à l'usage : le module s'importe sans elles.
 
 from __future__ import annotations
 
+import ipaddress
+import math
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -46,8 +49,9 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from http.client import HTTPMessage
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import IO, TYPE_CHECKING, Any, Protocol
 
 from x10_models import Retrieval, Rights
 
@@ -57,6 +61,7 @@ from .observability import (
     failure_fields,
     fetch_finished_fields,
     fetch_started_fields,
+    redact,
 )
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -77,6 +82,16 @@ DEFAULT_MAX_PIXELS = 16 * 1024 * 1024
 #: Plafond du volume écrit par exécution, tous granules confondus.
 DEFAULT_MAX_BYTES = 512 * 1024 * 1024
 
+#: Plafond de pixels d'une **tuile interne** du COG. GDAL décompresse une
+#: tuile entière pour en lire un pixel : un fichier à tuile unique de
+#: plusieurs milliards de pixels serait une bombe que `max_pixels`, qui borne
+#: la fenêtre de sortie, ne verrait pas. Un COG Sentinel-2 a des tuiles de
+#: 1 024 x 1 024.
+MAX_BLOCK_PIXELS = 4096 * 4096
+
+#: Nombre maximal de redirections suivies par le contrôle d'octet magique.
+MAX_REDIRECTS = 5
+
 #: Octets magiques d'un TIFF et d'un BigTIFF, petit- et gros-boutistes.
 TIFF_MAGIC = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")
 
@@ -85,7 +100,7 @@ TAG_PREFIX = "X10_"
 
 #: Options GDAL de toute lecture distante. Chacune répond à une mesure ou à
 #: une règle de sécurité ; aucune n'est un réglage de confort.
-GDAL_OPTIONS: Mapping[str, str] = {
+GDAL_OPTIONS: Mapping[str, str | int] = {
     # Jamais de requête sans borne, et des reprises comptées.
     "GDAL_HTTP_TIMEOUT": str(TIMEOUT),
     "GDAL_HTTP_MAX_RETRY": "3",
@@ -96,6 +111,8 @@ GDAL_OPTIONS: Mapping[str, str] = {
     "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif,.TIF,.tiff",
     # X10-DIV-0026 : l'URL signée de la NASA répond 403 à un HEAD.
     "CPL_VSIL_CURL_USE_HEAD": "NO",
+    # Le cache de blocs de GDAL, borné en mégaoctets.
+    "GDAL_CACHEMAX": 256,
 }
 
 
@@ -173,6 +190,14 @@ class Origin:
     host: str
     #: Les noms d'actifs de cette origine, quand ils diffèrent du nom commun.
     assets: Mapping[str, str] = field(default_factory=dict)
+    #: L'origine exige-t-elle le jeton ? **Il n'est envoyé qu'à elle** : un
+    #: jeton confié au connecteur entier partirait vers les hôtes de toutes
+    #: les origines, y compris celles qui n'en demandent pas.
+    requires_token: bool = False
+    #: Compartiments S3 publics que les items désignent en `s3://`, et leur
+    #: adresse `https` mesurée. Une adresse `s3://` n'est jamais lue telle
+    #: quelle : elle est réécrite ici, puis contrôlée comme les autres.
+    s3_https: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -262,7 +287,12 @@ class Reader(Protocol):
     """Lecture d'une fenêtre de COG. Un protocole : les tests le substituent."""
 
     def read(
-        self, href: str, bbox: tuple[float, float, float, float], *, max_pixels: int
+        self,
+        href: str,
+        bbox: tuple[float, float, float, float],
+        *,
+        max_pixels: int,
+        authenticated: bool = False,
     ) -> RasterWindow: ...
 
 
@@ -284,16 +314,72 @@ class PystacCatalogue:  # couvert par les tests reseau
         return [item.to_dict() for item in client.search(**requete).items()]
 
 
+def _adresse_publique(url: str) -> bool:
+    """L'hôte de l'adresse ne se résout-il qu'en adresses publiques ?
+
+    Le cas SSRF classique est une redirection vers une adresse privée, de
+    bouclage ou de lien local — `169.254.169.254` est le service de
+    métadonnées d'une machine en nuage. On refuse dès qu'une des adresses
+    résolues n'est pas publique.
+    """
+    hote = urllib.parse.urlsplit(url).hostname or ""
+    try:
+        adresses = {info[4][0] for info in socket.getaddrinfo(hote, 443)}
+    except OSError:
+        return False
+    return bool(adresses) and all(ipaddress.ip_address(a).is_global for a in adresses)
+
+
+class _Redirections(urllib.request.HTTPRedirectHandler):
+    """Suit une redirection **si elle reste sûre**, et retire alors le jeton.
+
+    Le gestionnaire standard d'`urllib` recopie tous les en-têtes, jeton
+    compris, vers n'importe quel hôte, et accepte un passage en `http`.
+    Ici : `https` seulement, vers une adresse publique, et l'en-tête
+    `Authorization` ne franchit pas un changement d'hôte — comme `curl`, que
+    GDAL emploie. La NASA redirige vers une URL signée qui n'en a pas besoin.
+    """
+
+    max_redirections = MAX_REDIRECTS
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        if urllib.parse.urlsplit(newurl).scheme != "https" or not _adresse_publique(newurl):
+            raise UntrustedHrefError(
+                f"Redirection refused towards {_sans_requete(newurl)!r}: not https, "
+                "or not a public address."
+            )
+        suivante = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if suivante is not None and urllib.parse.urlsplit(newurl).hostname != (
+            urllib.parse.urlsplit(req.full_url).hostname
+        ):
+            suivante.remove_header("Authorization")
+        return suivante
+
+
 def tiff_magic(href: str, headers: Mapping[str, str]) -> None:
     """Vérifie que l'adresse sert un TIFF, **avant** de la confier à GDAL.
 
     GDAL rapporte un refus d'accès comme un « format non reconnu »
     (X10-DIV-0026), et un hôte répond `200` avec une page HTML
     (X10-DIV-0023). Huit octets disent ce qui est servi.
+
+    **Les redirections sont contrôlées ici**, et c'est le seul endroit où
+    elles peuvent l'être : GDAL suit les siennes sans nous consulter. Le
+    contrôle parcourt la même chaîne juste avant, ce qui laisse une fenêtre
+    entre les deux lectures — limite assumée et écrite.
     """
     requete = urllib.request.Request(href, headers={**headers, "Range": "bytes=0-7"})
+    ouvreur = urllib.request.build_opener(_Redirections)
     try:
-        with urllib.request.urlopen(requete, timeout=TIMEOUT) as reponse:
+        with ouvreur.open(requete, timeout=TIMEOUT) as reponse:
             statut = int(reponse.status)
             genre = reponse.headers.get("Content-Type", "")
             debut = reponse.read(8)
@@ -319,37 +405,58 @@ class GdalReader:  # couvert par les tests reseau
     def __init__(self, token: SecretStr | None = None) -> None:
         self._token = token
 
-    def headers(self) -> dict[str, str]:
-        if self._token is None:
+    def headers(self, authenticated: bool) -> dict[str, str]:
+        if self._token is None or not authenticated:
             return {}
         return {"Authorization": f"Bearer {self._token.get_secret_value()}"}
 
     @contextmanager
-    def _environnement(self) -> Iterator[None]:
+    def _environnement(self, authenticated: bool) -> Iterator[None]:
         import rasterio
 
         options = dict(GDAL_OPTIONS)
-        if self._token is not None:
+        if self._token is not None and authenticated:
             options["GDAL_HTTP_AUTH"] = "BEARER"
             options["GDAL_HTTP_BEARER"] = self._token.get_secret_value()
         with rasterio.Env(**options):
             yield
 
     def read(
-        self, href: str, bbox: tuple[float, float, float, float], *, max_pixels: int
+        self,
+        href: str,
+        bbox: tuple[float, float, float, float],
+        *,
+        max_pixels: int,
+        authenticated: bool = False,
     ) -> RasterWindow:
         import rasterio
+        from rasterio.errors import WindowError
         from rasterio.warp import transform_bounds
         from rasterio.windows import Window, from_bounds
 
-        tiff_magic(href, self.headers())
-        with self._environnement(), rasterio.open(href, driver="GTiff") as src:
+        tiff_magic(href, self.headers(authenticated))
+        with self._environnement(authenticated), rasterio.open(href, driver="GTiff") as src:
             if src.crs is None:
                 raise StacError(f"No CRS in {_sans_requete(href)!r}.")
+            hauteur_bloc, largeur_bloc = src.block_shapes[0]
+            if hauteur_bloc * largeur_bloc > MAX_BLOCK_PIXELS:
+                raise WindowTooLargeError(
+                    f"Internal tile of {largeur_bloc} x {hauteur_bloc} pixels exceeds "
+                    f"{MAX_BLOCK_PIXELS}: refused before decompression."
+                )
             limites = transform_bounds("EPSG:4326", src.crs, *bbox, densify_pts=21)
-            fenetre = from_bounds(*limites, transform=src.transform)
-            fenetre = fenetre.round_offsets().round_lengths()
-            fenetre = fenetre.intersection(Window(0, 0, src.width, src.height))
+            brute = from_bounds(*limites, transform=src.transform)
+            # Plancher du début, plafond de la fin : tout pixel que l'emprise
+            # touche est pris. Arrondir début et longueur séparément perdait
+            # un pixel de bord (relecture du 01/12/2026).
+            colonne, ligne = math.floor(brute.col_off), math.floor(brute.row_off)
+            fin_col = math.ceil(brute.col_off + brute.width)
+            fin_lig = math.ceil(brute.row_off + brute.height)
+            fenetre = Window(colonne, ligne, fin_col - colonne, fin_lig - ligne)
+            try:
+                fenetre = fenetre.intersection(Window(0, 0, src.width, src.height))
+            except WindowError:
+                raise EmptyWindowError(f"The bbox {bbox} does not overlap the image.") from None
             if fenetre.width <= 0 or fenetre.height <= 0:
                 raise EmptyWindowError(f"The bbox {bbox} does not overlap the image.")
             if fenetre.width * fenetre.height > max_pixels:
@@ -401,6 +508,18 @@ def write_granule(window: RasterWindow, target: Path, tags: Mapping[str, str]) -
 
 
 # --- Le connecteur générique -------------------------------------------------
+
+
+def _https(href: str, origine: Origin) -> str:
+    """Réécrit une adresse `s3://` d'un compartiment déclaré en son adresse `https`.
+
+    Un compartiment non déclaré reste en `s3://` et sera refusé par
+    `checked_href` : on ne devine pas l'adresse publique d'un compartiment.
+    """
+    morceaux = urllib.parse.urlsplit(href)
+    if morceaux.scheme == "s3" and morceaux.netloc in origine.s3_https:
+        return f"{origine.s3_https[morceaux.netloc].rstrip('/')}{morceaux.path}"
+    return href
 
 
 def _texte(valeur: object) -> str:
@@ -525,8 +644,15 @@ class StacCogConnector(BaseConnector):
                     asset = origine.assets.get(nom, bande.asset)
                     if asset not in item["assets"]:
                         raise StacError(f"Item {item['id']} has no asset {asset!r}.")
-                    href = checked_href(item["assets"][asset]["href"], origine.allowed_hosts)
-                    fenetre = self.reader.read(href, self.request.bbox, max_pixels=self.max_pixels)
+                    href = checked_href(
+                        _https(item["assets"][asset]["href"], origine), origine.allowed_hosts
+                    )
+                    fenetre = self.reader.read(
+                        href,
+                        self.request.bbox,
+                        max_pixels=self.max_pixels,
+                        authenticated=origine.requires_token,
+                    )
                     nom_fichier = f"{origine.name}__{item['id']}__{nom}.tif"
                     cible = safe_target(racine, nom_fichier)
                     ecrits += write_granule(fenetre, cible, self._tags(origine, item, bande, asset))
@@ -562,7 +688,9 @@ class StacCogConnector(BaseConnector):
             try:
                 artefacts, ecrits, items = self._depuis(origine, racine)
             except Exception as erreur:
-                echecs.append(f"{origine.name}: {type(erreur).__name__}: {erreur}")
+                # Rédigé comme le journal : une erreur de GDAL cite l'adresse
+                # entière, chaîne de requête signée comprise.
+                echecs.append(f"{origine.name}: {type(erreur).__name__}: {redact(str(erreur))}")
                 _log.error(
                     "STAC retrieval failed",
                     extra={
@@ -604,6 +732,8 @@ __all__ = [
     "DEFAULT_MAX_BYTES",
     "DEFAULT_MAX_PIXELS",
     "GDAL_OPTIONS",
+    "MAX_BLOCK_PIXELS",
+    "MAX_REDIRECTS",
     "TAG_PREFIX",
     "TIFF_MAGIC",
     "TIMEOUT",

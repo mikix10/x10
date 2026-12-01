@@ -13,10 +13,10 @@ décalage déjà appliqué donne -0,0136. **Le fichier fait foi.**
 | Le fichier déclare | Le catalogue déclare | Ce qui est appliqué | `x10_radiometry` |
 |---|---|---|---|
 | échelle ou décalage | n'importe quoi | celle du fichier | `file` |
-| rien | les trois, « déjà appliqué » | l'échelle seule | `catalogue_offset_already_applied` |
+| rien | échelle, « déjà appliqué » | l'échelle seule | `catalogue_offset_already_applied` |
 | rien | échelle et décalage | ceux du catalogue | `catalogue` |
 | rien | rien, valeur déjà physique | rien | `physical` |
-| rien | rien, valeur codée | rien — **et le nom standard est retiré** | `undeclared` |
+| aucune échelle (codée) | aucune échelle | rien — **nom standard retiré** | `undeclared` |
 
 La dernière ligne applique la règle du dépôt : **retirer plutôt que
 renommer**. Un compte numérique dont personne ne déclare l'échelle n'est pas
@@ -39,7 +39,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -152,8 +152,22 @@ def assess(
     fichier_declare = not (file_scale == 1.0 and file_offset == 0.0)
     catalogue_declare = cat_scale is not None or cat_offset is not None
     signaux: list[str] = []
+    # **Une valeur codée exige une échelle**, pas seulement une déclaration :
+    # un décalage seul laisserait sortir des comptes bruts sous un nom de
+    # réflectance (relecture du 01/12/2026, C1).
+    echelle_declaree = (fichier_declare and file_scale != 1.0) or (
+        cat_scale is not None and cat_scale != 1.0
+    )
 
-    if fichier_declare:
+    if requise and not echelle_declaree:
+        decision: Radiometry = "undeclared"
+        echelle, decalage = 1.0, 0.0
+        signaux.append(
+            f"no scale is declared (file scale={file_scale} offset={file_offset}, catalogue "
+            f"scale={cat_scale} offset={cat_offset}); stored counts are written without a "
+            "standard name"
+        )
+    elif fichier_declare:
         if catalogue_declare and (
             (cat_scale is not None and not math.isclose(cat_scale, file_scale))
             or (cat_offset is not None and not math.isclose(cat_offset, file_offset))
@@ -162,7 +176,7 @@ def assess(
                 f"catalogue declares scale={cat_scale} offset={cat_offset}, file declares "
                 f"scale={file_scale} offset={file_offset}; the file was applied"
             )
-        decision: Radiometry = "file"
+        decision = "file"
         echelle, decalage = file_scale, file_offset
     elif catalogue_declare and deja:
         decision = "catalogue_offset_already_applied"
@@ -176,12 +190,6 @@ def assess(
         echelle = cat_scale if cat_scale is not None else 1.0
         decalage = cat_offset if cat_offset is not None else 0.0
         signaux.append("scale and offset come from the catalogue only; the file declares none")
-    elif requise:
-        decision, echelle, decalage = "undeclared", 1.0, 0.0
-        signaux.append(
-            "neither the file nor the catalogue declares a scale; stored counts are "
-            "written without a standard name"
-        )
     else:
         decision, echelle, decalage = "physical", 1.0, 0.0
 
@@ -239,6 +247,10 @@ def open_granule(path: Path) -> tuple[xr.Dataset, Assessment]:
         crs = src.crs.to_string() if src.crs else ""
         wkt = src.crs.to_wkt() if src.crs else ""
         transform = src.transform
+        if transform.b != 0.0 or transform.d != 0.0:
+            raise UnsupportedProjectionError(
+                f"{path.name} has a rotated grid; centres along one axis would be wrong."
+            )
         hauteur, largeur = src.height, src.width
 
     valides = stocke != nodata if nodata is not None else np.ones(stocke.shape, dtype=bool)
@@ -288,11 +300,12 @@ def open_granule(path: Path) -> tuple[xr.Dataset, Assessment]:
     }
     nom_standard = balises.get("STANDARD_NAME", "")
     if evaluation.radiometry != "undeclared" and nom_standard in CF_IMAGERY:
-        # La table fait foi pour le nom **et** l'unité : une source qui
-        # déclarerait une autre unité pour le même nom serait refusée par
-        # l'écriture plutôt que reprise.
+        # La table fait foi pour le nom **et** l'unité : l'unité déclarée par
+        # la source n'est pas reprise, elle est vérifiée par le test qui
+        # confronte chaque bande à la table.
         attrs["standard_name"] = nom_standard
-        attrs["units"] = balises.get("UNITS") or CF_IMAGERY[nom_standard]
+        if CF_IMAGERY[nom_standard]:
+            attrs["units"] = CF_IMAGERY[nom_standard]
     for cle in ("CATALOGUE_SCALE", "CATALOGUE_OFFSET", "CATALOGUE_OFFSET_APPLIED"):
         if balises.get(cle):
             attrs[f"x10_{cle.lower()}"] = balises[cle]
@@ -307,9 +320,14 @@ def open_granule(path: Path) -> tuple[xr.Dataset, Assessment]:
     }
     if quand := balises.get("DATETIME"):
         instant = datetime.fromisoformat(quand.replace("Z", "+00:00"))
+        # Ramené en UTC **avant** de perdre le fuseau : RFC 3339, que STAC
+        # emploie, admet un décalage, et le retirer sans convertir décalerait
+        # l'heure en silence. Une date sans fuseau est prise pour de l'UTC.
+        if instant.tzinfo is not None:
+            instant = instant.astimezone(UTC).replace(tzinfo=None)
         coords["time"] = xr.Variable(
             (),
-            np.datetime64(instant.replace(tzinfo=None), "ns"),
+            np.datetime64(instant, "ns"),
             attrs=_attrs_cf("time", axis="T"),
         )
     if onde := _flottant(balises.get("CENTRAL_WAVELENGTH_UM")):

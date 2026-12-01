@@ -66,11 +66,18 @@ class FauxCatalogue:
 class FauxLecteur:
     def __init__(self) -> None:
         self.lus: list[str] = []
+        self.authentifies: list[bool] = []
 
     def read(
-        self, href: str, bbox: tuple[float, float, float, float], *, max_pixels: int
+        self,
+        href: str,
+        bbox: tuple[float, float, float, float],
+        *,
+        max_pixels: int,
+        authenticated: bool = False,
     ) -> stac.RasterWindow:
         self.lus.append(href)
+        self.authentifies.append(authenticated)
         return stac.RasterWindow(
             data=np.array([[1864, 1864], [0, 1900]], dtype="uint16"),
             crs="EPSG:32635",
@@ -252,24 +259,109 @@ class _Reponse(io.BytesIO):
         return None
 
 
+class _Ouvreur:
+    def __init__(self, reponse: _Reponse) -> None:
+        self.reponse = reponse
+
+    def open(self, *args: object, **kwargs: object) -> _Reponse:
+        return self.reponse
+
+
+def _servir(monkeypatch: pytest.MonkeyPatch, corps: bytes, genre: str) -> None:
+    monkeypatch.setattr(
+        stac.urllib.request, "build_opener", lambda *a: _Ouvreur(_Reponse(corps, genre))
+    )
+
+
 def test_une_page_de_connexion_en_200_n_est_pas_un_tiff(monkeypatch: pytest.MonkeyPatch) -> None:
     """X10-DIV-0023 : le statut seul ne dit pas qu'une image est arrivée."""
-    monkeypatch.setattr(
-        stac.urllib.request,
-        "urlopen",
-        lambda *a, **k: _Reponse(b"<!DOCTYPE html>", "text/html; charset=UTF-8"),
-    )
+    _servir(monkeypatch, b"<!DOCTYPE html>", "text/html; charset=UTF-8")
     with pytest.raises(stac.NotATiffError, match="not a TIFF"):
         stac.tiff_magic("https://hote.example/a.tif", {})
 
 
 def test_un_tiff_passe_le_controle(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        stac.urllib.request,
-        "urlopen",
-        lambda *a, **k: _Reponse(b"II*\x00\x08\x00\x00\x00", "image/tiff"),
-    )
+    _servir(monkeypatch, b"II*\x00\x08\x00\x00\x00", "image/tiff")
     stac.tiff_magic("https://hote.example/a.tif", {})
+
+
+# --- Les redirections (relecture du 01/12/2026) -----------------------------------
+
+
+def _rediriger(vers: str, *, jeton: bool = True) -> object:
+    import urllib.request
+    from http.client import HTTPMessage
+
+    gestionnaire = stac._Redirections()
+    entetes = {"Authorization": "Bearer secret"} if jeton else {}
+    requete = urllib.request.Request("https://depart.example/a.tif", headers=entetes)
+    return gestionnaire.redirect_request(requete, io.BytesIO(), 302, "Found", HTTPMessage(), vers)
+
+
+@pytest.mark.parametrize(
+    "cible", ["http://ailleurs.example/a.tif", "https://169.254.169.254/latest/meta-data"]
+)
+def test_une_redirection_hors_https_ou_vers_une_adresse_privee_est_refusee(
+    cible: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        stac.socket, "getaddrinfo", lambda h, p: [(0, 0, 0, "", ("169.254.169.254", p))]
+    )
+    with pytest.raises(stac.UntrustedHrefError, match="Redirection refused"):
+        _rediriger(cible)
+
+
+def test_le_jeton_ne_franchit_pas_un_changement_d_hote(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Comme curl : la NASA redirige vers une URL signée qui n'en a pas besoin."""
+    monkeypatch.setattr(stac.socket, "getaddrinfo", lambda h, p: [(0, 0, 0, "", ("8.8.8.8", p))])
+    suivante = _rediriger("https://signee.example/a.tif?Signature=x")
+    assert suivante is not None
+    assert not suivante.has_header("Authorization")
+
+
+def test_le_jeton_n_est_envoye_qu_a_l_origine_qui_l_exige(tmp_path: Path) -> None:
+    catalogue = FauxCatalogue({"earth-search-c1": [_item("X", HOTE_C1, nuages=1)]})
+    connecteur, lecteur = _connecteur(tmp_path, catalogue, origins=("earth-search-c1",))
+    connecteur.fetch()
+    assert lecteur.authentifies == [False]
+
+
+def test_l_erreur_finale_ne_porte_pas_d_url_signee(tmp_path: Path) -> None:
+    """Le journal était rédigé, le message levé ne l'était pas."""
+
+    class LecteurBavard(FauxLecteur):
+        def read(self, href: str, *a: object, **k: object) -> stac.RasterWindow:
+            raise RuntimeError(f"'/vsicurl/{href}?X-Amz-Signature=secret' not recognized")
+
+    catalogue = FauxCatalogue({"earth-search-c1": [_item("X", HOTE_C1, nuages=1)]})
+    connecteur = Sentinel2Connector(
+        tmp_path,
+        Sentinel2Request(
+            bbox=BBOX,
+            start="2023-08-27",
+            end="2023-08-27",
+            bands=("red",),
+            origins=("earth-search-c1",),
+        ),
+        catalogue=catalogue,
+        reader=LecteurBavard(),
+    )
+    with pytest.raises(stac.StacError) as erreur:
+        connecteur.fetch()
+    assert "X-Amz-Signature" not in str(erreur.value)
+
+
+def test_une_adresse_s3_d_un_compartiment_declare_est_reecrite() -> None:
+    origine = stac.Origin(
+        name="o",
+        api_url="https://api.example",
+        collection="c",
+        allowed_hosts=("seau.example",),
+        host="h",
+        s3_https={"seau": "https://seau.example"},
+    )
+    assert stac._https("s3://seau/dossier/a.tif", origine) == "https://seau.example/dossier/a.tif"
+    assert stac._https("s3://autre/a.tif", origine) == "s3://autre/a.tif"
 
 
 def test_la_source_sentinel2_declare_ses_deux_origines_dans_l_ordre() -> None:
@@ -284,3 +376,12 @@ def test_chaque_bande_declaree_emet_un_nom_de_la_table_cf() -> None:
     for bande in SOURCE.bands:
         assert bande.standard_name in CF_IMAGERY
         assert bande.units == CF_IMAGERY[bande.standard_name]
+
+
+@pytest.mark.parametrize("authentifie", [False, True])
+def test_l_environnement_gdal_s_ouvre_sans_reseau(authentifie: bool) -> None:
+    """Un type d'option refusé par `rasterio` ne s'était vu qu'au premier accès réel."""
+    from pydantic import SecretStr
+
+    with stac.GdalReader(SecretStr("jeton-factice"))._environnement(authentifie):
+        pass
