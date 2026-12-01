@@ -35,9 +35,19 @@ print(report.summary())
 paquets exercent chaque étape ; rien n'exerçait leur enchaînement.
 
 ```bash
-python -m x10_client run --package SP1 --time-range 00H06H
-python -m x10_client observe
+x10 run meteofrance-pnt-opendata --package SP1 --time-range 00H06H
+x10 run ecmwf-ifs-opendata --parameter 2t --step 12 --origin aws --origin ecmwf
+x10 observe
 ```
+
+**Une source par sous-commandement, et son nom est celui du journal.** Les
+deux sélections n'ont aucun champ commun : à plat, `--stream` passé à la
+republication aurait été accepté ici et ignoré par le connecteur. Et la
+première colonne d'`x10 observe` se recolle telle quelle derrière `x10 run`,
+les deux lisant la même constante.
+
+`python -m x10_client …` reste équivalent ; `x10` est ce qu'un conteneur
+appelle, sans dépendre de l'interpréteur ni du répertoire de travail.
 
 ### En deux temps, sans retélécharger
 

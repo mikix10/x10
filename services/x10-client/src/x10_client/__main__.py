@@ -8,19 +8,34 @@ sortie qu'il sait lire.
 |---|---|
 | 0 | tout est complet |
 | 1 | une acquisition a échoué |
-| 2 | la configuration est incomplète ou la requête inconnue |
+| 2 | la configuration est incomplète, ou la sélection est refusée |
 | 3 | **acquis, mais amputé** — la donnée est là, il en manque une partie |
 
 Le code 3 existe parce que 0 et 1 ne suffisent pas : un granule amputé n'est
 ni un succès ni un échec, et laisser un ordonnanceur croire à l'un ou à
 l'autre serait le silence que ce client existe pour fermer.
+
+**Une source se nomme ; elle ne se devine pas.** `run` prend un
+sous-commandement **par source**, et non un jeu d'options plat. Les deux
+sélections n'ont aucun champ commun : à plat, `--stream enfo` passé à la
+republication Météo-France serait accepté par la ligne de commande et ignoré
+par le connecteur, qui rapporterait autre chose que ce qui a été demandé,
+sans rien signaler. Sous un sous-commandement, il est **refusé**.
+
+**Et le nom du sous-commandement est celui que le journal porte.** Ce que
+`x10 observe` affiche en première colonne se recolle tel quel derrière
+`x10 run` : les deux lisent la même constante du connecteur. Deux
+vocabulaires auraient demandé une table de correspondance, et une table se
+désaccorde.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Callable
 
+from x10_connectors import ecmwf_ifs, meteofrance_pnt
 from x10_storage import UnsupportedLocation
 
 from . import journal
@@ -29,27 +44,111 @@ from .config import MissingConfiguration, Settings
 from .report import Verdict
 from .session import Session, UnknownRequest
 
+#: Les défauts de la commande **sont** ceux de la requête, lus et non
+#: recopiés. Les recopier laisserait `x10 run … --help` annoncer autre chose
+#: que ce que la bibliothèque fait, et l'écart ne se verrait que dans la
+#: donnée produite.
+_PNT = meteofrance_pnt.MeteoFrancePntRequest()
+_IFS = ecmwf_ifs.EcmwfIfsRequest()
 
-def _request(args: argparse.Namespace) -> object:
-    from x10_connectors import MeteoFrancePntRequest
 
-    return MeteoFrancePntRequest(
+def _add_meteofrance(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--model", default=_PNT.model, help="modèle de prévision")
+    parser.add_argument("--grid", default=_PNT.grid, help="pas de grille")
+    parser.add_argument("--package", action="append", required=True, help="paquet, répétable")
+    parser.add_argument(
+        "--time-range", action="append", default=[], help="tranche d'échéances, répétable"
+    )
+    parser.add_argument("--run", default=_PNT.run, help="réseau ; le plus récent par défaut")
+
+
+def _meteofrance_request(args: argparse.Namespace) -> object:
+    return meteofrance_pnt.MeteoFrancePntRequest(
         model=args.model,
         grid=args.grid,
         packages=tuple(args.package),
         time_ranges=tuple(args.time_range),
+        run=args.run,
     )
 
 
+def _add_ecmwf(parser: argparse.ArgumentParser) -> None:
+    # Les vocabulaires fermés sont **lus chez le connecteur**. Une valeur que
+    # le producteur ajoute devient acceptable ici sans qu'on y touche, une
+    # valeur qu'il retire cesse de l'être, et le message d'erreur d'argparse
+    # énumère la liste réelle plutôt qu'une copie vieillie.
+    parser.add_argument("--parameter", action="append", default=[], help="paramètre, répétable")
+    parser.add_argument("--step", type=int, default=_IFS.step, help="échéance, en heures")
+    parser.add_argument("--time", type=int, default=_IFS.time, help="heure du réseau, en UTC")
+    parser.add_argument(
+        "--date", type=int, default=_IFS.date, help="-1 : la dernière exécution disponible"
+    )
+    parser.add_argument("--stream", choices=ecmwf_ifs.STREAMS, default=_IFS.stream)
+    parser.add_argument("--type", choices=ecmwf_ifs.TYPES, default=_IFS.type)
+    parser.add_argument("--levtype", choices=ecmwf_ifs.LEVTYPES, default=_IFS.levtype)
+    parser.add_argument(
+        "--number", action="append", type=int, default=[], help="membre d'ensemble, répétable"
+    )
+    # L'ordre donné est l'ordre des tentatives. C'est ce que transmettrait
+    # `CatalogEntry.origins()` ; ici c'est l'exploitant qui le pose — le
+    # paquet fournit le mécanisme, l'application fournit les valeurs.
+    parser.add_argument(
+        "--origin",
+        action="append",
+        default=[],
+        choices=ecmwf_ifs.ORIGINS,
+        help="origine à tenter, dans l'ordre ; répétable",
+    )
+
+
+def _ecmwf_request(args: argparse.Namespace) -> object:
+    return ecmwf_ifs.EcmwfIfsRequest(
+        parameters=tuple(args.parameter) or _IFS.parameters,
+        step=args.step,
+        time=args.time,
+        date=args.date,
+        stream=args.stream,
+        type=args.type,
+        levtype=args.levtype,
+        numbers=tuple(args.number),
+        origins=tuple(args.origin) or _IFS.origins,
+    )
+
+
+#: `résumé pour l'aide, options de la commande, constructeur de la requête`.
+_Source = tuple[
+    str,
+    Callable[[argparse.ArgumentParser], None],
+    Callable[[argparse.Namespace], object],
+]
+
+#: Les sources que la commande sait exprimer, **nommées par le connecteur**.
+#: Deux entrées, et rien au-dessus : une table se lit d'un coup d'œil, un
+#: cadre d'extension se maintient.
+SOURCES: dict[str, _Source] = {
+    meteofrance_pnt.SOURCE_NAME: (
+        "paquets GRIB2 republiés — AROME, ARPEGE",
+        _add_meteofrance,
+        _meteofrance_request,
+    ),
+    ecmwf_ifs.SOURCE_NAME: (
+        "messages GRIB2 de l'IFS, par requête Byte-Range",
+        _add_ecmwf,
+        _ecmwf_request,
+    ),
+}
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="x10_client", description=__doc__.splitlines()[0])
+    # `prog` suit la commande installée, pas le module : c'est `x10` qu'on
+    # tape, et une aide qui en nomme un autre envoie chercher ailleurs.
+    parser = argparse.ArgumentParser(prog="x10", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command")
 
-    p = sub.add_parser("run", help="acquiert et normalise une sélection")
-    p.add_argument("--model", default="arome")
-    p.add_argument("--grid", default="0025")
-    p.add_argument("--package", action="append", required=True)
-    p.add_argument("--time-range", action="append", default=[])
+    run = sub.add_parser("run", help="acquiert et normalise une sélection")
+    sources = run.add_subparsers(dest="source", metavar="SOURCE")
+    for name, (summary, add_options, _) in SOURCES.items():
+        add_options(sources.add_parser(name, help=summary, description=summary))
 
     sub.add_parser("observe", help="ce que le trafic passé dit des sources")
 
@@ -92,8 +191,25 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0
 
+    if args.source is None:
+        # Pas `required=True` sur le sous-analyseur : argparse sortirait alors
+        # sur un `usage:` d'une ligne, alors que ce qui manque à l'appelant
+        # est précisément la **liste** des sources.
+        run.print_help()
+        return 2
+
     try:
-        report = Session(settings).run(_request(args))
+        request = SOURCES[args.source][2](args)
+    except ValueError as exc:
+        # Une sélection que le connecteur refuse — un membre demandé sur un
+        # flux déterministe, un paquet en double. Sans ce rattrapage elle
+        # sortait en trace d'exception : un ordonnanceur n'y lit rien, et la
+        # trace nomme nos chemins de fichiers.
+        print(f"Sélection : {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        report = Session(settings).run(request)
     except UnknownRequest as exc:
         print(f"Requête : {exc}", file=sys.stderr)
         return 2

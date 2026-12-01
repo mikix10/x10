@@ -6,10 +6,10 @@ src.x10-connectors	4618
 src.x10-models	418
 src.x10-storage	372
 src.x10-api	8
-src.x10-client	2081
-src.total	7797
-tests.fichiers	46
-tests.fonctions	591
+src.x10-client	2197
+src.total	7913
+tests.fichiers	47
+tests.fonctions	604
 lexique.termes	547
 typage.derogations	16
 ecarts.entrees	20
