@@ -73,6 +73,17 @@ jobs:
           IMAGE: x10-verifier
         run: docker run --rm "$IMAGE:${{ github.sha }}" run --help
 
+      - name: Verifier que le domaine pilote est joignable depuis l'image
+        # L'IFS est le domaine pilote, et l'image n'installe PAS l'extra
+        # `ecmwf` -- le client officiel n'y est pas. Ce controle mesure donc
+        # deux choses qu'un test local ne mesure pas : que la selection IFS
+        # s'exprime dans l'image livree, et qu'exprimer une selection ne
+        # reclame pas le client officiel. Un import deplace en tete de module
+        # casserait ici, pas chez l'exploitant.
+        env:
+          IMAGE: x10-verifier
+        run: docker run --rm "$IMAGE:${{ github.sha }}" run ecmwf-ifs-opendata --help
+
       - name: Verifier que l'image repond hors ligne
         # Le sortant du runner n'est pas celui de la cible : on ne sonde donc
         # pas les producteurs ici. On verifie ce qui ne depend que de
