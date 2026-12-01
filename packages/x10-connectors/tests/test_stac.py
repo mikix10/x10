@@ -385,3 +385,48 @@ def test_l_environnement_gdal_s_ouvre_sans_reseau(authentifie: bool) -> None:
 
     with stac.GdalReader(SecretStr("jeton-factice"))._environnement(authentifie):
         pass
+
+
+def test_le_relief_reecrit_l_adresse_s3_et_la_lit_en_https(tmp_path: Path) -> None:
+    from x10_connectors.copernicus_dem import CopernicusDemConnector, CopernicusDemRequest
+
+    item = {
+        "id": "Copernicus_DSM_COG_10_N36_00_E027_00_DEM",
+        "properties": {"datetime": "2021-04-22T00:00:00Z", "platform": "tandem-x"},
+        "assets": {
+            "data": {
+                "href": "s3://copernicus-dem-30m/Copernicus_DSM_COG_10_N36_00_E027_00_DEM/a.tif",
+                "raster:bands": [{"data_type": "float32", "unit": "meter"}],
+            }
+        },
+    }
+    lecteur = FauxLecteur()
+    connecteur = CopernicusDemConnector(
+        tmp_path,
+        CopernicusDemRequest(bbox=BBOX, bands=("elevation",)),
+        catalogue=FauxCatalogue({"earth-search": [item]}),
+        reader=lecteur,
+    )
+    resultat = connecteur.fetch()
+    assert lecteur.lus == [
+        "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N36_00_E027_00_DEM/a.tif"
+    ]
+    assert resultat.retrieval is not None
+    # La licence non instruite se voit : un identifiant, et aucune mention.
+    assert resultat.retrieval.license == "LicenseRef-Copernicus-DEM"
+    assert resultat.retrieval.rights is None
+
+
+def test_le_relief_emet_une_altitude_deja_physique() -> None:
+    from x10_connectors.copernicus_dem import SOURCE as RELIEF
+    from x10_connectors.geotiff import CF_IMAGERY
+
+    (bande,) = RELIEF.bands
+    assert bande.standard_name in CF_IMAGERY
+    assert not bande.requires_declared_scale
+
+
+def test_une_periode_se_donne_entiere_ou_pas_du_tout() -> None:
+    with pytest.raises(ValueError, match="together"):
+        stac.StacRequest(bbox=BBOX, start="2023-08-27", bands=("red",))
+    assert stac.StacRequest(bbox=BBOX, bands=("red",)).start is None

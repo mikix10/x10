@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from . import (
     contract,
+    copernicus_dem,
     copernicus_sentinel2,
     ecmwf_ifs,
     geotiff,
@@ -33,6 +34,7 @@ from .base import (
     safe_target,
 )
 from .contract import Contract, Divergences, compare_contracts, output_contract
+from .copernicus_dem import CopernicusDemConnector, CopernicusDemRequest
 from .copernicus_sentinel2 import Sentinel2Connector, Sentinel2Request
 from .ecmwf_ifs import (
     EcmwfIfsError,
@@ -66,6 +68,8 @@ __all__ = [
     "BaseConnector",
     "ConnectorResult",
     "Contract",
+    "CopernicusDemConnector",
+    "CopernicusDemRequest",
     "Divergences",
     "EcmwfIfsError",
     "EcmwfIfsOpenDataConnector",
@@ -87,6 +91,7 @@ __all__ = [
     "compare_contracts",
     "connector_logger",
     "contract",
+    "copernicus_dem",
     "copernicus_sentinel2",
     "ecmwf_ifs",
     "failure_fields",

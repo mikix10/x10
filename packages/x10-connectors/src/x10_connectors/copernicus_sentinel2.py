@@ -109,6 +109,7 @@ BANDS = (
 SOURCE = StacSource(
     name=SOURCE_NAME,
     dataset=DATASET,
+    license=SOURCE_LICENSE,
     rights=SOURCE_RIGHTS,
     origins=ORIGINS,
     bands=BANDS,

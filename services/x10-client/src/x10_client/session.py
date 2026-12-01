@@ -55,6 +55,7 @@ _CONNECTORS = {
     "MeteoFrancePntRequest": ("meteofrance_pnt", "MeteoFrancePntConnector"),
     "EcmwfIfsRequest": ("ecmwf_ifs", "EcmwfIfsOpenDataConnector"),
     "Sentinel2Request": ("copernicus_sentinel2", "Sentinel2Connector"),
+    "CopernicusDemRequest": ("copernicus_dem", "CopernicusDemConnector"),
 }
 
 #: Suffixes des granules raster. **L'aiguillage se fait sur le granule**, pas

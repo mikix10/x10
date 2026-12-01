@@ -206,7 +206,12 @@ class StacSource:
 
     name: str
     dataset: str
-    rights: Rights
+    #: Identifiant de la licence, toujours connu.
+    license: str
+    #: Ce que la licence oblige à conserver. **`None` quand le texte n'a pas
+    #: pu être instruit** : l'absence se voit dans la sortie, elle n'est pas
+    #: comblée par une mention de mémoire.
+    rights: Rights | None
     origins: tuple[Origin, ...]
     bands: tuple[Band, ...]
     #: Constellation, si l'item ne la déclare pas lui-même.
@@ -234,15 +239,17 @@ class StacRequest:
     """Ce qu'on demande : une zone, une période, des bandes.
 
     `bbox` est en WGS84, ouest-sud-est-nord. `start` et `end` bornent la
-    date d'acquisition, en `AAAA-MM-JJ`. `origins = ()` prend l'ordre de la
-    source ; une liste force l'ordre, et une seule origine interdit la
-    bascule — c'est ainsi qu'on lit délibérément un hôte donné.
+    date d'acquisition, en `AAAA-MM-JJ` ; sans eux la recherche ne filtre
+    pas sur le temps, ce qui convient à un jeu statique comme un relief.
+    `origins = ()` prend l'ordre de la source ; une liste force l'ordre, et
+    une seule origine interdit la bascule — c'est ainsi qu'on lit
+    délibérément un hôte donné.
     """
 
     bbox: tuple[float, float, float, float]
-    start: str
-    end: str
-    bands: tuple[str, ...]
+    start: str | None = None
+    end: str | None = None
+    bands: tuple[str, ...] = ()
     max_cloud_cover: float | None = None
     max_items: int = 1
     origins: tuple[str, ...] = ()
@@ -257,6 +264,8 @@ class StacRequest:
             raise ValueError("A band cannot appear twice in the request.")
         if self.max_items < 1:
             raise ValueError("max_items must be at least 1.")
+        if (self.start is None) != (self.end is None):
+            raise ValueError("start and end go together: give both, or neither.")
 
 
 # --- Les deux accès, substituables -------------------------------------------
@@ -306,9 +315,10 @@ class PystacCatalogue:  # couvert par les tests reseau
         requete: dict[str, Any] = {
             "collections": [origin.collection],
             "bbox": list(request.bbox),
-            "datetime": f"{request.start}T00:00:00Z/{request.end}T23:59:59Z",
             "max_items": limit,
         }
+        if request.start is not None and request.end is not None:
+            requete["datetime"] = f"{request.start}T00:00:00Z/{request.end}T23:59:59Z"
         if request.max_cloud_cover is not None:
             requete["query"] = {"eo:cloud_cover": {"lt": request.max_cloud_cover}}
         return [item.to_dict() for item in client.search(**requete).items()]
@@ -719,7 +729,7 @@ class StacCogConnector(BaseConnector):
                     origin=origine.name,
                     selection={**details, "collection": origine.collection, "items": items},
                     agent=AGENT,
-                    license=self.source.rights.license_id,
+                    license=self.source.license,
                     rights=self.source.rights,
                 ),
             )

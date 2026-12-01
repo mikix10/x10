@@ -35,7 +35,7 @@ import argparse
 import sys
 from collections.abc import Callable
 
-from x10_connectors import copernicus_sentinel2, ecmwf_ifs, meteofrance_pnt
+from x10_connectors import copernicus_dem, copernicus_sentinel2, ecmwf_ifs, meteofrance_pnt
 from x10_connectors.stac import StacRequest, StacSource
 from x10_storage import UnsupportedLocation
 
@@ -133,8 +133,8 @@ def _stac_options(source: StacSource) -> Callable[[argparse.ArgumentParser], Non
             metavar=("OUEST", "SUD", "EST", "NORD"),
             help="zone d'intérêt en degrés WGS84",
         )
-        parser.add_argument("--start", required=True, help="première date, AAAA-MM-JJ")
-        parser.add_argument("--end", required=True, help="dernière date, AAAA-MM-JJ")
+        parser.add_argument("--start", default=None, help="première date, AAAA-MM-JJ")
+        parser.add_argument("--end", default=None, help="dernière date, AAAA-MM-JJ")
         parser.add_argument(
             "--band",
             action="append",
@@ -198,6 +198,11 @@ SOURCES: dict[str, _Source] = {
         "réflectance Sentinel-2 L2A, fenêtre COG par catalogue STAC",
         _stac_options(copernicus_sentinel2.SOURCE),
         _stac_request(copernicus_sentinel2.Sentinel2Request),
+    ),
+    copernicus_dem.SOURCE_NAME: (
+        "altitude Copernicus DEM GLO-30, fenêtre COG par catalogue STAC",
+        _stac_options(copernicus_dem.SOURCE),
+        _stac_request(copernicus_dem.CopernicusDemRequest),
     ),
 }
 
