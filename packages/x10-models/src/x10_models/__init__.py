@@ -282,6 +282,11 @@ class SpatialExtent(BaseModel):
         ouest, sud, est, nord = self.bbox
         if not (-180.0 <= ouest <= 180.0 and -180.0 <= est <= 180.0):
             raise ValueError(f"Longitudes outside [-180, 180]: {self.bbox}.")
+        if ouest > est and (ouest == 180.0 or est == -180.0):
+            raise ValueError(
+                f"An extent starting or ending at the antimeridian is written without "
+                f"crossing it (-180 rather than 180 as west): {self.bbox}."
+            )
         if not (-90.0 <= sud <= nord <= 90.0):
             raise ValueError(f"Latitudes outside [-90, 90] or south above north: {self.bbox}.")
         if self.crs is not None and not _CRS.match(self.crs):

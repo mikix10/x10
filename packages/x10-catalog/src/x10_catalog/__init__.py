@@ -15,15 +15,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from x10_models import (
+    BandName,
     Dataset,
     Distribution,
     PhysicalDomain,
+    PlatformName,
     SpatialExtent,
     Variable,
-    canonical_platform,
 )
 
 
@@ -90,7 +91,9 @@ class Query(BaseModel):
     puisse revenir en arrière sans avoir à défaire quoi que ce soit.
     """
 
-    model_config = ConfigDict(frozen=True)
+    #: `extra="forbid"` : une contrainte mal orthographiée dans `narrow` lève,
+    #: au lieu d'être ignorée en silence et de laisser croire qu'on a resserré.
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     standard_name: str | None = None
     level_reference: str | None = None
@@ -103,16 +106,13 @@ class Query(BaseModel):
     #: sans emprise décrite n'est pas écarté — on ne sait pas, donc on
     #: n'affirme pas, comme pour l'échéance.
     extent: SpatialExtent | None = None
-    #: Bande spectrale, par son nom commun STAC — `red`, `nir`.
-    band: str | None = None
-    #: Satellite ou constellation, ramené à la forme canonique dès la requête :
-    #: `Sentinel 2` et `sentinel-2` désignent la même chose.
-    platform: str | None = None
-
-    @field_validator("platform")
-    @classmethod
-    def _plateforme_canonique(cls, valeur: str | None) -> str | None:
-        return canonical_platform(valeur) if valeur is not None else None
+    #: Bande spectrale, par son nom commun STAC — `red`, `nir`. Le même
+    #: vocabulaire fermé que `Variable.band` : `B04` est refusé plutôt que de
+    #: rendre un résultat vide.
+    band: BandName | None = None
+    #: Satellite ou constellation, ramené à la forme canonique par le même
+    #: type que le modèle : `Sentinel 2` et `sentinel-2` désignent la même chose.
+    platform: PlatformName | None = None
 
     def narrow(self, **contraintes: object) -> Query:
         """Resserre la requête, et rend la nouvelle.

@@ -168,3 +168,8 @@ def test_un_nom_de_bande_du_producteur_est_refuse() -> None:
 def test_un_referentiel_reduit_au_separateur_est_refuse() -> None:
     with pytest.raises(ValidationError):
         SpatialExtent(bbox=TUILE_35SNA, crs=":")
+
+
+def test_une_emprise_qui_part_de_l_antimeridien_s_ecrit_sans_le_traverser() -> None:
+    with pytest.raises(ValidationError, match="antimeridian"):
+        SpatialExtent(bbox=(180.0, 0.0, -170.0, 10.0))

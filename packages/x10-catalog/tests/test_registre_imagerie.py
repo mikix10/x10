@@ -151,3 +151,14 @@ def test_l_antimeridien_s_exporte_en_deux_polygones(registre) -> None:
     geometrie = {r["id"]: r for r in registre.to_records()}["pacifique"]["geometry"]
     assert geometrie["type"] == "MultiPolygon"
     assert [p[0][1][0] for p in geometrie["coordinates"]] == [180.0, -170.0]
+
+
+def test_un_nom_de_bande_du_producteur_est_refuse_dans_la_requete() -> None:
+    """Relecture du 01/12/2026 : `B04` rendait un résultat vide sans erreur."""
+    with pytest.raises(ValueError):
+        Query(band="B04")  # type: ignore[arg-type]
+
+
+def test_une_contrainte_mal_orthographiee_leve_dans_narrow() -> None:
+    with pytest.raises(ValueError):
+        Query().narrow(platfrom="landsat-8")
