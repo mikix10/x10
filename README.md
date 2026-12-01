@@ -49,7 +49,7 @@ Les volumes à jour sont engendrés dans
 | `x10-models` | modèles Pydantic v2 immuables : unités, emprises, horodatage, provenance, droits | **écrit** |
 | `x10-catalog` | registre des sources — producteurs, formats, licences, modalités d'accès — et recherche à facettes | **écrit et peuplé** |
 | `x10-connectors` | découverte, téléchargement, décodage GRIB2, normalisation NetCDF-CF | **écrit**, deux sources réelles |
-| `x10-storage` | abstractions de persistance | ébauche, aucun appelant |
+| `x10-storage` | persistance : un objet par enregistrement, écrit en entier ou pas du tout | **écrit**, trois adaptateurs, un appelant |
 | `x10-api` | démonstrateur d'exposition | enveloppe seule |
 | `x10-client` | l'appelant de la chaîne, son compte rendu et ses sondes | **écrit** |
 
@@ -104,8 +104,10 @@ téléchargée avec sa provenance et sa licence, décodée en tableaux maillés,
 normalisée vers les noms standards des conventions CF.
 
 Le catalogue est peuplé depuis le 19/10/2026, d'un inventaire **dérivé des
-fichiers** plutôt que des descriptifs des producteurs. Restent des ébauches :
-l'API n'expose aucun point d'entrée, et rien n'est stocké durablement.
+fichiers** plutôt que des descriptifs des producteurs. Le journal des
+exécutions est persisté — un objet par exécution, sur disque ou sur magasin
+d'objets — et c'est tout ce qui l'est : la donnée acquise n'a pas de
+stockage durable, et l'API n'expose aucun point d'entrée.
 
 Deux relevés publiés établissent **par la mesure** ce que les sources
 exposent réellement, là où les descriptifs des producteurs s'en écartent :
