@@ -39,6 +39,8 @@ Les quatre derniers sont **employés par le modèle de la chaîne de normalisati
 | `CatalogEntry` | `dcat:CatalogRecord` | — | enregistrement WCMP, partiel | — | — |
 | `Variable` | `dcat:Dataset` / propriétés CF | élément de *Content information* | — | — | — |
 | `SourceTerms` | — | — | — | — | — |
+| `SpatialExtent` | `dcterms:spatial` | *Geographic bounding box* + *Reference system* | `geometry` | `bbox` + `proj:code` | — |
+| `Acquisition` | — | `MI_AcquisitionInformation` (ISO 19115-2) | — | `constellation`, `platform`, `instruments`, `processing:level` | — |
 
 > Les rôles d'acteur ci-dessous **ne sont pas encore rapprochés de WCMP2**.
 > Son `properties.contacts` porte bien des rôles, hérités d'OGC API – Records,
@@ -79,6 +81,37 @@ Il ne remplace pas `Distribution`, qui dit **où aller chercher** ; un granule
 est ce qu'on rapporte. Et « paquet » reste employé pour désigner un produit
 **nommé** du producteur — le paquet SP1, le paquet HP1 —, où le mot est le
 sien et ne prête pas à confusion.
+
+## Imagerie — emprise, acquisition, bande
+
+Ajouté le 01/12/2026 avec la première source d'imagerie
+([imagerie-et-acces-raster.md](imagerie-et-acces-raster.md)). Les termes
+viennent de STAC, qui est le vocabulaire de fait de l'imagerie, rapprochés
+d'ISO 19115-2 et de CF.
+
+| X10 | STAC | ISO 19115 / 19115-2 | CF | Sens |
+|---|---|---|---|---|
+| `SpatialExtent.bbox` | `bbox` | `EX_GeographicBoundingBox` | `geospatial_lat_min`… (ACDD) | emprise WGS84 : ouest, sud, est, nord |
+| `SpatialExtent.crs` | `proj:code` | `MD_ReferenceSystem` | variable `grid_mapping` | référentiel **natif** des données |
+| `Acquisition.constellation` | `constellation` | `MI_Platform` (groupe) | `platform` (attribut global) | famille de satellites |
+| `Acquisition.platforms` | `platform` | `MI_Platform.identifier` | `platform` | satellite |
+| `Acquisition.instruments` | `instruments` | `MI_Instrument` | `instrument` | capteur |
+| `Acquisition.processing_level` | `processing:level` | `MD_ProcessStep` / `processingLevel` | `processing_level` (ACDD) | niveau L1C, L2A… |
+| `Variable.band` | `eo:common_name` | `MD_Band` | — | bande, par son nom commun |
+| `Variable.central_wavelength_um` | `eo:center_wavelength` (µm) | `MD_Band.peakResponse` | `radiation_wavelength` (m), coordonnée | longueur d'onde centrale |
+
+**Les noms de plateforme sont normalisés à l'entrée** — minuscules, tirets —,
+parce que trois hôtes écrivent le même satellite de trois façons
+(X10-DIV-0024). C'est la forme que STAC recommande ; X10 l'impose.
+
+**La version de traitement n'a pas de champ de catalogue**, délibérément :
+la *processing baseline* change d'une prise de vue à l'autre au sein d'un
+même jeu. Elle voyage avec ce qui a été rapporté — attribut du fichier
+produit et lignage —, pas avec le jeu.
+
+**Bande du producteur et bande normalisée sont deux termes.** `B04` est le
+nom Sentinel-2 du rouge, `B4` celui de Landsat 8, `SR_B4` celui de sa
+collection 2 : `Variable.band` vaut `red` pour les trois.
 
 ## Rôles d'acteur
 

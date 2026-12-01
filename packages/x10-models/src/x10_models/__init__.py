@@ -23,7 +23,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 #: Rôles d'un acteur. Vocabulaire fermé, délibérément : un champ libre se
 #: dégrade en texte que personne ne peut plus agréger.
@@ -123,6 +123,16 @@ class Variable(BaseModel):
     level_reference: str | None = None
     levels: tuple[float, ...] = ()
     level_units: str | None = None
+    #: Bande spectrale, par son **nom commun STAC** (`eo:common_name`) —
+    #: `red`, `nir`, `swir16`. Vocabulaire fermé de l'extension `eo`, et non
+    #: le nom du producteur (`B04`, `B4`, `SR_B4`), qui change d'un capteur à
+    #: l'autre pour la même longueur d'onde. `None` hors imagerie.
+    band: str | None = None
+    #: Longueur d'onde centrale de la bande, en **micromètres** — l'unité de
+    #: `eo:center_wavelength`. CF ne nomme pas de champ équivalent : il
+    #: porte la longueur d'onde en coordonnée (`radiation_wavelength`), ce
+    #: que la sortie NetCDF fait.
+    central_wavelength_um: float | None = Field(default=None, gt=0)
     #: Nombre de membres, quand la grandeur vient d'une prévision
     #: d'ensemble. `None` pour un déterministe — et c'est une distinction,
     #: pas une valeur manquante : un champ déterministe n'a pas un membre,
@@ -212,6 +222,116 @@ class InventorySource(BaseModel):
     granules: tuple[str, ...] = ()
 
 
+class SpatialExtent(BaseModel):
+    """Où porte une information : une emprise, et le référentiel natif.
+
+    **Deux des trois écarts INSPIRE que `docs/vocabulaire.md` nommait** —
+    emprise géographique et référentiel de coordonnées — se comblent ici.
+
+    L'emprise est en **WGS84, degrés**, dans l'ordre de STAC et de GeoJSON :
+    ouest, sud, est, nord. Un ouest supérieur à l'est désigne une emprise qui
+    **traverse l'antiméridien**, comme le permet STAC ; ce n'est pas une
+    erreur de saisie, et la refuser rendrait inexprimable un jeu du
+    Pacifique.
+
+    `crs` dit le référentiel **natif** des données — `EPSG:32635` pour une
+    tuile Sentinel-2 en UTM 35N —, distinct de celui de l'emprise. C'est
+    `proj:code` chez STAC, *reference system* chez ISO 19115.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    bbox: tuple[float, float, float, float]
+    #: Référentiel natif, sous la forme `AUTORITÉ:CODE`. `None` quand il varie
+    #: d'un granule à l'autre — les tuiles Sentinel-2 changent de fuseau UTM.
+    crs: str | None = None
+
+    @model_validator(mode="after")
+    def _emprise_valide(self) -> SpatialExtent:
+        ouest, sud, est, nord = self.bbox
+        if not (-180.0 <= ouest <= 180.0 and -180.0 <= est <= 180.0):
+            raise ValueError(f"Longitudes outside [-180, 180]: {self.bbox}.")
+        if not (-90.0 <= sud <= nord <= 90.0):
+            raise ValueError(f"Latitudes outside [-90, 90] or south above north: {self.bbox}.")
+        if self.crs is not None and ":" not in self.crs:
+            raise ValueError(f"A CRS is written AUTHORITY:CODE, got {self.crs!r}.")
+        return self
+
+    def crosses_antimeridian(self) -> bool:
+        """L'emprise passe-t-elle le 180e méridien ?"""
+        return self.bbox[0] > self.bbox[2]
+
+    def intersects(self, other: SpatialExtent) -> bool:
+        """Les deux emprises se recouvrent-elles, bords compris ?"""
+
+        def intervalles(e: SpatialExtent) -> list[tuple[float, float]]:
+            ouest, _, est, _ = e.bbox
+            return [(ouest, 180.0), (-180.0, est)] if e.crosses_antimeridian() else [(ouest, est)]
+
+        en_latitude = self.bbox[1] <= other.bbox[3] and other.bbox[1] <= self.bbox[3]
+        en_longitude = any(
+            a0 <= b1 and b0 <= a1 for a0, a1 in intervalles(self) for b0, b1 in intervalles(other)
+        )
+        return en_latitude and en_longitude
+
+
+def canonical_platform(name: str) -> str:
+    """Ramène un nom de satellite ou de constellation à la forme STAC recommandée.
+
+    Minuscules, tirets : `Sentinel 2` → `sentinel-2`, `Sentinel-2A` →
+    `sentinel-2a`, `LANDSAT_7` → `landsat-7`. Mesuré le 30/11/2026, trois
+    hôtes écrivent le même satellite de trois façons (X10-DIV-0024) ; une
+    facette qui compare par égalité en perdait un sur deux.
+
+    **Fermer la classe à l'entrée** plutôt que comparer sans casse à chaque
+    usage : une comparaison oubliée une fois suffit à perdre un hôte.
+    """
+    forme = "-".join(name.strip().lower().replace("_", " ").replace("-", " ").split())
+    if not forme:
+        raise ValueError("An empty platform name cannot be normalised.")
+    return forme
+
+
+#: Niveaux de traitement admis. Ceux des agences — CEOS, NASA, ESA les
+#: emploient tous — sans le suffixe de produit : `L2A` est un niveau 2
+#: Sentinel-2, `L2` en est la famille.
+ProcessingLevel = Literal["L0", "L1", "L1A", "L1B", "L1C", "L2", "L2A", "L3", "L4"]
+
+
+class Acquisition(BaseModel):
+    """Qui a observé, avec quoi, et jusqu'à quel niveau de traitement.
+
+    STAC `constellation`, `platform`, `instruments` et `processing:level` ;
+    ISO 19115-2 `MI_AcquisitionInformation`. **Les noms sont normalisés à la
+    construction** par `canonical_platform` : un nom tel que l'hôte l'écrit
+    n'entre jamais.
+
+    La **version** de traitement — la *processing baseline* de Sentinel-2 —
+    n'est pas ici : elle varie d'une prise de vue à l'autre au sein d'un même
+    jeu, et relève donc du lignage de ce qui a été rapporté, pas du jeu.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    constellation: str | None = None
+    platforms: tuple[str, ...] = ()
+    instruments: tuple[str, ...] = ()
+    processing_level: ProcessingLevel | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _noms_normalises(cls, valeurs: object) -> object:
+        if not isinstance(valeurs, dict):
+            return valeurs
+        sortie = dict(valeurs)
+        if sortie.get("constellation"):
+            sortie["constellation"] = canonical_platform(sortie["constellation"])
+        for cle in ("platforms", "instruments"):
+            if sortie.get(cle):
+                sortie[cle] = tuple(canonical_platform(v) for v in sortie[cle])
+        return sortie
+
+
 class Dataset(BaseModel):
     """Information logique, indépendante de tout moyen d'accès.
 
@@ -240,6 +360,12 @@ class Dataset(BaseModel):
     max_step_hours: int | None = Field(default=None, ge=0)
     #: Sous quoi l'inventaire a été dérivé. `None` quand il est saisi à la main.
     inventory_source: InventorySource | None = None
+    #: Où porte le jeu. `None` pour une couverture que le catalogue ne
+    #: décrit pas encore — l'absence se voit, elle ne vaut pas « partout ».
+    spatial_extent: SpatialExtent | None = None
+    #: Plateforme, instruments et niveau, pour une observation. `None` pour
+    #: une prévision numérique, qui n'a ni satellite ni instrument.
+    acquisition: Acquisition | None = None
 
 
 class Distribution(BaseModel):
@@ -402,6 +528,7 @@ class Observation(BaseModel):
 
 __all__ = [
     "AccessRights",
+    "Acquisition",
     "Agent",
     "AgentRole",
     "Dataset",
@@ -410,9 +537,12 @@ __all__ = [
     "InventorySource",
     "Observation",
     "PhysicalDomain",
+    "ProcessingLevel",
     "Provenance",
     "Retrieval",
     "Rights",
     "SourceTerms",
+    "SpatialExtent",
     "Variable",
+    "canonical_platform",
 ]

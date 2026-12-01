@@ -67,3 +67,8 @@ seule et ce qui vaut pour X10.
 | # | Choix | Écarté | Impact | Généralise ? |
 |---|---|---|---|---|
 | I-01 | Les deux collections Earth Search sont **deux distributions d'un même jeu**, et non deux jeux | deux `Dataset` | la redondance devient un contrôle : leurs valeurs physiques doivent coïncider sur terre | oui — c'est la règle « une distribution par origine », éprouvée sur un contenu qui diverge en partie |
+| I-02 | Une bande se nomme par son **nom commun STAC** (`red`, `nir`) dans `Variable.band` | le nom du producteur (`B04`, `SR_B4`) | une requête « le rouge » trouve Sentinel-2 et Landsat sans connaître leurs codes | oui — c'est la vue normalisée contre la vue source, déjà tranchée pour le GRIB |
+| I-03 | La longueur d'onde est en **micromètres** dans le catalogue, en mètres dans le fichier CF | une seule unité partout | le catalogue reste lisible au regard de STAC ; la conversion se fait à l'écriture | non — propre aux bandes spectrales |
+| I-04 | La version de traitement voyage avec **ce qui est rapporté**, pas avec le jeu | un champ de `Dataset` | deux prises de vue d'un même jeu peuvent différer de version sans que le catalogue mente | oui — la règle « chaque élément s'attache au niveau où il varie » |
+| I-05 | Les noms de plateforme sont **normalisés à la construction** du modèle | une comparaison sans casse à chaque usage | une facette ne perd plus d'hôte ; un nom brut ne peut plus entrer | oui — C4, même classe que les coquilles de vocabulaire du GRIB |
+| I-06 | Une emprise qui traverse l'antiméridien s'écrit **ouest > est**, et `intersects` la découpe | la refuser, ou exiger deux emprises | un jeu du Pacifique s'exprime en une emprise, comme en STAC | oui — toute source globale |
