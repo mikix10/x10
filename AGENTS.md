@@ -46,7 +46,8 @@ tenus par `workspace-tests/test_niveaux.py`.
 **Deux connecteurs réels, et la donnée est décodée.** ECMWF open data et les
 paquets AROME/ARPEGE republiés ; le module `grib2` les ouvre en tableaux
 `xarray` aux noms standards CF. Le catalogue est peuplé depuis le 19/10/2026.
-Restent des ébauches : l'API n'expose aucun point d'entrée, rien n'est stocké.
+Le journal des exécutions est persisté, et lui seul : la donnée acquise n'a
+pas de stockage durable, et l'API n'expose aucun point d'entrée.
 
 **Un relevé par source**, établi par la mesure et non par le descriptif du
 producteur : voir [docs/README.md](docs/README.md).
@@ -61,9 +62,9 @@ Monorepo `uv` workspace ([pyproject.toml](pyproject.toml), membres
 | [x10-models](packages/x10-models/) | **vocabulaire** de domaine partagé | 14 modèles — `Dataset`, `Distribution`, `Retrieval`, `Rights`, `Variable`, `SourceTerms`, `InventorySource`… |
 | [x10-catalog](packages/x10-catalog/) | **registre** et politique de résolution | `Registry`, `CatalogEntry`, `Query`, facettes, inventaire dérivé des fichiers |
 | [x10-connectors](packages/x10-connectors/) | chaîne ETL : télécharger, décoder, normaliser, écrire | `BaseConnector`, les deux connecteurs, `grib2`, `netcdf_cf`, journalisation ECS |
-| [x10-storage](packages/x10-storage/) | abstractions de persistance | `StorageAdapter`, `StorageRecord` — ébauche, aucun appelant |
+| [x10-storage](packages/x10-storage/) | **persistance** : un objet par enregistrement, écrit en entier ou pas du tout | `StorageAdapter` et trois adaptateurs — mémoire, disque, `s3` en extra |
 | [x10-api](services/x10-api/) | démonstrateur API (FastAPI) | fonction `hello()` |
-| [x10-client](services/x10-client/) | **appelant** de la chaîne, et compte rendu | `Session`, `PipelineReport`, `observe`, sondes |
+| [x10-client](services/x10-client/) | **appelant** de la chaîne, et compte rendu | `Session`, `PipelineReport`, `journal`, `observe`, sondes, commande `x10` |
 
 **Chaque membre suit le même moule**, à reproduire pour tout nouveau
 paquet : layout `src/`, build `hatchling`, `requires-python = ">=3.12,<3.15"`,
@@ -243,3 +244,9 @@ décodage. **Le noyau doit rester léger et installable sans pile
 scientifique.** La pile GRIB figure en revanche dans le groupe de
 développement : le décodage est du code métier, et l'intégration continue
 doit l'exercer.
+
+**La règle vaut au-delà du domaine, et `x10-storage` en est le second cas** :
+son adaptateur de magasin d'objets est derrière l'extra `s3`, dans un module
+chargé seulement quand une adresse `s3://` se présente. Même partage —
+noyau sans dépendance, extra pour l'accès, groupe de développement pour que
+la CI l'exerce.
