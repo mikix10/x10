@@ -29,9 +29,19 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from x10_connectors import BaseConnector, ConnectorResult, base, geotiff, grib2, netcdf_cf
-from x10_connectors.contract import output_contract
+from x10_connectors import (
+    BaseConnector,
+    ConnectorResult,
+    base,
+    crosscheck,
+    geotiff,
+    grib2,
+    netcdf_cf,
+)
+from x10_connectors.contract import Divergences, output_contract
+from x10_connectors.stac import StacRequest
 from x10_models import Retrieval
 from x10_storage import StorageAdapter
 
@@ -46,6 +56,9 @@ from .report import (
     Verdict,
     contract_fingerprint,
 )
+
+if TYPE_CHECKING:  # pragma: no cover
+    import xarray as xr
 
 #: Correspondance requête → connecteur, résolue **paresseusement**.
 #: L'import d'`EcmwfIfsOpenDataConnector` tire le client officiel, qui est un
@@ -409,6 +422,40 @@ class Session:
             )
             self._accumulate(report, storage)
         return report
+
+    # --- La redondance comme contrôle ----------------------------------------
+
+    def cross_check(
+        self, request: StacRequest, origins: tuple[str, str]
+    ) -> dict[str, tuple[Divergences, tuple[crosscheck.FieldComparison, ...]]]:
+        """Lit la même requête chez deux origines, et compare bande par bande.
+
+        **Une acquisition par origine, imposée** : la bascule entre origines
+        est désactivée, sans quoi une origine en panne serait remplacée par
+        l'autre et l'on comparerait une origine à elle-même. Rien n'est
+        écrit ; les granules rapportés restent dans la destination.
+
+        Rend, par bande, les écarts classés et leurs chiffres. **Ne décide
+        rien** : refuser ou annoter une donnée quand deux origines divergent
+        est la politique de l'intégrateur.
+        """
+        import dataclasses
+
+        jeux: list[dict[str, xr.Dataset]] = []
+        for origine in origins:
+            resultat = self.acquire(dataclasses.replace(request, origins=(origine,)))
+            artefacts = resultat.retrieval.artefacts if resultat.retrieval else ()
+            par_bande: dict[str, xr.Dataset] = {}
+            for artefact in artefacts:
+                jeu, _ = geotiff.open_granule(Path(artefact))
+                nom = next(str(n) for n in jeu.data_vars if n != netcdf_cf.CRS_VARIABLE)
+                par_bande[nom] = jeu
+            jeux.append(par_bande)
+        reference, observe = jeux
+        return {
+            nom: crosscheck.compare_fields(reference[nom], observe[nom])
+            for nom in sorted(set(reference) & set(observe))
+        }
 
     # --- Constater, ne pas tester --------------------------------------------
 

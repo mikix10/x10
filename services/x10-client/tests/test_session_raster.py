@@ -99,3 +99,50 @@ def test_le_client_resout_le_jeton_de_l_utilisateur_et_le_transmet(
     jeton = connecteur.reader._token  # type: ignore[attr-defined]
     assert jeton is not None
     assert jeton.get_secret_value() == "jeton-factice-de-test"
+
+
+def test_la_comparaison_de_deux_origines_impose_une_origine_par_lecture(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sans origine imposée, la bascule comparerait une origine à elle-même."""
+    from datetime import UTC, datetime
+
+    from x10_connectors import ConnectorResult, Sentinel2Request
+    from x10_models import Retrieval
+
+    terre_c1 = np.array([[1864, 1900], [1800, 1864]], dtype="uint16")
+    terre_l2a = np.array([[864, 900], [800, 864]], dtype="uint16")
+    granules = {
+        "earth-search-c1": _granule(tmp_path / "c1.tif", terre_c1),
+        "earth-search-l2a": _granule(
+            tmp_path / "l2a.tif", terre_l2a, CATALOGUE_OFFSET_APPLIED="True"
+        ),
+    }
+    vues: list[tuple[str, ...]] = []
+
+    def acquerir(requete: Sentinel2Request) -> ConnectorResult:
+        vues.append(requete.origins)
+        (origine,) = requete.origins
+        return ConnectorResult(
+            source="s",
+            outcome="success",
+            run_id="r",
+            started_at=datetime.now(UTC),
+            duration_ns=0,
+            retrieval=Retrieval(
+                artefacts=(granules[origine],),
+                retrieved_at=datetime.now(UTC),
+                dataset="d",
+                origin=origine,
+                agent="a",
+            ),
+        )
+
+    monkeypatch.setattr(Session, "acquire", lambda self, requete: acquerir(requete))
+    resultat = session.cross_check(
+        Sentinel2Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",)),
+        ("earth-search-c1", "earth-search-l2a"),
+    )
+    assert vues == [("earth-search-c1",), ("earth-search-l2a",)]
+    ecarts, _ = resultat["red"]
+    assert not ecarts

@@ -1,0 +1,65 @@
+"""Redondance comme contrôle : deux origines d'un même jeu, comparées sur leurs valeurs.
+
+Les granules reprennent la scène témoin : la terre concorde entre les deux
+collections Sentinel-2, l'eau non, parce que l'une l'écrête.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fixtures_geotiff import TAGS_C1, eau_l2a, granule, terre_c1, terre_l2a
+
+from x10_connectors import crosscheck, geotiff
+
+pytest.importorskip("rasterio")
+
+TAGS_L2A = {**TAGS_C1, "CATALOGUE_OFFSET_APPLIED": "True"}
+
+
+def _ouvrir(chemin: Path):
+    jeu, _ = geotiff.open_granule(chemin)
+    return jeu
+
+
+def test_la_terre_concorde_entre_les_deux_collections(tmp_path: Path) -> None:
+    c1 = _ouvrir(granule(tmp_path / "c1.tif", terre_c1(), scale=0.0001, offset=-0.1))
+    l2a = _ouvrir(granule(tmp_path / "l2a.tif", terre_l2a(), tags=TAGS_L2A))
+    ecarts, (chiffres,) = crosscheck.compare_fields(c1, l2a)
+    assert not ecarts
+    assert chiffres.disagreeing == 0
+    assert chiffres.max_difference == pytest.approx(0.0, abs=1e-6)
+
+
+def test_l_eau_ecretee_est_une_rupture_nommee(tmp_path: Path) -> None:
+    """La c1 garde des réflectances négatives ; la l2a les a toutes mises au plancher."""
+    eau_c1 = np.array([[517, 700, 800], [950, 990, 1040]], dtype="uint16")
+    c1 = _ouvrir(granule(tmp_path / "c1.tif", eau_c1, scale=0.0001, offset=-0.1))
+    l2a = _ouvrir(granule(tmp_path / "l2a.tif", eau_l2a(), tags=TAGS_L2A))
+    ecarts, (chiffres,) = crosscheck.compare_fields(c1, l2a)
+    assert ecarts
+    (rupture,) = ecarts.breaking_changes
+    assert rupture.path == "values/red"
+    assert chiffres.disagreeing > 0
+
+
+def test_une_grille_differente_est_une_rupture_sans_comparaison(tmp_path: Path) -> None:
+    a = _ouvrir(granule(tmp_path / "a.tif", terre_c1(), scale=0.0001, offset=-0.1))
+    decalee = (10.0, 0.0, 500000.0, 0.0, -10.0, 4100040.0)
+    b = _ouvrir(
+        granule(tmp_path / "b.tif", terre_c1(), scale=0.0001, offset=-0.1, transform=decalee)
+    )
+    ecarts, chiffres = crosscheck.compare_fields(a, b)
+    assert [d.path for d in ecarts.breaking_changes] == ["grid/red"]
+    assert chiffres == ()
+
+
+def test_un_masque_different_se_signale_sans_rompre(tmp_path: Path) -> None:
+    pleine = np.array([[1864, 1864, 1864], [1900, 1800, 1864]], dtype="uint16")
+    a = _ouvrir(granule(tmp_path / "a.tif", pleine, scale=0.0001, offset=-0.1))
+    b = _ouvrir(granule(tmp_path / "b.tif", terre_c1(), scale=0.0001, offset=-0.1))
+    ecarts, _ = crosscheck.compare_fields(a, b)
+    assert not ecarts
+    assert [d.path for d in ecarts.additions] == ["missing/red"]
