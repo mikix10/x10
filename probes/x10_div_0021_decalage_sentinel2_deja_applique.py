@@ -62,9 +62,12 @@ def check() -> Assertion:
             f"Catalogue declares offset {au_catalogue} and boa_offset_applied=true; "
             "the file declares no offset."
         )
-    elif applique is None and not au_catalogue:
+    elif not au_catalogue or not applique:
         resultat = Outcome.PASSED
-        detail = "The catalogue no longer declares an offset for this collection."
+        detail = (
+            f"The catalogue no longer contradicts itself: applied={applique}, "
+            f"offset={au_catalogue}."
+        )
     else:
         resultat = Outcome.CANT_TELL
         detail = (

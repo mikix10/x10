@@ -26,6 +26,11 @@ from _access import fetch
 #: lecture de plus plutôt qu'une erreur.
 HEAD_BYTES = 65536
 
+#: Bornes contre un fichier malformé, qui vient d'un tiers : sans elles,
+#: un répertoire déclarant 65 535 entrées coûterait autant de requêtes.
+MAX_ENTRIES = 4096
+MAX_ASCII = 1024 * 1024
+
 #: Balises lues. 42112 et 42113 sont les balises privées de GDAL.
 WIDTH, HEIGHT, GDAL_METADATA, GDAL_NODATA = 256, 257, 42112, 42113
 
@@ -33,11 +38,16 @@ _ITEM = re.compile(r'<Item name="(?P<name>[A-Z_]+)" sample="0"[^>]*>(?P<value>[^
 
 
 def _range(url: str, start: int, length: int, entetes: dict[str, str]) -> bytes:
-    """Une plage d'octets. Lève sur toute réponse qui n'est pas une plage servie."""
+    """Une plage d'octets, et rien d'autre.
+
+    Un hôte qui ignore `Range` répond `200` avec le fichier **depuis l'octet
+    0** : accepté au début du fichier, tronqué à la longueur demandée, mais
+    refusé ailleurs — les octets n'y seraient pas ceux qu'on croit lire.
+    """
     code, corps = fetch(url, entetes={**entetes, "Range": f"bytes={start}-{start + length - 1}"})
-    if code not in (200, 206):
-        raise RuntimeError(f"Range request answered HTTP {code}.")
-    return corps
+    if code == 206 or (code == 200 and start == 0):
+        return corps[:length]
+    raise RuntimeError(f"Range request at byte {start} answered HTTP {code}.")
 
 
 class TiffReader:
@@ -55,11 +65,18 @@ class TiffReader:
         if version not in (42, 43):
             raise ValueError(f"Unknown TIFF version {version}.")
         self.big = version == 43
+        #: Les plages lues hors de la tête, pour ne pas les redemander.
+        self.lus: list[tuple[int, bytes]] = []
 
     def _octets(self, debut: int, longueur: int) -> bytes:
         if debut + longueur <= len(self.tete):
             return self.tete[debut : debut + longueur]
-        return _range(self.url, debut, longueur, self.entetes)
+        for origine, morceau in self.lus:
+            if origine <= debut and debut + longueur <= origine + len(morceau):
+                return morceau[debut - origine : debut - origine + longueur]
+        morceau = _range(self.url, debut, longueur, self.entetes)
+        self.lus.append((debut, morceau))
+        return morceau
 
     def _uint(self, debut: int, taille: int) -> int:
         forme = {2: "H", 4: "I", 8: "Q"}[taille]
@@ -72,8 +89,12 @@ class TiffReader:
         repertoires: list[dict[int, object]] = []
         while position and len(repertoires) < 64:
             nombre = self._uint(position, 8 if self.big else 2)
+            if nombre > MAX_ENTRIES:
+                raise ValueError(f"Directory declares {nombre} entries, above {MAX_ENTRIES}.")
             entree0 = position + (8 if self.big else 2)
             largeur = 20 if self.big else 12
+            # Le bloc entier d'un coup : une requête, et non une par champ.
+            self._octets(entree0, nombre * largeur + taille_off)
             balises: dict[int, object] = {}
             for i in range(nombre):
                 e = entree0 + i * largeur
@@ -83,6 +104,8 @@ class TiffReader:
                 genre = self._uint(e + 2, 2)
                 compte = self._uint(e + 4, taille_off)
                 champ = e + 4 + taille_off
+                if genre == 2 and compte > MAX_ASCII:
+                    raise ValueError(f"ASCII tag {balise} declares {compte} bytes.")
                 if genre == 2:  # ASCII
                     debut = champ if compte <= taille_off else self._uint(champ, taille_off)
                     balises[balise] = self._octets(debut, compte).rstrip(b"\0").decode("latin-1")

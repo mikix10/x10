@@ -35,7 +35,20 @@ MF_GATEWAY = "https://public-api.meteofrance.fr"
 CDS = "https://cds.climate.copernicus.eu/api"
 
 
+def _https(url: str) -> str:
+    """Refuse toute adresse qui n'est pas en `https`.
+
+    Les adresses d'actifs viennent d'un catalogue tiers (`href` STAC) : ce
+    sont des entrées, et `urllib` ouvrirait `file://` ou `ftp://` sans
+    broncher.
+    """
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise ValueError(f"Only https URLs are requested, got {url[:16]!r}.")
+    return url
+
+
 def _open(requete: urllib.request.Request) -> tuple[int, bytes]:
+    _https(requete.full_url)
     try:
         with urllib.request.urlopen(requete, timeout=TIMEOUT) as reponse:
             return int(reponse.status), reponse.read()
@@ -63,7 +76,7 @@ def fetch_typed(url: str, *, entetes: dict[str, str] | None = None) -> tuple[int
     hôte d'imagerie répond `200` avec une page de connexion HTML (X10-DIV-0023).
     Le type rendu fait partie du constat.
     """
-    requete = urllib.request.Request(url, headers=entetes or {})
+    requete = urllib.request.Request(_https(url), headers=entetes or {})
     try:
         with urllib.request.urlopen(requete, timeout=TIMEOUT) as reponse:
             return int(reponse.status), reponse.headers.get("Content-Type", ""), reponse.read()

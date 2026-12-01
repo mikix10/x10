@@ -16,7 +16,8 @@ une échelle de **1,0**, et `rioxarray` la recopie dans ses attributs. Qui
 applique ces attributs obtient une réflectance multipliée par 10 000.
 
 **C'est le format, pas un hôte** : tous les COG écrits par GDAL ont cette
-forme. La parade est de prendre l'échelle **au répertoire de pleine
+forme. La sonde n'en lit qu'un, celui d'Earth Search : un `passed` dirait
+que **ce fichier** a changé, pas GDAL. La parade est de prendre l'échelle **au répertoire de pleine
 résolution**, quel que soit le niveau lu.
 """
 

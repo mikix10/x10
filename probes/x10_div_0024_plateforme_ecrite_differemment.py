@@ -62,7 +62,10 @@ def check() -> Assertion:
         )
     mpc = mpc_items[0]["properties"]
     paires = {cle: (es.get(cle), mpc.get(cle)) for cle in ("constellation", "platform")}
-    if all(a == b for a, b in paires.values()):
+    if any(a is None or b is None for a, b in paires.values()):
+        resultat = Outcome.CANT_TELL
+        detail = f"A host no longer declares a field: {paires}."
+    elif all(a == b for a, b in paires.values()):
         resultat = Outcome.PASSED
         detail = f"Both hosts now agree: {paires}."
     else:
