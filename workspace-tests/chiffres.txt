@@ -8,8 +8,8 @@ src.x10-storage	372
 src.x10-api	8
 src.x10-client	2454
 src.total	10587
-tests.fichiers	53
-tests.fonctions	691
+tests.fichiers	54
+tests.fonctions	697
 lexique.termes	728
 typage.derogations	17
 ecarts.entrees	27
