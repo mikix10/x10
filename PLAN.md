@@ -184,12 +184,22 @@ absents — emprises géographiques, séries temporelles, qualité.
 
 ## Le travail en vol
 
-**Relevé le 26/11/2026, à jour au 30/11.** Une branche porte du travail
-commité et jamais proposé : `feat/sonde-de-deploiement` — 331 lignes en
-quatre fichiers, une sonde de vérification de déploiement, un `Dockerfile`
-à base épinglée par empreinte et un manifeste de `Job`.
+**Relevé le 26/11/2026, corrigé le 30/11.** Plus aucune branche ne porte de
+travail commité et non proposé.
 
-Son workflow de construction, lui, est sur `main` depuis le 30/11 :
+> **Correction du 30/11/2026, et c'est le relevé lui-même qui a menti.** Ce
+> paragraphe annonçait `feat/sonde-de-deploiement` — 331 lignes en quatre
+> fichiers, jamais proposées. Elles sont entrées sur `main` par la demande
+> #98, présentée et fusionnée comme une correction de douze lignes de ce
+> fichier : sa branche avait été ouverte **depuis la branche de la sonde et
+> non depuis `main`**, et une demande se diffe contre `main`.
+>
+> Le contrôle qui manquait est désormais dans le skill `commit` : lire
+> `git diff main...HEAD` avant d'ouvrir une demande, parce que c'est ce
+> qu'elle portera.
+
+La sonde, son `Dockerfile` à base épinglée par empreinte et son manifeste de
+`Job` sont donc sur `main`, avec le workflow qui les construit :
 déclenchement manuel seul, aucun registre, aucune image publiée. Un premier
 lancement rend 147 Mio et cinq contrôles passés.
 

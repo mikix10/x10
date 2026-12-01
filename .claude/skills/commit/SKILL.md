@@ -109,6 +109,19 @@ Nommage : `<type>/<description-en-kebab-case>` — `feat/ecmwf-ifs-connector`, `
 
 Si `HEAD` est sur `main` et que le changement n'est pas trivial, le signaler et proposer la branche adéquate avant de commiter.
 
+### Brancher depuis `main`, et lire ce que la demande portera
+
+Deux gestes, et le second n'est pas facultatif :
+
+```bash
+git switch -c <type>/<description> main   # jamais depuis là où l'on se tient
+git diff main...HEAD                      # ce que la demande portera
+```
+
+**`git diff --cached` ne dit pas ce qu'une demande porte.** Il compare à `HEAD`, donc à la branche parente ; une demande, elle, se diffe contre `main`. Une branche ouverte par mégarde depuis une autre branche de travail hérite de tous ses commits, et l'index n'en montre aucun — l'écart ne se voit qu'une fois la demande ouverte, sur une page que personne ne relit quand le titre annonce une ligne.
+
+Mesuré le 30/11/2026 : la demande #98, annoncée et fusionnée comme « un fichier, douze lignes », en portait **cinq et 339 insertions**. Elle a fait entrer sur `main` un travail dont le sort était explicitement en suspens.
+
 ### Ne pas réécrire l'historique
 
 Une branche déjà poussée ne se rebase pas et ne se force-push pas. Le ruleset ne protège que `main` : `non_fast_forward` ne s'applique pas aux branches de travail, la discipline est donc la seule garde-fou.
