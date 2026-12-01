@@ -83,11 +83,10 @@ CF_IMAGERY: dict[str, str] = {
     "radiation_wavelength": "m",
     "time": "",
     # Satellite météorologique (GOES-19 ABI) : température de brillance des
-    # canaux émis, facteur de réflectance des canaux réfléchis, et drapeau
-    # de qualité. Les noms sont ceux que le producteur déclare ; la table les
-    # soumet au même contrôle que les nôtres.
+    # canaux émis, et drapeau de qualité. Le nom que le producteur pose sur
+    # les canaux réfléchis **n'est pas au tableau CF** (X10-DIV-0028) : il
+    # n'entre pas ici, et ces canaux sortent sans nom standard.
     "toa_brightness_temperature": "K",
-    "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle": "1",
     "status_flag": "",
 }
 

@@ -179,3 +179,30 @@ def test_le_granule_normalise_garde_la_grandeur_et_la_mention_d_origine(gabarit:
 def test_seul_un_granule_abi_est_reconnu(gabarit: Path, tmp_path: Path) -> None:
     assert noaa_goes.is_granule(gabarit)
     assert not noaa_goes.is_granule(tmp_path / "autre.nc")
+
+
+def test_un_nom_standard_hors_tableau_cf_est_retire_et_garde_a_cote(tmp_path: Path) -> None:
+    """X10-DIV-0028 : retirer plutôt que renommer, et la donnée sort quand même."""
+    chemin = _fichier_abi(tmp_path / CLE.rsplit("/", 1)[-1].replace("C13", "C02"))
+    with xr.open_dataset(chemin) as brut:
+        brut.load()
+    brut["CMI"].attrs["standard_name"] = (
+        "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle"
+    )
+    brut["CMI"].attrs["units"] = "1"
+    brut["CMI"].encoding = {
+        "dtype": "int16",
+        "scale_factor": 0.0001,
+        "add_offset": 0.0,
+        "_FillValue": -1,
+    }
+    brut["CMI"].values[:] = np.array([[0.2, 0.3], [np.nan, 0.4]])
+    reecrit = tmp_path / "reecrit" / chemin.name
+    reecrit.parent.mkdir()
+    brut.to_netcdf(reecrit, engine="netcdf4")
+    jeu = noaa_goes.open_granule(reecrit)
+    variable = next(n for n in jeu.data_vars if n not in ("DQF", "crs"))
+    assert "standard_name" not in jeu[variable].attrs
+    assert jeu[variable].attrs["units"] == "1"
+    assert jeu[variable].attrs["x10_source_standard_name"].startswith("toa_lambertian")
+    assert "X10-DIV-0028" in jeu[variable].attrs["comment"]

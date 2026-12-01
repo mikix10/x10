@@ -256,19 +256,28 @@ def open_granule(path: Path) -> xr.Dataset:
     if projection.attrs.get("grid_mapping_name") != "geostationary":
         raise NoaaGoesError(f"{path.name}: expected a geostationary grid mapping.")
     nom_standard = str(cmi.attrs.get("standard_name", ""))
-    if nom_standard not in CF_IMAGERY:
-        raise NoaaGoesError(f"{path.name}: standard name {nom_standard!r} is not in CF_IMAGERY.")
 
     canal = int(brut["band_id"].values.ravel()[0]) if "band_id" in brut else None
     nom = f"C{canal:02d}" if canal is not None else "CMI"
-    attrs_cmi = {
-        "standard_name": nom_standard,
-        "units": CF_IMAGERY[nom_standard] or str(cmi.attrs.get("units", "")),
+    attrs_cmi: dict[str, object] = {
         "long_name": str(cmi.attrs.get("long_name", "")),
         "grid_mapping": CRS_VARIABLE,
         "x10_radiometry": "file",
         "ancillary_variables": "DQF",
     }
+    if nom_standard in CF_IMAGERY:
+        attrs_cmi["standard_name"] = nom_standard
+        attrs_cmi["units"] = CF_IMAGERY[nom_standard]
+    else:
+        # **Retirer plutôt que renommer** : un nom absent du tableau CF rendrait
+        # le fichier non conforme en silence (X10-DIV-0028). La grandeur sort,
+        # avec son unité et son libellé ; le nom du producteur reste lisible.
+        attrs_cmi["units"] = str(cmi.attrs.get("units", ""))
+        attrs_cmi["x10_source_standard_name"] = nom_standard
+        attrs_cmi["comment"] = (
+            f"source standard name {nom_standard!r} is not in the CF standard name "
+            "table; withdrawn (X10-DIV-0028)"
+        )
     dqf = brut["DQF"]
     attrs_dqf = {
         k: dqf.attrs[k] for k in ("flag_values", "flag_meanings", "long_name") if k in dqf.attrs

@@ -22,6 +22,9 @@
     "relative_humidity": "1",
     "specific_humidity": "1",
     "surface_air_pressure": "Pa",
+    "surface_altitude": "m",
+    "surface_bidirectional_reflectance": "1",
+    "toa_brightness_temperature": "K",
     "wind_speed_of_gust": "m s-1"
   }
 }

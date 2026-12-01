@@ -121,12 +121,8 @@ def registre() -> Registry:
             domain="meteo",
             variables=(
                 Variable(standard_name="toa_brightness_temperature", units="K"),
-                Variable(
-                    standard_name=(
-                        "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle"
-                    ),
-                    units="1",
-                ),
+                # Les canaux réfléchis : pas de nom standard CF (X10-DIV-0028).
+                Variable(standard_name=None, units="1"),
             ),
             spatial_extent=GOES_CONUS,
             acquisition=Acquisition(

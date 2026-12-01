@@ -433,7 +433,7 @@
             "level_units": null,
             "levels": [],
             "realizations": null,
-            "standard_name": "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle",
+            "standard_name": null,
             "units": "1"
           }
         ]
