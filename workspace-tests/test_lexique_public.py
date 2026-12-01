@@ -173,7 +173,7 @@ def test_la_reference_couvre_les_six_familles_de_termes():
     """
     termes = lexique()
     assert "x10_models.Retrieval.license" in termes, "champ de modèle Pydantic"
-    assert "x10_storage.StorageRecord.key" in termes, "champ de dataclass"
+    assert "x10_client.availability.Availability.source" in termes, "champ de dataclass"
     assert "x10_client.report.Verdict.PARTIAL = 'partial'" in termes, "valeur d'énumération"
     assert "x10_connectors.__all__: ConnectorResult" in termes, "entrée d'__all__"
     assert "x10_connectors.base.ConnectorResult.message" in termes, "champ d'un sous-module"

@@ -27,6 +27,7 @@ dependencies = [
   "x10-catalog",
   "x10-connectors",
   "x10-models",
+  "x10-storage",
 ]
 
 [project.optional-dependencies]
@@ -34,6 +35,12 @@ dependencies = [
 # qu'avec elle, exactement comme le connecteur qu'il appelle.
 grib = [
   "x10-connectors[grib]",
+]
+# Journal sur magasin d'objets. Sans cet extra, un `X10_JOURNAL` en `s3://`
+# fait refuser le depart en nommant la commande a taper -- il n'ecrit pas le
+# journal sur le disque d'un conteneur qui l'emportera en mourant.
+s3 = [
+  "x10-storage[s3]",
 ]
 
 # Le seul point d'entrée exécutable du dépôt, et il est ici parce que c'est
@@ -54,6 +61,7 @@ Repository = "https://github.com/mikix10/x10"
 x10-catalog = { workspace = true }
 x10-connectors = { workspace = true }
 x10-models = { workspace = true }
+x10-storage = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/x10_client"]

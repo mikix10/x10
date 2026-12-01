@@ -12,7 +12,8 @@ socle se viderait sans que personne le décide.
 
 from __future__ import annotations
 
-from .availability import Availability, observe
+from . import journal
+from .availability import Availability, observe, summarise
 from .config import MissingConfiguration, Settings
 from .credentials import Credentials, MissingCredential
 from .options import DEFAULT_OPTIONS, NormaliseOptions
@@ -70,7 +71,9 @@ __all__ = [
     "Verdict",
     "as_tsv",
     "contract_fingerprint",
+    "journal",
     "load",
     "observe",
     "run",
+    "summarise",
 ]

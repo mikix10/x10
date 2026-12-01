@@ -53,7 +53,12 @@ COPY services/ services/
 # apporte la commande `x10`, et tire le connecteur par dependance. Ce que
 # cela ajoute au-dela du paquet precedent est du Python pur -- le catalogue
 # et les modeles -- la pile scientifique etant deja la par l'extra `grib`.
-RUN uv sync --frozen --no-dev --package x10-client --extra grib
+#
+# `s3` est la pour que le journal survive au pod : sans lui, un
+# `X10_JOURNAL` en `s3://` ferait refuser le depart -- franchement, mais
+# dans le cluster. Cout mesure le 01/12/2026 : 24 Mio installes, quatre
+# paquets en Python pur, sur une image qui porte deja la pile GRIB.
+RUN uv sync --frozen --no-dev --package x10-client --extra grib --extra s3
 
 COPY deploy/verifier.py /opt/verifier.py
 

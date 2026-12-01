@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from fixtures_grib2_min import minimal_granule
 from x10_client import ErrorType, NormaliseOptions, Session, Verdict, observe
+from x10_client import journal as client_journal
 from x10_client import session as module_session
 
 from x10_connectors import ConnectorResult, file_digest
@@ -93,8 +94,9 @@ def test_un_granule_illisible_n_efface_pas_l_acquisition_reussie(session, tmp_pa
 
     assert report.acquisition.outcome == "success"
     assert report.verdict is Verdict.FAILED
-    assert (session.settings.state / "runs.jsonl").is_file()
-    (constat,) = observe(session.settings.state)
+    magasin = session.settings.open_journal()
+    assert magasin.keys(client_journal.PREFIX), "l'execution a laisse un enregistrement"
+    (constat,) = observe(magasin)
     assert constat.runs == 1
     assert constat.successes == 1, "la source a bien répondu"
     assert constat.usable == 0, "mais nous n'en avons rien tiré"
@@ -133,7 +135,7 @@ def test_le_taux_de_succes_n_est_plus_structurellement_un(session, tmp_path, mon
     _wire(monkeypatch, raises=RuntimeError("panne"))
     session.run(FakeRequest())
 
-    (constat,) = observe(session.settings.state)
+    (constat,) = observe(session.settings.open_journal())
     assert constat.runs == 2
     assert constat.success_rate == 0.5
     assert constat.usable_rate == 0.5
@@ -274,9 +276,10 @@ def test_chaque_execution_laisse_une_ligne_relisible(session, tmp_path, monkeypa
     session.run(FakeRequest())
     session.run(FakeRequest())
 
-    lignes = (session.settings.state / "runs.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(lignes) == 2
-    assert all(json.loads(x)["verdict"] == "complete" for x in lignes)
+    magasin = session.settings.open_journal()
+    cles = magasin.keys(client_journal.PREFIX)
+    assert len(cles) == 2, "une cle par execution, et jamais un objet qui grossit"
+    assert all(json.loads(magasin.get(c))["verdict"] == "complete" for c in cles)
 
 
 def test_le_compte_rendu_porte_l_empreinte_du_fichier_ecrit(session, tmp_path, monkeypatch):

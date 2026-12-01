@@ -25,6 +25,18 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+# Magasin d'objets. **Extra, et non dependance** : le noyau doit rester
+# installable sans pile infonuagique, et un journal sur disque n'a besoin de
+# rien. Meme regle que la pile GRIB dans `x10-connectors`.
+#
+# `boto3` resout ses identifiants par sa propre chaine standard. X10 n'en lit
+# aucun et n'en nomme aucun : c'est la condition pour qu'un paquet publie ne
+# detienne jamais de secret.
+s3 = [
+  "boto3>=1.34",
+]
+
 [project.urls]
 Homepage = "https://github.com/mikix10/x10"
 Repository = "https://github.com/mikix10/x10"
