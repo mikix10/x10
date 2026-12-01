@@ -1,0 +1,69 @@
+# L'imagerie satellite, et l'accès raster
+
+Ce que le dépôt a arrêté pour la première famille de sources qui n'est pas
+de la prévision numérique : **des images d'observation**, servies en COG et
+décrites par des catalogues STAC. Les écarts constatés chez les hôtes sont
+dans [divergences-observees.md](divergences-observees.md) ; le vocabulaire
+qu'elles introduisent, dans la pierre de Rosette de
+[vocabulaire.md](vocabulaire.md).
+
+Ouverte le 01/12/2026.
+
+## Ce que la mesure a établi avant toute décision
+
+Mesures du 30/11 et du 01/12/2026, sur la scène Sentinel-2 du 27/08/2023,
+tuile 35SNA, lue chez plusieurs hôtes publics.
+
+- **Chercher est ouvert, télécharger rarement.** Six catalogues STAC
+  répondent sans compte ; sur cinq où une donnée a été demandée, un seul la
+  sert sans compte ni signature.
+- **Une même scène ne donne pas la même valeur selon l'hôte.** Les deux
+  collections Sentinel-2 d'Earth Search diffèrent de 1 000 comptes : l'une a
+  retranché le décalage radiométrique et le déclare encore, l'autre le
+  déclare dans le fichier sans l'appliquer. NDVI médian 0,157 ou 0,077 sur
+  la même fenêtre. Appliquer l'échelle et le décalage **déclarés dans le
+  fichier** donne la même réflectance, 0,0864, aux deux.
+- **Retrancher le décalage à des entiers non signés écrête l'eau** : les
+  réflectances négatives que le décalage existe pour conserver valent toutes
+  1 dans la première collection.
+- **Ni `rasterio` ni `rioxarray` n'appliquent l'échelle par défaut**, et
+  `rioxarray` ne l'applique, sur demande, que si le fichier la déclare.
+- **Un aperçu perd l'échelle.** Un COG NASA HLS déclare 0,0001 en pleine
+  résolution et 1,0 à l'aperçu de premier niveau.
+- **Un refus d'accès se présente comme un fichier illisible.** Sans jeton,
+  GDAL ne dit pas « 401 » mais « format non reconnu ».
+
+## Décisions arrêtées le 01/12/2026
+
+- **X10 livre des champs physiques.** Une bande ou un indice sort en
+  grandeur physique sous convention CF, comme le GRIB aujourd'hui. Ni
+  composé d'image, ni tuile de visualisation.
+- **Première source : Sentinel-2 L2A sur STAC.** C'est là que la mesure a
+  trouvé le risque, et la source l'exerce entier : catalogue, plage
+  d'octets géographique, décalage, deux collections divergentes.
+- **Une zone d'intérêt, pas une tuile.** Le volume cible n'est pas connu ;
+  la chaîne lit une **fenêtre** et écrit du NetCDF-CF. Le passage à des
+  tuiles entières reste ouvert et se tranchera avec le stockage.
+- **Jusqu'à la version 1.0, chaque utilisateur emploie ses propres
+  identifiants.** Le client résout ceux de qui l'exécute ; aucun compte
+  partagé. Les sources sans compte passent d'abord.
+- **Grandeur physique ou donnée telle que servie : ouvert.** La réponse
+  appartient à l'intégrateur ; X10 livre la grandeur physique et **signale**
+  l'écart de déclaration en attendant.
+
+## Le régime d'accès raster
+
+**Un COG est tuilé : la plage d'octets porte la géographie.** C'est l'inverse
+du GRIB2, où elle porte le paramètre et l'échéance
+([sources-et-acces.md](sources-et-acces.md)). Lire une fenêtre ne coûte que
+les tuiles qui la couvrent.
+
+## Registre des choix
+
+Chaque choix porte **son impact** et **ce qu'il généralise** : c'est ce qui
+permettra de juger, une fois les chaînes faites, ce qui vaut pour l'imagerie
+seule et ce qui vaut pour X10.
+
+| # | Choix | Écarté | Impact | Généralise ? |
+|---|---|---|---|---|
+| I-01 | Les deux collections Earth Search sont **deux distributions d'un même jeu**, et non deux jeux | deux `Dataset` | la redondance devient un contrôle : leurs valeurs physiques doivent coïncider sur terre | oui — c'est la règle « une distribution par origine », éprouvée sur un contenu qui diverge en partie |
