@@ -1,0 +1,286 @@
+"""STAC et COG : chercher, contrôler l'adresse, lire une fenêtre, rapporter un granule.
+
+Le catalogue et le lecteur sont substitués : aucun test n'atteint le réseau.
+Les items reprennent la forme de ceux d'Earth Search relevés le 30/11/2026.
+"""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from x10_connectors import stac
+from x10_connectors.copernicus_sentinel2 import (
+    SOURCE,
+    SOURCE_RIGHTS,
+    Sentinel2Connector,
+    Sentinel2Request,
+)
+
+pytest.importorskip("rasterio")
+
+HOTE_C1 = "e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com"
+HOTE_L2A = "sentinel-cogs.s3.us-west-2.amazonaws.com"
+BBOX = (27.90, 36.08, 27.96, 36.13)
+
+
+def _item(ident: str, hote: str, *, nuages: float, applique: bool | None = None) -> dict[str, Any]:
+    proprietes: dict[str, Any] = {
+        "datetime": "2023-08-27T08:59:47Z",
+        "platform": "sentinel-2a",
+        "constellation": "sentinel-2",
+        "eo:cloud_cover": nuages,
+        "s2:processing_baseline": "05.09",
+    }
+    if applique is not None:
+        proprietes["earthsearch:boa_offset_applied"] = applique
+    actif = {"raster:bands": [{"scale": 0.0001, "offset": -0.1, "nodata": 0}]}
+    return {
+        "id": ident,
+        "properties": proprietes,
+        "assets": {
+            nom: {**actif, "href": f"https://{hote}/{ident}/{nom}.tif"} for nom in ("red", "nir")
+        },
+    }
+
+
+class FauxCatalogue:
+    def __init__(self, items: dict[str, list[dict[str, Any]]], echecs: tuple[str, ...] = ()):
+        self.items = items
+        self.echecs = echecs
+        self.demandes: list[str] = []
+
+    def search(
+        self, origin: stac.Origin, request: stac.StacRequest, *, limit: int
+    ) -> list[dict[str, Any]]:
+        self.demandes.append(origin.name)
+        if origin.name in self.echecs:
+            raise RuntimeError(f"{origin.name} is down")
+        return self.items.get(origin.name, [])
+
+
+class FauxLecteur:
+    def __init__(self) -> None:
+        self.lus: list[str] = []
+
+    def read(
+        self, href: str, bbox: tuple[float, float, float, float], *, max_pixels: int
+    ) -> stac.RasterWindow:
+        self.lus.append(href)
+        return stac.RasterWindow(
+            data=np.array([[1864, 1864], [0, 1900]], dtype="uint16"),
+            crs="EPSG:32635",
+            transform=(10.0, 0.0, 582440.0, 0.0, -10.0, 3997560.0),
+            nodata=0,
+            scale=0.0001,
+            offset=-0.1,
+            dtype="uint16",
+        )
+
+
+def _connecteur(
+    tmp_path: Path, catalogue: FauxCatalogue, **requete: Any
+) -> tuple[Sentinel2Connector, FauxLecteur]:
+    lecteur = FauxLecteur()
+    parametres = {"bbox": BBOX, "start": "2023-08-27", "end": "2023-08-27", "bands": ("red",)}
+    return (
+        Sentinel2Connector(
+            tmp_path,
+            Sentinel2Request(**{**parametres, **requete}),
+            catalogue=catalogue,
+            reader=lecteur,
+        ),
+        lecteur,
+    )
+
+
+# --- L'adresse d'actif est une entrée ------------------------------------------
+
+
+def test_une_adresse_https_chez_un_hote_admis_passe() -> None:
+    href = f"https://{HOTE_C1}/a/B04.tif"
+    assert stac.checked_href(href, (HOTE_C1,)) == href
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        f"http://{HOTE_C1}/a/B04.tif",
+        "file:///etc/passwd",
+        f"https://{HOTE_C1}.attaquant.example/a.tif",
+        "https://autre.example/a.tif",
+    ],
+)
+def test_une_adresse_hors_regle_est_refusee(href: str) -> None:
+    with pytest.raises(stac.UntrustedHrefError):
+        stac.checked_href(href, (HOTE_C1,))
+
+
+def test_le_message_de_refus_ne_porte_pas_la_chaine_de_requete() -> None:
+    """Une URL signée porte l'identité du compte en paramètre (X10-DIV-0026)."""
+    with pytest.raises(stac.UntrustedHrefError) as erreur:
+        stac.checked_href("http://hote.example/a.tif?A-userid=quelquun&Signature=x", ())
+    assert "A-userid" not in str(erreur.value)
+
+
+# --- La requête -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "requete",
+    [
+        {"bbox": (28.0, 36.0, 27.0, 37.0)},
+        {"bbox": (27.0, 37.0, 28.0, 36.0)},
+        {"bands": ()},
+        {"bands": ("red", "red")},
+        {"max_items": 0},
+    ],
+)
+def test_une_requete_mal_formee_est_refusee(requete: dict[str, Any]) -> None:
+    base = {"bbox": BBOX, "start": "2023-08-27", "end": "2023-08-27", "bands": ("red",)}
+    with pytest.raises(ValueError):
+        stac.StacRequest(**{**base, **requete})
+
+
+def test_une_bande_ou_une_origine_inconnue_est_refusee_a_la_construction(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Unknown band"):
+        _connecteur(tmp_path, FauxCatalogue({}), bands=("B04",))
+    with pytest.raises(ValueError, match="Unknown origin"):
+        _connecteur(tmp_path, FauxCatalogue({}), origins=("ailleurs",))
+
+
+# --- Le connecteur ---------------------------------------------------------------
+
+
+def test_l_item_le_moins_nuageux_est_retenu(tmp_path: Path) -> None:
+    catalogue = FauxCatalogue(
+        {
+            "earth-search-c1": [
+                _item("NUAGEUX", HOTE_C1, nuages=40),
+                _item("CLAIR", HOTE_C1, nuages=2),
+            ]
+        }
+    )
+    connecteur, lecteur = _connecteur(tmp_path, catalogue)
+    resultat = connecteur.fetch()
+    assert resultat.origin == "earth-search-c1"
+    assert lecteur.lus == [f"https://{HOTE_C1}/CLAIR/red.tif"]
+    assert resultat.retrieval is not None
+    assert resultat.retrieval.selection["items"] == ["CLAIR"]
+    assert resultat.retrieval.rights == SOURCE_RIGHTS
+
+
+def test_le_granule_porte_les_deux_declarations(tmp_path: Path) -> None:
+    rasterio = pytest.importorskip("rasterio")
+    catalogue = FauxCatalogue({"earth-search-l2a": [_item("X", HOTE_L2A, nuages=1, applique=True)]})
+    connecteur, _ = _connecteur(tmp_path, catalogue, origins=("earth-search-l2a",))
+    resultat = connecteur.fetch()
+    assert resultat.retrieval is not None
+    (chemin,) = resultat.retrieval.artefacts
+    with rasterio.open(chemin) as granule:
+        assert granule.scales == (0.0001,)
+        assert granule.offsets == (-0.1,)
+        balises = granule.tags()
+    assert balises["X10_CATALOGUE_OFFSET"] == "-0.1"
+    assert balises["X10_CATALOGUE_OFFSET_APPLIED"] == "True"
+    assert balises["X10_COLLECTION"] == "sentinel-2-l2a"
+    assert balises["X10_PROPERTY_S2_PROCESSING_BASELINE"] == "05.09"
+    assert balises["X10_STANDARD_NAME"] == "surface_bidirectional_reflectance"
+
+
+def test_une_origine_en_echec_passe_la_main_a_la_suivante(tmp_path: Path) -> None:
+    catalogue = FauxCatalogue(
+        {"earth-search-l2a": [_item("X", HOTE_L2A, nuages=1)]}, echecs=("earth-search-c1",)
+    )
+    connecteur, _ = _connecteur(tmp_path, catalogue)
+    assert connecteur.fetch().origin == "earth-search-l2a"
+    assert catalogue.demandes == ["earth-search-c1", "earth-search-l2a"]
+
+
+def test_une_origine_imposee_interdit_la_bascule(tmp_path: Path) -> None:
+    catalogue = FauxCatalogue(
+        {"earth-search-l2a": [_item("X", HOTE_L2A, nuages=1)]}, echecs=("earth-search-c1",)
+    )
+    connecteur, _ = _connecteur(tmp_path, catalogue, origins=("earth-search-c1",))
+    with pytest.raises(stac.StacError, match="Every origin failed"):
+        connecteur.fetch()
+
+
+def test_un_actif_chez_un_hote_non_admis_n_est_jamais_lu(tmp_path: Path) -> None:
+    """Un catalogue qui renverrait vers un autre hôte ne fait pas lire GDAL."""
+    catalogue = FauxCatalogue({"earth-search-c1": [_item("X", "ailleurs.example", nuages=1)]})
+    connecteur, lecteur = _connecteur(tmp_path, catalogue, origins=("earth-search-c1",))
+    with pytest.raises(stac.StacError, match="UntrustedHrefError"):
+        connecteur.fetch()
+    assert lecteur.lus == []
+
+
+def test_le_plafond_de_volume_arrete_et_ne_laisse_rien(tmp_path: Path) -> None:
+    catalogue = FauxCatalogue({"earth-search-c1": [_item("X", HOTE_C1, nuages=1)]})
+    connecteur, _ = _connecteur(
+        tmp_path, catalogue, origins=("earth-search-c1",), bands=("red", "nir")
+    )
+    connecteur.max_bytes = 10
+    with pytest.raises(stac.StacError, match="ceiling"):
+        connecteur.fetch()
+    assert list(tmp_path.glob("*.tif")) == []
+
+
+def test_aucun_item_est_un_echec_nomme(tmp_path: Path) -> None:
+    connecteur, _ = _connecteur(tmp_path, FauxCatalogue({}), origins=("earth-search-c1",))
+    with pytest.raises(stac.StacError, match="No item"):
+        connecteur.fetch()
+
+
+# --- L'octet magique ---------------------------------------------------------------
+
+
+class _Reponse(io.BytesIO):
+    def __init__(self, corps: bytes, genre: str) -> None:
+        super().__init__(corps)
+        self.status = 200
+        self.headers = {"Content-Type": genre}
+
+    def __enter__(self) -> _Reponse:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+
+def test_une_page_de_connexion_en_200_n_est_pas_un_tiff(monkeypatch: pytest.MonkeyPatch) -> None:
+    """X10-DIV-0023 : le statut seul ne dit pas qu'une image est arrivée."""
+    monkeypatch.setattr(
+        stac.urllib.request,
+        "urlopen",
+        lambda *a, **k: _Reponse(b"<!DOCTYPE html>", "text/html; charset=UTF-8"),
+    )
+    with pytest.raises(stac.NotATiffError, match="not a TIFF"):
+        stac.tiff_magic("https://hote.example/a.tif", {})
+
+
+def test_un_tiff_passe_le_controle(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        stac.urllib.request,
+        "urlopen",
+        lambda *a, **k: _Reponse(b"II*\x00\x08\x00\x00\x00", "image/tiff"),
+    )
+    stac.tiff_magic("https://hote.example/a.tif", {})
+
+
+def test_la_source_sentinel2_declare_ses_deux_origines_dans_l_ordre() -> None:
+    assert [o.name for o in SOURCE.origins] == ["earth-search-c1", "earth-search-l2a"]
+    assert SOURCE.rights.attribution == "Contains modified Copernicus Sentinel data [Year]"
+
+
+def test_chaque_bande_declaree_emet_un_nom_de_la_table_cf() -> None:
+    """Un nom standard hors de `CF_IMAGERY` serait retiré à la normalisation."""
+    from x10_connectors.geotiff import CF_IMAGERY
+
+    for bande in SOURCE.bands:
+        assert bande.standard_name in CF_IMAGERY
+        assert bande.units == CF_IMAGERY[bande.standard_name]

@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from x10_connectors import BaseConnector, ConnectorResult, base, grib2, netcdf_cf
+from x10_connectors import BaseConnector, ConnectorResult, base, geotiff, grib2, netcdf_cf
 from x10_connectors.contract import output_contract
 from x10_models import Retrieval
 from x10_storage import StorageAdapter
@@ -54,7 +54,13 @@ from .report import (
 _CONNECTORS = {
     "MeteoFrancePntRequest": ("meteofrance_pnt", "MeteoFrancePntConnector"),
     "EcmwfIfsRequest": ("ecmwf_ifs", "EcmwfIfsOpenDataConnector"),
+    "Sentinel2Request": ("copernicus_sentinel2", "Sentinel2Connector"),
 }
+
+#: Suffixes des granules raster. **L'aiguillage se fait sur le granule**, pas
+#: sur la requête : `normalise_granule` accepte un fichier venu d'ailleurs, et
+#: c'est le fichier qui dit ce qu'il est.
+_RASTER_SUFFIXES = (".tif", ".tiff")
 
 #: Exception d'un paquet → catégorie du compte rendu. Le classement est
 #: **nominatif et fermé** : une exception inconnue tombe en `OTHER` plutôt que
@@ -204,6 +210,8 @@ class Session:
         self, source: Path, retrieval: Retrieval | None, options: NormaliseOptions
     ) -> GranuleReport:
         """Le traitement nu, qui lève. La politique est au-dessus."""
+        if source.suffix.lower() in _RASTER_SUFFIXES:
+            return self._normalise_raster(source, retrieval, options)
         incoming = grib2.file_triplets(source)
         dropped: tuple[str, ...] = ()
         verdict = Verdict.COMPLETE
@@ -265,6 +273,47 @@ class Session:
             contract=reference,
             verdict=verdict,
             reason=reason,
+        )
+
+    def _normalise_raster(
+        self, source: Path, retrieval: Retrieval | None, options: NormaliseOptions
+    ) -> GranuleReport:
+        """Un granule d'imagerie : une bande, une grandeur, et ce qui a été tranché.
+
+        **Le verdict suit ce qui est perdu, pas ce qui est signalé.** Un
+        écrêtage par l'hôte ampute la donnée — les réflectances sous le
+        plancher n'existent plus —, et un compte sans échelle déclarée sort
+        sans son nom standard : les deux rendent `PARTIAL`. Une contradiction
+        entre catalogue et fichier, tranchée par le fichier, laisse la donnée
+        entière : `COMPLETE`, et la raison écrite.
+        """
+        dataset, evaluation = geotiff.open_granule(source)
+        reference = contract_fingerprint(
+            output_contract((dataset,), strict_units=options.strict_units).json_stable()
+        )
+        outputs: list[Path] = []
+        digests: list[str] = []
+        if options.write:
+            ecrit = netcdf_cf.write_netcdf(
+                dataset,
+                self.settings.destination / f"{source.stem}.nc",
+                retrieval=retrieval,
+                strict_units=options.strict_units,
+                compress=options.compress,
+                source_format="GeoTIFF",
+            )
+            outputs.append(ecrit)
+            digests.append(base.file_digest(ecrit))
+        partiel = evaluation.clipped or evaluation.radiometry == "undeclared"
+        return GranuleReport(
+            source=source,
+            outputs=tuple(outputs),
+            output_digests=tuple(digests),
+            parameters_in=1,
+            fields_out=1,
+            contract=reference,
+            verdict=Verdict.PARTIAL if partiel else Verdict.COMPLETE,
+            reason=" ; ".join(evaluation.signals),
         )
 
     def normalise(

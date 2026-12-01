@@ -39,10 +39,10 @@ PROBE = Probe(
     producer="Element 84 — Earth Search",
     artefact="STAC collection sentinel-2-l2a, raster:bands and earthsearch:boa_offset_applied",
     workaround=(
-        "L'échelle et le décalage se lisent dans le fichier, jamais dans le "
-        "catalogue ; une contradiction entre les deux est signalée."
+        "`geotiff.assess` lit le fichier d'abord ; une contradiction est signalée dans "
+        "l'attribut `comment` et dans la raison du compte rendu."
     ),
-    handling=Handling.DOCUMENTED,
+    handling=Handling.WORKED_AROUND,
     mode=Mode.AUTOMATIC,
 )
 

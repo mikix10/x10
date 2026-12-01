@@ -35,7 +35,8 @@ import argparse
 import sys
 from collections.abc import Callable
 
-from x10_connectors import ecmwf_ifs, meteofrance_pnt
+from x10_connectors import copernicus_sentinel2, ecmwf_ifs, meteofrance_pnt
+from x10_connectors.stac import StacRequest, StacSource
 from x10_storage import UnsupportedLocation
 
 from . import journal
@@ -115,6 +116,62 @@ def _ecmwf_request(args: argparse.Namespace) -> object:
     )
 
 
+def _stac_options(source: StacSource) -> Callable[[argparse.ArgumentParser], None]:
+    """Les options d'une source d'imagerie, **lues dans sa description**.
+
+    Une seule forme pour toutes les sources STAC : une zone, une période, des
+    bandes. Les bandes et les origines admises sont celles que la source
+    déclare, comme le font déjà les vocabulaires fermés de l'IFS.
+    """
+
+    def ajouter(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument(
+            "--bbox",
+            nargs=4,
+            type=float,
+            required=True,
+            metavar=("OUEST", "SUD", "EST", "NORD"),
+            help="zone d'intérêt en degrés WGS84",
+        )
+        parser.add_argument("--start", required=True, help="première date, AAAA-MM-JJ")
+        parser.add_argument("--end", required=True, help="dernière date, AAAA-MM-JJ")
+        parser.add_argument(
+            "--band",
+            action="append",
+            required=True,
+            choices=[b.common_name for b in source.bands],
+            help="bande, par son nom commun ; répétable",
+        )
+        parser.add_argument("--max-cloud-cover", type=float, default=None, help="en pour cent")
+        parser.add_argument("--max-items", type=int, default=1, help="prises de vue retenues")
+        parser.add_argument(
+            "--origin",
+            action="append",
+            default=[],
+            choices=[o.name for o in source.origins],
+            help="origine à tenter, dans l'ordre ; répétable",
+        )
+
+    return ajouter
+
+
+def _stac_request(
+    requete: type[StacRequest],
+) -> Callable[[argparse.Namespace], object]:
+    def construire(args: argparse.Namespace) -> object:
+        return requete(
+            bbox=(args.bbox[0], args.bbox[1], args.bbox[2], args.bbox[3]),
+            start=args.start,
+            end=args.end,
+            bands=tuple(args.band),
+            max_cloud_cover=args.max_cloud_cover,
+            max_items=args.max_items,
+            origins=tuple(args.origin),
+        )
+
+    return construire
+
+
 #: `résumé pour l'aide, options de la commande, constructeur de la requête`.
 _Source = tuple[
     str,
@@ -123,8 +180,9 @@ _Source = tuple[
 ]
 
 #: Les sources que la commande sait exprimer, **nommées par le connecteur**.
-#: Deux entrées, et rien au-dessus : une table se lit d'un coup d'œil, un
-#: cadre d'extension se maintient.
+#: Une table, et rien au-dessus : elle se lit d'un coup d'œil, un cadre
+#: d'extension se maintient. Les sources d'imagerie partagent une forme
+#: d'options, d'où les deux fabriques ci-dessus.
 SOURCES: dict[str, _Source] = {
     meteofrance_pnt.SOURCE_NAME: (
         "paquets GRIB2 republiés — AROME, ARPEGE",
@@ -135,6 +193,11 @@ SOURCES: dict[str, _Source] = {
         "messages GRIB2 de l'IFS, par requête Byte-Range",
         _add_ecmwf,
         _ecmwf_request,
+    ),
+    copernicus_sentinel2.SOURCE_NAME: (
+        "réflectance Sentinel-2 L2A, fenêtre COG par catalogue STAC",
+        _stac_options(copernicus_sentinel2.SOURCE),
+        _stac_request(copernicus_sentinel2.Sentinel2Request),
     ),
 }
 

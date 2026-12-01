@@ -33,10 +33,10 @@ PROBE = Probe(
     producer="Microsoft — Planetary Computer",
     artefact="STAC item properties constellation and platform",
     workaround=(
-        "Plateforme et constellation sont ramenées à l'entrée vers un "
-        "vocabulaire fermé, en minuscules et à tirets."
+        "`x10_models.canonical_platform`, posé par le type `PlatformName` sur "
+        "`Acquisition` et `Query`."
     ),
-    handling=Handling.DOCUMENTED,
+    handling=Handling.WORKED_AROUND,
     mode=Mode.AUTOMATIC,
 )
 

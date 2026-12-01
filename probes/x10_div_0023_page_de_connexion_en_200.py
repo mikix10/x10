@@ -30,10 +30,10 @@ PROBE = Probe(
     producer="USGS — landsatlook STAC",
     artefact="STAC collection landsat-c2l2-sr, asset href",
     workaround=(
-        "Le connecteur raster vérifie le type rendu et l'octet magique du "
-        "TIFF, et refuse une réponse qui n'en est pas un."
+        "`stac.tiff_magic` vérifie l'octet magique avant toute lecture GDAL, et lève "
+        "`NotATiffError`."
     ),
-    handling=Handling.DOCUMENTED,
+    handling=Handling.WORKED_AROUND,
     mode=Mode.AUTOMATIC,
 )
 

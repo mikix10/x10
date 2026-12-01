@@ -12,7 +12,16 @@ connecteur, dont les noms sont déjà qualifiés par leur source.
 
 from __future__ import annotations
 
-from . import contract, ecmwf_ifs, grib2, meteofrance_pnt, netcdf_cf
+from . import (
+    contract,
+    copernicus_sentinel2,
+    ecmwf_ifs,
+    geotiff,
+    grib2,
+    meteofrance_pnt,
+    netcdf_cf,
+    stac,
+)
 from .base import (
     BaseConnector,
     ConnectorResult,
@@ -24,6 +33,7 @@ from .base import (
     safe_target,
 )
 from .contract import Contract, Divergences, compare_contracts, output_contract
+from .copernicus_sentinel2 import Sentinel2Connector, Sentinel2Request
 from .ecmwf_ifs import (
     EcmwfIfsError,
     EcmwfIfsOpenDataConnector,
@@ -68,6 +78,8 @@ __all__ = [
     "NoOutputFileError",
     "OpenDataClient",
     "Outcome",
+    "Sentinel2Connector",
+    "Sentinel2Request",
     "Transport",
     "UnconvertibleUnitError",
     "UnsafeDestinationError",
@@ -75,15 +87,18 @@ __all__ = [
     "compare_contracts",
     "connector_logger",
     "contract",
+    "copernicus_sentinel2",
     "ecmwf_ifs",
     "failure_fields",
     "fetch_finished_fields",
     "fetch_started_fields",
     "file_digest",
+    "geotiff",
     "grib2",
     "meteofrance_pnt",
     "netcdf_cf",
     "output_contract",
     "safe_target",
+    "stac",
     "write_netcdf",
 ]

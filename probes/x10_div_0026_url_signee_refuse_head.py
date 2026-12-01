@@ -37,10 +37,10 @@ PROBE = Probe(
     producer="NASA — LP DAAC Earthdata Cloud",
     artefact="HLS COG asset, CloudFront signed URL after Earthdata redirection",
     workaround=(
-        "Lecture GDAL avec `CPL_VSIL_CURL_USE_HEAD=NO`, jeton en en-tête "
-        "Bearer, et chaîne de requête retirée des journaux."
+        "`stac.GDAL_OPTIONS` pose `CPL_VSIL_CURL_USE_HEAD=NO` ; `stac.tiff_magic` nomme "
+        "un refus d'accès comme tel."
     ),
-    handling=Handling.DOCUMENTED,
+    handling=Handling.WORKED_AROUND,
     mode=Mode.MANUAL,
     replay_note=(
         "Avec un jeton Earthdata : GET de l'actif B04 d'un item HLSL30 sans "

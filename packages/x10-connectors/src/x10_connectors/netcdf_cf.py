@@ -159,6 +159,10 @@ UDUNITS: dict[str, str | None] = {
     # Unités que nos propres fonctions dérivées posent déjà en UDUNITS
     "degree": "degree",
     "m s-1": "m s-1",
+    #: Forme UDUNITS de l'absence de dimension, celle vers laquelle `(0 - 1)`
+    #: et `dimensionless` se traduisent. La normalisation d'un raster la pose
+    #: déjà pour une réflectance — ajoutée le 01/12/2026 avec l'imagerie.
+    "1": "1",
     # Cas nommés
     #: Convention GRIB pour un azimut. `degree` est défini par UDUNITS comme
     #: alias d'`arc_degree`, soit (pi/180) rad — vérifié dans sa base.
@@ -843,7 +847,7 @@ def _outillage() -> str:
     return ", ".join(pieces)
 
 
-def _history_line(precedente: str | None, *lines: str) -> str:
+def _history_line(precedente: str | None, *lines: str, source_format: str = "GRIB2") -> str:
     """Journal d'audit cumulatif, au format que CF recommande.
 
     CF demande « an audit trail for modifications to the original data », et
@@ -852,7 +856,7 @@ def _history_line(precedente: str | None, *lines: str) -> str:
     l'ordre chronologique, et une trace antérieure est préservée.
     """
     horodatage = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
-    nouvelles = [*lines, f"{horodatage} : converted from GRIB2 by {AGENT}"]
+    nouvelles = [*lines, f"{horodatage} : converted from {source_format} by {AGENT}"]
     return "\n".join([precedente, *nouvelles] if precedente else nouvelles)
 
 
@@ -863,8 +867,13 @@ def global_attributes(
     title: str | None = None,
     source: str | None = None,
     references: str | None = None,
+    source_format: str = "GRIB2",
 ) -> dict[str, str]:
     """Attributs globaux à poser : les six de CF, plus les droits.
+
+    `source_format` nomme le format **d'entrée** dans `history` : le GRIB2
+    n'est plus le seul depuis l'imagerie, et une trace d'audit qui écrirait
+    « converted from GRIB2 » sous un GeoTIFF serait fausse.
 
     Sans `retrieval`, ni `license` ni `source` ne sont produits : **l'absence
     de provenance doit se voir dans le fichier**, et non être comblée par une
@@ -891,7 +900,9 @@ def global_attributes(
 
     attrs: dict[str, str] = {
         "Conventions": CONVENTIONS,
-        "history": _history_line(dataset.attrs.get("history"), *acquisitions),
+        "history": _history_line(
+            dataset.attrs.get("history"), *acquisitions, source_format=source_format
+        ),
     }
     if institution := dataset.attrs.get("institution"):
         attrs["institution"] = str(institution)
@@ -1001,6 +1012,7 @@ def write_netcdf(
     references: str | None = None,
     strict_units: bool = True,
     compress: int = COMPRESSION,
+    source_format: str = "GRIB2",
 ) -> Path:
     """Écrit un jeu décodé en NetCDF, avec ses attributs CF et sa licence.
 
@@ -1019,11 +1031,20 @@ def write_netcdf(
     prepare.attrs = {
         **prepare.attrs,
         **global_attributes(
-            prepare, retrieval=retrieval, title=title, source=source, references=references
+            prepare,
+            retrieval=retrieval,
+            title=title,
+            source=source,
+            references=references,
+            source_format=source_format,
         ),
     }
     methodes = cell_methods(prepare)
     for name in dataset.data_vars:
+        if name == CRS_VARIABLE:
+            # Un référentiel déjà posé — par la normalisation d'un raster —
+            # n'est pas une grandeur : ni méthode, ni unité à déclarer.
+            continue
         if name in methodes:
             prepare[name].attrs["cell_methods"] = methodes[name]
         else:

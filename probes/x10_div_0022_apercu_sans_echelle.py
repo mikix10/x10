@@ -39,10 +39,10 @@ PROBE = Probe(
     producer="GDAL — COG driver",
     artefact="GeoTIFF tag 42112 (GDAL_METADATA) on overview directories",
     workaround=(
-        "L'échelle et le décalage se prennent au répertoire de pleine "
-        "résolution, quel que soit le niveau d'aperçu lu."
+        "`stac.GdalReader` lit toujours en pleine résolution, et l'échelle se prend au "
+        "jeu de pleine résolution."
     ),
-    handling=Handling.DOCUMENTED,
+    handling=Handling.WORKED_AROUND,
     mode=Mode.AUTOMATIC,
 )
 

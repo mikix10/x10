@@ -40,10 +40,10 @@ PROBE = Probe(
     producer="Element 84 — Earth Search ; Microsoft — Planetary Computer",
     artefact="STAC collection license field, sentinel-2-l2a and sentinel-2-c1-l2a",
     workaround=(
-        "La licence et ses mentions sont tenues à la main par collection, "
-        "avec leur source réglementaire, et jamais recopiées du catalogue."
+        "Licence tenue à la main dans `copernicus_sentinel2.SOURCE_RIGHTS`, d'après "
+        "l'avis juridique relu le 01/12/2026."
     ),
-    handling=Handling.DOCUMENTED,
+    handling=Handling.WORKED_AROUND,
     mode=Mode.AUTOMATIC,
 )
 

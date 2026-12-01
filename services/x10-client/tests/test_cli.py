@@ -140,6 +140,24 @@ def _namespace(source: str) -> argparse.Namespace:
     SOURCES[source][1](parser)
     # `--package` est obligatoire côté Météo-France : il n'a pas de défaut.
     obligatoires = ["--package", "SP1"] if source == meteofrance_pnt.SOURCE_NAME else []
+    # Une source d'imagerie exige une zone, une période et une bande ; la
+    # bande est la première que la source déclare, lue et non recopiée.
+    actions = {a.dest: a for a in parser._actions}
+    if "bbox" in actions:
+        bande = next(iter(actions["band"].choices or ()))
+        obligatoires = [
+            "--bbox",
+            "27.9",
+            "36.08",
+            "27.96",
+            "36.13",
+            "--start",
+            "2023-08-27",
+            "--end",
+            "2023-08-27",
+            "--band",
+            bande,
+        ]
     return parser.parse_args(obligatoires)
 
 

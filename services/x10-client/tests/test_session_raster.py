@@ -1,0 +1,83 @@
+"""La session face à un granule GeoTIFF : aiguillage par format, verdict par perte.
+
+Le verdict suit ce qui est **perdu**, pas ce qui est signalé : l'eau écrêtée
+par l'hôte rend `PARTIAL`, une contradiction tranchée par le fichier laisse
+`COMPLETE`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from x10_client.report import Verdict
+from x10_client.session import Session
+
+pytest.importorskip("rasterio")
+
+from x10_connectors.stac import RasterWindow, write_granule
+
+BALISES = {
+    "BAND": "red",
+    "STANDARD_NAME": "surface_bidirectional_reflectance",
+    "UNITS": "1",
+    "DATETIME": "2023-08-27T08:59:47Z",
+    "CATALOGUE_SCALE": "0.0001",
+    "CATALOGUE_OFFSET": "-0.1",
+    "REQUIRES_DECLARED_SCALE": "true",
+}
+
+
+def _granule(chemin: Path, donnees: np.ndarray, **balises: str) -> Path:
+    write_granule(
+        RasterWindow(
+            data=donnees,
+            crs="EPSG:32635",
+            transform=(10.0, 0.0, 499980.0, 0.0, -10.0, 4100040.0),
+            nodata=0,
+            scale=1.0,
+            offset=0.0,
+            dtype=str(donnees.dtype),
+        ),
+        chemin,
+        {**BALISES, **balises},
+    )
+    return chemin
+
+
+@pytest.fixture
+def session(tmp_path: Path) -> Session:
+    return Session.from_env({"X10_DESTINATION": str(tmp_path / "sortie")})
+
+
+def test_l_eau_ecretee_rend_un_granule_partiel_et_nomme_la_perte(
+    session: Session, tmp_path: Path
+) -> None:
+    eau = np.array([[1, 1, 1], [1, 1, 40]], dtype="uint16")
+    rapport = session.normalise_granule(
+        _granule(tmp_path / "eau.tif", eau, CATALOGUE_OFFSET_APPLIED="True")
+    )
+    assert rapport.verdict is Verdict.PARTIAL
+    assert "clipped" in rapport.reason
+    assert "X10-DIV-0021" in rapport.reason
+    assert len(rapport.outputs) == len(rapport.output_digests) == 1
+    assert rapport.outputs[0].suffix == ".nc"
+
+
+def test_une_terre_decalee_et_signalee_reste_complete(session: Session, tmp_path: Path) -> None:
+    terre = np.array([[864, 900], [800, 864]], dtype="uint16")
+    rapport = session.normalise_granule(
+        _granule(tmp_path / "terre.tif", terre, CATALOGUE_OFFSET_APPLIED="True")
+    )
+    assert rapport.verdict is Verdict.COMPLETE
+    assert "X10-DIV-0021" in rapport.reason
+    assert rapport.contract is not None
+
+
+def test_un_compte_sans_echelle_declaree_est_partiel(session: Session, tmp_path: Path) -> None:
+    terre = np.array([[864, 900], [800, 864]], dtype="uint16")
+    balises = {"CATALOGUE_SCALE": "", "CATALOGUE_OFFSET": ""}
+    rapport = session.normalise_granule(_granule(tmp_path / "nu.tif", terre, **balises))
+    assert rapport.verdict is Verdict.PARTIAL
+    assert "without a standard name" in rapport.reason

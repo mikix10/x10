@@ -2,15 +2,15 @@
 # Regenerer : X10_CHIFFRES_UPDATE=1 uv run pytest workspace-tests/test_chiffres.py
 workspace.membres	6
 src.x10-catalog	382
-src.x10-connectors	5238
+src.x10-connectors	5834
 src.x10-models	600
 src.x10-storage	372
 src.x10-api	8
-src.x10-client	2197
-src.total	8797
+src.x10-client	2309
+src.total	9505
 tests.fichiers	49
 tests.fonctions	635
-lexique.termes	622
+lexique.termes	659
 typage.derogations	17
 ecarts.entrees	26
 ecarts.status.confirmed	23
