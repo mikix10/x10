@@ -58,6 +58,57 @@ du GRIB2, où elle porte le paramètre et l'échéance
 ([sources-et-acces.md](sources-et-acces.md)). Lire une fenêtre ne coûte que
 les tuiles qui la couvrent.
 
+## Les quatre chaînes, et ce qu'elles exercent
+
+Chacune va du catalogue ou du listage jusqu'au NetCDF-CF écrit, contracté et
+rendu compte par le client. Mesures du 01/12/2026, fenêtre de Rhodes pour
+les trois premières.
+
+| Chaîne | Accès | Ce qu'elle exerce | Sortie mesurée | Verdict |
+|---|---|---|---|---|
+| **Sentinel-2 L2A** — `copernicus_sentinel2` | STAC Earth Search, deux collections, sans compte | décalage radiométrique, écrêtage, redondance **de valeurs** | rouge médian 0,083 dans les deux collections | `c1-l2a` complet ; `l2a` partiel sur l'eau, perte nommée |
+| **Copernicus DEM GLO-30** — `copernicus_dem` | STAC Earth Search, compartiment `s3://` réécrit en `https` | grandeur déjà physique, grille latitude-longitude | altitude 66 à 398 m | complet ; licence non instruite, visible |
+| **NASA HLS L30** — `nasa_hls` | CMR-STAC, jeton Earthdata de l'utilisateur | authentification, redirection vers une URL signée, codage signé | rouge médian 0,0847 | complet |
+| **GOES-19 ABI L2** — `noaa_goes` | listage de compartiment, trois hébergeurs, sans compte | netCDF déjà CF, projection géostationnaire, redondance **exacte** | 273,3 K au canal 13 ; même SHA-256 chez les trois | complet ; mention de licence trompeuse gardée à côté |
+
+**La redondance comme contrôle** (`crosscheck`) : sur la même requête, les
+deux collections Sentinel-2 concordent sur terre (40 pixels sur 306 304 en
+désaccord, bords d'eau) et sont en **rupture** sur la côte (100 % des
+607 046 pixels, jusqu'à 0,025). Le constat du 30/11, fait à la main, est
+devenu un contrôle.
+
+## Ce que la mise en œuvre dit de X10
+
+**Ce qui a servi sans modification** : la `Distribution` par origine et la
+bascule ; la gradation de `Retrieval` — `rights = None` pour une licence non
+instruite ; les sondes et leur registre ; l'écriture atomique et le contrôle
+de chemin ; la rédaction des journaux ; la règle « le client résout, le
+connecteur reçoit ». **Le contrôle des noms CF a trouvé seul un défaut du
+producteur** (X10-DIV-0028) : il avait été écrit pour le GRIB.
+
+**Ce qui a dû être généralisé, en peu de lignes** : la trace `history` qui
+disait toujours « GRIB2 » ; le contrat qui ne lisait un référentiel que dans
+les attributs GRIB ; deux unités UDUNITS (`1`, `rad`) ; l'aiguillage du
+client par format de granule ; une fabrique d'options de commande.
+
+**Ce qui a été ajouté** : emprise, acquisition et bande dans les modèles ;
+trois facettes au catalogue ; trois modules transverses — `stac`, `geotiff`,
+`crosscheck` — et quatre modules sources. Huit écarts nouveaux au registre
+(X10-DIV-0021 à 0028).
+
+**Ce qui ne généralise pas encore**, et pourquoi c'est écrit : deux familles
+de référentiels seulement (I-17) ; GOES pris en fichier entier (I-32) ; une
+sortie en `float32` (I-13) ; un inventaire d'imagerie dérivé des
+**descriptions** des sources et non des fichiers (I-33).
+
+## Ce qui reste ouvert
+
+- **Grandeur physique ou telle que servie** : la question est posée à
+  l'intégrateur ; X10 livre la grandeur physique et signale.
+- **Le volume** : fenêtre ou tuile entière décidera du stockage et du format.
+- **Trois licences non instruites** — Copernicus DEM, NASA HLS, NOAA — dont
+  le texte n'a pu être relu depuis le poste de mesure.
+
 ## Registre des choix
 
 Chaque choix porte **son impact** et **ce qu'il généralise** : c'est ce qui
