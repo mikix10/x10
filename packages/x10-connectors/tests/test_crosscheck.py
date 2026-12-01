@@ -56,10 +56,21 @@ def test_une_grille_differente_est_une_rupture_sans_comparaison(tmp_path: Path) 
     assert chiffres == ()
 
 
-def test_un_masque_different_se_signale_sans_rompre(tmp_path: Path) -> None:
-    pleine = np.array([[1864, 1864, 1864], [1900, 1800, 1864]], dtype="uint16")
+def test_un_masque_a_peine_different_se_signale_sans_rompre(tmp_path: Path) -> None:
+    pleine = np.full((100, 100), 1864, dtype="uint16")
+    trouee = pleine.copy()
+    trouee[0, 0] = 0
     a = _ouvrir(granule(tmp_path / "a.tif", pleine, scale=0.0001, offset=-0.1))
-    b = _ouvrir(granule(tmp_path / "b.tif", terre_c1(), scale=0.0001, offset=-0.1))
+    b = _ouvrir(granule(tmp_path / "b.tif", trouee, scale=0.0001, offset=-0.1))
     ecarts, _ = crosscheck.compare_fields(a, b)
     assert not ecarts
     assert [d.path for d in ecarts.additions] == ["missing/red"]
+
+
+def test_une_origine_vide_est_une_rupture(tmp_path: Path) -> None:
+    """Relecture du 01/12/2026 : sans pixel commun, il n'y a rien de concordant."""
+    a = _ouvrir(granule(tmp_path / "a.tif", terre_c1(), scale=0.0001, offset=-0.1))
+    vide = np.zeros((2, 3), dtype="uint16")
+    b = _ouvrir(granule(tmp_path / "b.tif", vide, scale=0.0001, offset=-0.1))
+    ecarts, _ = crosscheck.compare_fields(a, b)
+    assert [d.path for d in ecarts.breaking_changes] == ["coverage/red"]

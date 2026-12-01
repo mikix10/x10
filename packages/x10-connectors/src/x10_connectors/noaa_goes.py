@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener
 
 from x10_models import Retrieval
 
@@ -62,7 +62,19 @@ ORIGINS: dict[str, str] = {
     "gcp": "https://storage.googleapis.com/gcp-public-data-goes-19",
     "azure": "https://goeseuwest.blob.core.windows.net/noaa-goes19",
 }
-LISTING_ORIGIN = "aws"
+
+#: Le listage de chaque hébergeur, mesuré le 01/12/2026 : AWS et Google
+#: rendent des `<Key>`, Azure des `<Name>`. **Chacun se liste lui-même** :
+#: lire délibérément un hébergeur, ou les comparer, ne doit pas dépendre
+#: d'un autre.
+LISTINGS: dict[str, str] = {
+    "aws": "{base}/?list-type=2&prefix={prefix}&max-keys=1000",
+    "gcp": "{base}?prefix={prefix}&max-keys=1000",
+    "azure": "{base}?restype=container&comp=list&prefix={prefix}&maxresults=1000",
+}
+
+#: Plafond d'un listage : quelques centaines de clés par heure.
+MAX_LISTING_BYTES = 8 * 1024 * 1024
 
 #: Le produit retenu : CONUS, imagerie de nuages et d'humidité.
 PRODUCT = "ABI-L2-CMIPC"
@@ -76,9 +88,10 @@ HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
 
 #: Une clé admise : produit, date julienne, heure, canal, satellite.
 VALID_KEY = re.compile(
-    r"^ABI-L2-CMIPC/\d{4}/\d{3}/\d{2}/OR_ABI-L2-CMIPC-M\dC(?P<canal>\d{2})_G19_s\d{14}_e\d{14}_c\d{14}\.nc$"
+    r"ABI-L2-CMIPC/\d{4}/\d{3}/\d{2}/OR_ABI-L2-CMIPC-M\dC(?P<canal>\d{2})_G19"
+    r"_s(?P<debut>\d{14})_e\d{14}_c\d{14}\.nc"
 )
-_KEY = re.compile(r"<Key>([^<]+)</Key>")
+_KEY = re.compile(r"<(?:Key|Name)>([^<]+)</(?:Key|Name)>")
 
 #: Canaux réfléchis (1 à 6) et émis (7 à 16) : deux grandeurs physiques.
 REFLECTIVE_CHANNELS = range(1, 7)
@@ -97,16 +110,30 @@ class Transport(Protocol):
 
 
 class TransportHttp:  # couvert par les tests reseau
-    """Accès par la bibliothèque standard, borné pendant le transfert."""
+    """Accès par la bibliothèque standard, borné pendant le transfert.
+
+    Les redirections passent par le même contrôle que l'imagerie STAC :
+    `https` seulement, vers une adresse publique.
+    """
+
+    def __init__(self) -> None:
+        from .stac import _Redirections
+
+        self._ouvreur = build_opener(_Redirections)
 
     def lire(self, url: str) -> bytes:
-        with urlopen(Request(url), timeout=TIMEOUT) as reponse:
-            contenu: bytes = reponse.read()
+        with self._ouvreur.open(Request(url), timeout=TIMEOUT) as reponse:
+            contenu: bytes = reponse.read(MAX_LISTING_BYTES + 1)
+        if len(contenu) > MAX_LISTING_BYTES:
+            raise NoaaGoesError(f"Listing above {MAX_LISTING_BYTES} bytes.")
         return contenu
 
     def telecharger(self, url: str, target: Path, ceiling: int) -> int:
         recu = 0
-        with urlopen(Request(url), timeout=TIMEOUT) as reponse, target.open("wb") as sortie:
+        with (
+            self._ouvreur.open(Request(url), timeout=TIMEOUT) as reponse,
+            target.open("wb") as sortie,
+        ):
             while morceau := reponse.read(1024 * 1024):
                 recu += len(morceau)
                 if recu > ceiling:
@@ -163,34 +190,40 @@ class GoesAbiConnector(BaseConnector):
         self.run_id = run_id or str(uuid.uuid4())
         self.transport: Transport = transport or TransportHttp()
 
-    def key(self) -> str:
-        """La clé du premier balayage de l'heure, pour le canal demandé."""
-        url = f"{ORIGINS[LISTING_ORIGIN]}/?list-type=2&prefix={self.request.prefix()}&max-keys=1000"
-        cles = sorted(
-            str(k)
-            for k in _KEY.findall(self.transport.lire(url).decode("utf-8", "replace"))
-            if (m := VALID_KEY.match(k)) and int(m["canal"]) == self.request.channel
-        )
-        if not cles:
+    def key(self, origin: str) -> str:
+        """La clé du premier balayage de l'heure, listée **chez cet hébergeur**.
+
+        « Premier » au sens de l'heure de début (`s…`), et non de l'ordre des
+        chaînes : le mode de balayage précède l'heure dans le nom.
+        """
+        url = LISTINGS[origin].format(base=ORIGINS[origin], prefix=self.request.prefix())
+        retenues: list[tuple[str, str]] = []
+        for brute in _KEY.findall(self.transport.lire(url).decode("utf-8", "replace")):
+            if (m := VALID_KEY.fullmatch(brute)) and int(m["canal"]) == self.request.channel:
+                retenues.append((m["debut"], str(brute)))
+        if not retenues:
             raise NoaaGoesError(
                 f"No CMIPC file for channel {self.request.channel} under {self.request.prefix()}."
             )
-        return cles[0]
+        return min(retenues)[1]
 
     def fetch(self) -> ConnectorResult:
         racine = self.destination.resolve()
         racine.mkdir(parents=True, exist_ok=True)
         started_at = datetime.now(UTC)
         debut = time.perf_counter_ns()
-        cle = self.key()
-        cible = safe_target(racine, cle.rsplit("/", 1)[-1])
         echecs: list[str] = []
         for origine in self.request.origins or tuple(ORIGINS):
             champs = fetch_started_fields(
-                source=SOURCE_NAME, run_id=self.run_id, origin=origine, details={"key": cle}
+                source=SOURCE_NAME,
+                run_id=self.run_id,
+                origin=origine,
+                details={"prefix": self.request.prefix(), "channel": self.request.channel},
             )
             _log.info("GOES retrieval started", extra=champs)
             try:
+                cle = self.key(origine)
+                cible = safe_target(racine, cle.rsplit("/", 1)[-1])
                 with atomic_write(cible) as provisoire:
                     recu = self.transport.telecharger(
                         f"{ORIGINS[origine]}/{cle}", provisoire, self.max_bytes
@@ -232,8 +265,16 @@ class GoesAbiConnector(BaseConnector):
 
 
 def is_granule(path: Path) -> bool:
-    """Ce fichier est-il un granule GOES ABI L2 que ce module sait normaliser ?"""
-    return path.suffix == ".nc" and path.name.startswith("OR_ABI-L2-CMIP")
+    """Ce fichier est-il un granule GOES ABI L2 brut que ce module sait normaliser ?
+
+    Une sortie déjà normalisée (`…__x10.nc`) n'en est pas un : la renvoyer à
+    la normalisation la ferait échouer sur une variable absente.
+    """
+    return (
+        path.suffix == ".nc"
+        and path.name.startswith("OR_ABI-L2-CMIP")
+        and not path.stem.endswith("__x10")
+    )
 
 
 def open_granule(path: Path) -> xr.Dataset:
@@ -251,6 +292,10 @@ def open_granule(path: Path) -> xr.Dataset:
 
     with xr.open_dataset(path, mask_and_scale=True) as brut:
         brut.load()
+    # Le drapeau de qualité reste **entier** : décodé, il deviendrait un
+    # flottant à NaN, et `flag_values` ne lui correspondrait plus en type.
+    with xr.open_dataset(path, mask_and_scale=False) as cru:
+        dqf = cru["DQF"].load()
     cmi = brut["CMI"]
     projection = brut[cmi.attrs["grid_mapping"]]
     if projection.attrs.get("grid_mapping_name") != "geostationary":
@@ -278,13 +323,14 @@ def open_granule(path: Path) -> xr.Dataset:
             f"source standard name {nom_standard!r} is not in the CF standard name "
             "table; withdrawn (X10-DIV-0028)"
         )
-    dqf = brut["DQF"]
     attrs_dqf = {
         k: dqf.attrs[k] for k in ("flag_values", "flag_meanings", "long_name") if k in dqf.attrs
     }
     if dqf.attrs.get("standard_name") in CF_IMAGERY:
         attrs_dqf["standard_name"] = dqf.attrs["standard_name"]
     attrs_dqf["grid_mapping"] = CRS_VARIABLE
+    if "_FillValue" in dqf.attrs:
+        attrs_dqf["_FillValue"] = dqf.attrs["_FillValue"]
     cles_projection = (
         "grid_mapping_name",
         "perspective_point_height",
@@ -300,15 +346,25 @@ def open_granule(path: Path) -> xr.Dataset:
             nom: xr.Variable(("y", "x"), cmi.values, attrs=attrs_cmi),
             "DQF": xr.Variable(("y", "x"), dqf.values, attrs=attrs_dqf),
         },
+        # Des **angles de balayage**, en radians : CF les nomme
+        # `projection_x_angular_coordinate`. Le nom que porte le fichier,
+        # `projection_x_coordinate`, attend des mètres — un consommateur qui
+        # s'y fierait se tromperait d'un facteur 35 786 km (relecture du
+        # 01/12/2026).
         coords={
-            "x": xr.Variable(("x",), brut["x"].values, attrs=dict(brut["x"].attrs)),
-            "y": xr.Variable(("y",), brut["y"].values, attrs=dict(brut["y"].attrs)),
+            "x": xr.Variable(
+                ("x",),
+                brut["x"].values,
+                attrs=cf_attrs("projection_x_angular_coordinate", axis="X"),
+            ),
+            "y": xr.Variable(
+                ("y",),
+                brut["y"].values,
+                attrs=cf_attrs("projection_y_angular_coordinate", axis="Y"),
+            ),
             "time": xr.Variable((), brut["t"].values, attrs=cf_attrs("time")),
         },
     )
-    for axe in ("x", "y"):
-        for cle in ("scale_factor", "add_offset", "_FillValue"):
-            jeu[axe].attrs.pop(cle, None)
     jeu[CRS_VARIABLE] = xr.DataArray(
         0, attrs={k: projection.attrs[k] for k in cles_projection if k in projection.attrs}
     )
@@ -332,7 +388,8 @@ __all__ = [
     "DATASET",
     "DEFAULT_MAX_BYTES",
     "HDF5_MAGIC",
-    "LISTING_ORIGIN",
+    "LISTINGS",
+    "MAX_LISTING_BYTES",
     "ORIGINS",
     "PRODUCT",
     "REFLECTIVE_CHANNELS",

@@ -41,7 +41,7 @@ from x10_connectors import (
     netcdf_cf,
     noaa_goes,
 )
-from x10_connectors.contract import Divergences, output_contract
+from x10_connectors.contract import Divergence, Divergences, output_contract
 from x10_connectors.stac import StacRequest
 from x10_models import Retrieval
 from x10_storage import StorageAdapter
@@ -480,6 +480,10 @@ class Session:
         """
         import dataclasses
 
+        if request.max_items != 1:
+            # Plusieurs prises de vue par origine ne se rapprochent pas par la
+            # seule bande : on comparerait peut-être deux dates.
+            raise ValueError("A cross-check compares one item per origin: set max_items=1.")
         jeux: list[dict[str, xr.Dataset]] = []
         for origine in origins:
             resultat = self.acquire(dataclasses.replace(request, origins=(origine,)))
@@ -491,10 +495,26 @@ class Session:
                 par_bande[nom] = jeu
             jeux.append(par_bande)
         reference, observe = jeux
-        return {
+        comparaisons = {
             nom: crosscheck.compare_fields(reference[nom], observe[nom])
             for nom in sorted(set(reference) & set(observe))
         }
+        # Une bande servie par une seule origine est une rupture, pas un oubli.
+        for nom in sorted(set(reference) ^ set(observe)):
+            comparaisons[nom] = (
+                Divergences(
+                    breaking_changes=(
+                        Divergence(
+                            category="breaking",
+                            path=f"variables/{nom}",
+                            reference="present" if nom in reference else None,
+                            observed="present" if nom in observe else None,
+                        ),
+                    )
+                ),
+                (),
+            )
+        return comparaisons
 
     # --- Constater, ne pas tester --------------------------------------------
 

@@ -122,7 +122,20 @@ def compare_fields(
             max_difference=float(ecarts.max()) if ecarts.size else None,
         )
         chiffres.append(comparaison)
-        if comparaison.share > share:
+        part_manquante = manquants / va.size if va.size else 0.0
+        if comparaison.common_pixels == 0 or part_manquante > share:
+            # Une origine **vide** ou largement masquée n'est pas une nouveauté :
+            # rien ne se compare, et le dire autrement laisserait passer une
+            # origine morte (relecture du 01/12/2026, C1).
+            ruptures.append(
+                Divergence(
+                    category="breaking",
+                    path=f"coverage/{nom}",
+                    reference=f"{int(np.isnan(va).sum())} missing of {va.size}",
+                    observed=f"{int(np.isnan(vb).sum())} missing of {vb.size}",
+                )
+            )
+        elif comparaison.share > share:
             ruptures.append(
                 Divergence(
                     category="breaking",

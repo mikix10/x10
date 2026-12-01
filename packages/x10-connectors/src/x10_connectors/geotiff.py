@@ -88,6 +88,9 @@ CF_IMAGERY: dict[str, str] = {
     # n'entre pas ici, et ces canaux sortent sans nom standard.
     "toa_brightness_temperature": "K",
     "status_flag": "",
+    # Angles de balayage d'une projection géostationnaire.
+    "projection_x_angular_coordinate": "rad",
+    "projection_y_angular_coordinate": "rad",
 }
 
 

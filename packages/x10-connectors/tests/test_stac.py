@@ -441,12 +441,47 @@ def test_hls_envoie_le_jeton_a_son_origine(tmp_path: Path) -> None:
         "properties": {"datetime": "2023-08-03T08:46:19.198Z", "eo:cloud_cover": 0},
         "assets": {"B04": {"href": f"https://{hote}/lp-prod-protected/HLSL30.020/a/B04.tif"}},
     }
+    from pydantic import SecretStr
+
     lecteur = FauxLecteur()
+    requete = HlsL30Request(bbox=BBOX, start="2023-08-01", end="2023-08-31", bands=("red",))
     HlsL30Connector(
         tmp_path,
-        HlsL30Request(bbox=BBOX, start="2023-08-01", end="2023-08-31", bands=("red",)),
+        requete,
         catalogue=FauxCatalogue({"lpcloud": [item]}),
         reader=lecteur,
+        token=SecretStr("jeton-factice"),
     ).fetch()
     assert lecteur.authentifies == [True]
     assert CREDENTIAL == ("earthdata", "token")
+
+    # Sans jeton : refus nommé, et aucune lecture tentée.
+    lecteur_sans = FauxLecteur()
+    with pytest.raises(stac.StacError, match="MissingTokenError"):
+        HlsL30Connector(
+            tmp_path / "sans",
+            requete,
+            catalogue=FauxCatalogue({"lpcloud": [item]}),
+            reader=lecteur_sans,
+        ).fetch()
+    assert lecteur_sans.lus == []
+
+
+def test_le_jeton_ne_suit_pas_un_changement_de_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(stac.socket, "getaddrinfo", lambda h, p: [(0, 0, 0, "", ("8.8.8.8", p))])
+    suivante = _rediriger("https://depart.example:8443/a.tif")
+    assert suivante is not None
+    assert not suivante.has_header("Authorization")
+
+
+def test_une_cle_s3_avec_requete_est_refusee() -> None:
+    origine = stac.Origin(
+        name="o",
+        api_url="https://api.example",
+        collection="c",
+        allowed_hosts=("seau.example",),
+        host="h",
+        s3_https={"seau": "https://seau.example"},
+    )
+    with pytest.raises(stac.UntrustedHrefError):
+        stac._https("s3://seau/a.tif?versionId=1", origine)

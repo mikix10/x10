@@ -124,6 +124,10 @@ class UntrustedHrefError(StacError):
     """Une adresse d'actif n'est ni en `https`, ni chez un hôte admis."""
 
 
+class MissingTokenError(StacError):
+    """Une origine exige un jeton, et l'appelant n'en a fourni aucun."""
+
+
 class NotATiffError(StacError):
     """La réponse ne porte pas un TIFF, quel que soit son statut HTTP."""
 
@@ -367,8 +371,13 @@ class _Redirections(urllib.request.HTTPRedirectHandler):
                 "or not a public address."
             )
         suivante = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if suivante is not None and urllib.parse.urlsplit(newurl).hostname != (
-            urllib.parse.urlsplit(req.full_url).hostname
+        avant, apres = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        # Comme curl : schéma, hôte **et port**. Un autre port du même hôte est
+        # un autre service.
+        if suivante is not None and (avant.scheme, avant.hostname, avant.port) != (
+            apres.scheme,
+            apres.hostname,
+            apres.port,
         ):
             suivante.remove_header("Authorization")
         return suivante
@@ -528,6 +537,10 @@ def _https(href: str, origine: Origin) -> str:
     """
     morceaux = urllib.parse.urlsplit(href)
     if morceaux.scheme == "s3" and morceaux.netloc in origine.s3_https:
+        if morceaux.query or morceaux.fragment:
+            # Un `?` ou un `#` dans une clé S3 désignerait, une fois en `https`,
+            # un autre objet que celui que le catalogue nomme.
+            raise UntrustedHrefError("An s3:// key with a query or fragment is refused.")
         return f"{origine.s3_https[morceaux.netloc].rstrip('/')}{morceaux.path}"
     return href
 
@@ -590,6 +603,10 @@ class StacCogConnector(BaseConnector):
         self.run_id = run_id or str(uuid.uuid4())
         self.catalogue: Catalogue = catalogue or PystacCatalogue()
         self.reader: Reader = reader or GdalReader(token)
+        #: Le jeton a-t-il été fourni ? Une origine qui l'exige échoue **avant**
+        # toute requête, et le dit : sans cela, le producteur redirige vers une
+        # page de connexion, et l'échec se lit comme un fichier illisible.
+        self.has_token = token is not None
 
     def _origines(self) -> tuple[Origin, ...]:
         if self.request.origins:
@@ -643,6 +660,11 @@ class StacCogConnector(BaseConnector):
         return tags
 
     def _depuis(self, origine: Origin, racine: Path) -> tuple[list[Path], int, list[str]]:
+        if origine.requires_token and not self.has_token:
+            raise MissingTokenError(
+                f"Origin {origine.name} requires a token and none was given: set the "
+                "credential this source declares."
+            )
         artefacts: list[Path] = []
         ecrits = 0
         identifiants: list[str] = []
@@ -751,6 +773,7 @@ __all__ = [
     "Catalogue",
     "EmptyWindowError",
     "GdalReader",
+    "MissingTokenError",
     "NotATiffError",
     "Origin",
     "PystacCatalogue",

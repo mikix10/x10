@@ -163,6 +163,9 @@ UDUNITS: dict[str, str | None] = {
     #: et `dimensionless` se traduisent. La normalisation d'un raster la pose
     #: déjà pour une réflectance — ajoutée le 01/12/2026 avec l'imagerie.
     "1": "1",
+    #: Radian, unité des angles de balayage d'une projection géostationnaire ;
+    #: forme UDUNITS et canonique CF de `projection_x_angular_coordinate`.
+    "rad": "rad",
     # Cas nommés
     #: Convention GRIB pour un azimut. `degree` est défini par UDUNITS comme
     #: alias d'`arc_degree`, soit (pi/180) rad — vérifié dans sa base.

@@ -146,3 +146,13 @@ def test_la_comparaison_de_deux_origines_impose_une_origine_par_lecture(
     assert vues == [("earth-search-c1",), ("earth-search-l2a",)]
     ecarts, _ = resultat["red"]
     assert not ecarts
+
+
+def test_la_comparaison_refuse_plusieurs_prises_de_vue(session: Session) -> None:
+    from x10_connectors import Sentinel2Request
+
+    with pytest.raises(ValueError, match="max_items"):
+        session.cross_check(
+            Sentinel2Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",), max_items=2),
+            ("earth-search-c1", "earth-search-l2a"),
+        )

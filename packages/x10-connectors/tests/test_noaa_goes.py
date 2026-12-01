@@ -22,6 +22,9 @@ CLE = (
     "e20263341203562_c20263341204038.nc"
 )
 AUTRE = CLE.replace("M6C13", "M6C01")
+#: Même canal, balayage plus tardif mais mode de balayage « plus petit » en
+#: ordre alphabétique : seul un tri sur l'heure de début le classe second.
+TARDIVE = CLE.replace("M6C13", "M3C13").replace("s20263341201177", "s20263341259177")
 
 
 def _fichier_abi(chemin: Path) -> Path:
@@ -97,9 +100,17 @@ class FauxTransport:
         self.en_panne = en_panne
         self.html = html
         self.telecharges: list[str] = []
+        self.listes: list[str] = []
 
     def lire(self, url: str) -> bytes:
-        return f"<ListBucketResult><Key>{AUTRE}</Key><Key>{CLE}</Key></ListBucketResult>".encode()
+        self.listes.append(url)
+        if any(url.startswith(noaa_goes.ORIGINS[o]) for o in self.en_panne):
+            raise ConnectionError("hébergeur en panne")
+        balise = "Name" if "blob.core.windows.net" in url else "Key"
+        return (
+            f"<R><{balise}>{AUTRE}</{balise}><{balise}>{CLE}</{balise}>"
+            f"<{balise}>{TARDIVE}</{balise}></R>"
+        ).encode()
 
     def telecharger(self, url: str, target: Path, ceiling: int) -> int:
         self.telecharges.append(url)
@@ -123,7 +134,7 @@ def test_la_cle_est_celle_du_canal_demande(tmp_path: Path, gabarit: Path) -> Non
         noaa_goes.GoesAbiRequest(channel=13, day="2026-11-30", hour=12),
         transport=FauxTransport(gabarit),
     )
-    assert connecteur.key() == CLE
+    assert connecteur.key("aws") == CLE
 
 
 def test_un_hebergeur_en_panne_passe_la_main(tmp_path: Path, gabarit: Path) -> None:
@@ -134,10 +145,12 @@ def test_un_hebergeur_en_panne_passe_la_main(tmp_path: Path, gabarit: Path) -> N
         transport=transport,
     ).fetch()
     assert resultat.origin == "gcp"
-    assert [u.split("/")[2] for u in transport.telecharges] == [
+    # La panne se voit dès le listage : AWS n'est jamais téléchargé.
+    assert [u.split("/")[2] for u in transport.listes] == [
         "noaa-goes19.s3.amazonaws.com",
         "storage.googleapis.com",
     ]
+    assert [u.split("/")[2] for u in transport.telecharges] == ["storage.googleapis.com"]
 
 
 def test_une_page_html_n_est_pas_un_netcdf(tmp_path: Path, gabarit: Path) -> None:
@@ -206,3 +219,25 @@ def test_un_nom_standard_hors_tableau_cf_est_retire_et_garde_a_cote(tmp_path: Pa
     assert jeu[variable].attrs["units"] == "1"
     assert jeu[variable].attrs["x10_source_standard_name"].startswith("toa_lambertian")
     assert "X10-DIV-0028" in jeu[variable].attrs["comment"]
+
+
+def test_chaque_hebergeur_se_liste_lui_meme(tmp_path: Path, gabarit: Path) -> None:
+    """Relecture du 01/12/2026 : lire Azure ne doit pas dépendre d'AWS."""
+    transport = FauxTransport(gabarit, en_panne=("aws",))
+    noaa_goes.GoesAbiConnector(
+        tmp_path / "sortie",
+        noaa_goes.GoesAbiRequest(channel=13, day="2026-11-30", hour=12, origins=("azure",)),
+        transport=transport,
+    ).fetch()
+    assert [u.split("/")[2] for u in transport.listes] == ["goeseuwest.blob.core.windows.net"]
+
+
+def test_une_sortie_normalisee_n_est_pas_un_granule_brut(gabarit: Path) -> None:
+    assert not noaa_goes.is_granule(gabarit.with_name(gabarit.stem + "__x10.nc"))
+
+
+def test_les_coordonnees_sont_des_angles_et_le_drapeau_reste_entier(gabarit: Path) -> None:
+    jeu = noaa_goes.open_granule(gabarit)
+    assert jeu["x"].attrs["standard_name"] == "projection_x_angular_coordinate"
+    assert jeu["x"].attrs["units"] == "rad"
+    assert jeu["DQF"].dtype.kind == "i"
