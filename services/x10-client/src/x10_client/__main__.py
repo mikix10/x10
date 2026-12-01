@@ -41,6 +41,7 @@ from x10_connectors import (
     ecmwf_ifs,
     meteofrance_pnt,
     nasa_hls,
+    noaa_goes,
 )
 from x10_connectors.stac import StacRequest, StacSource
 from x10_storage import UnsupportedLocation
@@ -178,6 +179,25 @@ def _stac_request(
     return construire
 
 
+def _add_goes(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--channel", type=int, required=True, help="canal ABI, de 1 à 16")
+    parser.add_argument("--day", required=True, help="jour, AAAA-MM-JJ")
+    parser.add_argument("--hour", type=int, required=True, help="heure UTC, de 0 à 23")
+    parser.add_argument(
+        "--origin",
+        action="append",
+        default=[],
+        choices=list(noaa_goes.ORIGINS),
+        help="hébergeur à tenter, dans l'ordre ; répétable",
+    )
+
+
+def _goes_request(args: argparse.Namespace) -> object:
+    return noaa_goes.GoesAbiRequest(
+        channel=args.channel, day=args.day, hour=args.hour, origins=tuple(args.origin)
+    )
+
+
 #: `résumé pour l'aide, options de la commande, constructeur de la requête`.
 _Source = tuple[
     str,
@@ -214,6 +234,11 @@ SOURCES: dict[str, _Source] = {
         "réflectance NASA HLS L30 (Landsat), fenêtre COG, jeton Earthdata",
         _stac_options(nasa_hls.SOURCE),
         _stac_request(nasa_hls.HlsL30Request),
+    ),
+    noaa_goes.SOURCE_NAME: (
+        "imagerie GOES-19 ABI L2 CONUS, un canal, trois hébergeurs sans compte",
+        _add_goes,
+        _goes_request,
     ),
 }
 

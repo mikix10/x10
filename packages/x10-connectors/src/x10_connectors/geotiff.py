@@ -82,6 +82,13 @@ CF_IMAGERY: dict[str, str] = {
     "projection_y_coordinate": "m",
     "radiation_wavelength": "m",
     "time": "",
+    # Satellite météorologique (GOES-19 ABI) : température de brillance des
+    # canaux émis, facteur de réflectance des canaux réfléchis, et drapeau
+    # de qualité. Les noms sont ceux que le producteur déclare ; la table les
+    # soumet au même contrôle que les nôtres.
+    "toa_brightness_temperature": "K",
+    "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle": "1",
+    "status_flag": "",
 }
 
 
@@ -92,7 +99,7 @@ def _cf(nom: str) -> str:
     return nom
 
 
-def _attrs_cf(nom: str, **autres: str) -> dict[str, str]:
+def cf_attrs(nom: str, **autres: str) -> dict[str, str]:
     """Les attributs d'une coordonnée : nom standard et unité, de la table."""
     attrs = {"standard_name": _cf(nom), **autres}
     if CF_IMAGERY[nom]:
@@ -281,12 +288,12 @@ def open_granule(path: Path) -> tuple[xr.Dataset, Assessment]:
     ys = transform.f + transform.e * (np.arange(hauteur) + 0.5)
     mapping = grid_mapping_for(crs, wkt)
     if mapping["grid_mapping_name"] == "latitude_longitude":
-        x_attrs = _attrs_cf("longitude", axis="X")
-        y_attrs = _attrs_cf("latitude", axis="Y")
+        x_attrs = cf_attrs("longitude", axis="X")
+        y_attrs = cf_attrs("latitude", axis="Y")
         x_nom, y_nom = "lon", "lat"
     else:
-        x_attrs = _attrs_cf("projection_x_coordinate", axis="X")
-        y_attrs = _attrs_cf("projection_y_coordinate", axis="Y")
+        x_attrs = cf_attrs("projection_x_coordinate", axis="X")
+        y_attrs = cf_attrs("projection_y_coordinate", axis="Y")
         x_nom, y_nom = "x", "y"
 
     nom = balises.get("BAND") or "band"
@@ -328,11 +335,11 @@ def open_granule(path: Path) -> tuple[xr.Dataset, Assessment]:
         coords["time"] = xr.Variable(
             (),
             np.datetime64(instant, "ns"),
-            attrs=_attrs_cf("time", axis="T"),
+            attrs=cf_attrs("time", axis="T"),
         )
     if onde := _flottant(balises.get("CENTRAL_WAVELENGTH_UM")):
         coords["radiation_wavelength"] = xr.Variable(
-            (), onde * 1e-6, attrs=_attrs_cf("radiation_wavelength")
+            (), onde * 1e-6, attrs=cf_attrs("radiation_wavelength")
         )
 
     jeu = xr.Dataset(
@@ -379,6 +386,7 @@ __all__ = [
     "Radiometry",
     "UnsupportedProjectionError",
     "assess",
+    "cf_attrs",
     "grid_mapping_for",
     "open_granule",
 ]

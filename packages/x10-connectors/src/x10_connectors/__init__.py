@@ -23,6 +23,7 @@ from . import (
     meteofrance_pnt,
     nasa_hls,
     netcdf_cf,
+    noaa_goes,
     stac,
 )
 from .base import (
@@ -53,6 +54,7 @@ from .meteofrance_pnt import (
 )
 from .nasa_hls import HlsL30Connector, HlsL30Request
 from .netcdf_cf import UnconvertibleUnitError, write_netcdf
+from .noaa_goes import GoesAbiConnector, GoesAbiRequest
 from .observability import (
     EVENT_CATEGORY,
     EVENT_DATASET,
@@ -78,6 +80,8 @@ __all__ = [
     "EcmwfIfsOpenDataConnector",
     "EcmwfIfsRequest",
     "EcsJsonFormatter",
+    "GoesAbiConnector",
+    "GoesAbiRequest",
     "GribUnavailableError",
     "HlsL30Connector",
     "HlsL30Request",
@@ -109,6 +113,7 @@ __all__ = [
     "meteofrance_pnt",
     "nasa_hls",
     "netcdf_cf",
+    "noaa_goes",
     "output_contract",
     "safe_target",
     "stac",

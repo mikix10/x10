@@ -39,6 +39,7 @@ from x10_connectors import (
     geotiff,
     grib2,
     netcdf_cf,
+    noaa_goes,
 )
 from x10_connectors.contract import Divergences, output_contract
 from x10_connectors.stac import StacRequest
@@ -70,6 +71,7 @@ _CONNECTORS = {
     "Sentinel2Request": ("copernicus_sentinel2", "Sentinel2Connector"),
     "CopernicusDemRequest": ("copernicus_dem", "CopernicusDemConnector"),
     "HlsL30Request": ("nasa_hls", "HlsL30Connector"),
+    "GoesAbiRequest": ("noaa_goes", "GoesAbiConnector"),
 }
 
 #: Suffixes des granules raster. **L'aiguillage se fait sur le granule**, pas
@@ -237,6 +239,16 @@ class Session:
         """Le traitement nu, qui lève. La politique est au-dessus."""
         if source.suffix.lower() in _RASTER_SUFFIXES:
             return self._normalise_raster(source, retrieval, options)
+        if noaa_goes.is_granule(source):
+            return self._normalise_cf(
+                source,
+                noaa_goes.open_granule(source),
+                retrieval,
+                options,
+                verdict=Verdict.COMPLETE,
+                reason="",
+                source_format="netCDF-4",
+            )
         incoming = grib2.file_triplets(source)
         dropped: tuple[str, ...] = ()
         verdict = Verdict.COMPLETE
@@ -313,6 +325,33 @@ class Session:
         entière : `COMPLETE`, et la raison écrite.
         """
         dataset, evaluation = geotiff.open_granule(source)
+        partiel = evaluation.clipped or evaluation.radiometry == "undeclared"
+        return self._normalise_cf(
+            source,
+            dataset,
+            retrieval,
+            options,
+            verdict=Verdict.PARTIAL if partiel else Verdict.COMPLETE,
+            reason=" ; ".join(evaluation.signals),
+            source_format="GeoTIFF",
+        )
+
+    def _normalise_cf(
+        self,
+        source: Path,
+        dataset: xr.Dataset,
+        retrieval: Retrieval | None,
+        options: NormaliseOptions,
+        *,
+        verdict: Verdict,
+        reason: str,
+        source_format: str,
+    ) -> GranuleReport:
+        """Contracte et écrit un jeu **déjà normalisé** par son module de format.
+
+        Le partage est celui du GRIB : le module de format décide de la
+        grandeur, ce client contracte, écrit, empreinte et rend compte.
+        """
         reference = contract_fingerprint(
             output_contract((dataset,), strict_units=options.strict_units).json_stable()
         )
@@ -321,24 +360,24 @@ class Session:
         if options.write:
             ecrit = netcdf_cf.write_netcdf(
                 dataset,
-                self.settings.destination / f"{source.stem}.nc",
+                self.settings.destination / f"{source.stem}__x10.nc",
                 retrieval=retrieval,
                 strict_units=options.strict_units,
                 compress=options.compress,
-                source_format="GeoTIFF",
+                source_format=source_format,
             )
             outputs.append(ecrit)
             digests.append(base.file_digest(ecrit))
-        partiel = evaluation.clipped or evaluation.radiometry == "undeclared"
+        grandeurs = [n for n in dataset.data_vars if n != netcdf_cf.CRS_VARIABLE]
         return GranuleReport(
             source=source,
             outputs=tuple(outputs),
             output_digests=tuple(digests),
-            parameters_in=1,
-            fields_out=1,
+            parameters_in=len(grandeurs),
+            fields_out=len(grandeurs),
             contract=reference,
-            verdict=Verdict.PARTIAL if partiel else Verdict.COMPLETE,
-            reason=" ; ".join(evaluation.signals),
+            verdict=verdict,
+            reason=reason,
         )
 
     def normalise(

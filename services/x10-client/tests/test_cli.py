@@ -143,6 +143,8 @@ def _namespace(source: str) -> argparse.Namespace:
     # Une source d'imagerie exige une zone, une période et une bande ; la
     # bande est la première que la source déclare, lue et non recopiée.
     actions = {a.dest: a for a in parser._actions}
+    if "channel" in actions:
+        obligatoires = ["--channel", "13", "--day", "2026-11-30", "--hour", "12"]
     if "bbox" in actions:
         bande = next(iter(actions["band"].choices or ()))
         obligatoires = [
