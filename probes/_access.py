@@ -56,6 +56,32 @@ def fetch(
     return _open(urllib.request.Request(url, headers=entetes or {}))
 
 
+def fetch_typed(url: str, *, entetes: dict[str, str] | None = None) -> tuple[int, str, bytes]:
+    """Comme `fetch`, et rend en plus le type annoncé.
+
+    **Le statut seul ne suffit pas à dire qu'une donnée est arrivée** : un
+    hôte d'imagerie répond `200` avec une page de connexion HTML (X10-DIV-0023).
+    Le type rendu fait partie du constat.
+    """
+    requete = urllib.request.Request(url, headers=entetes or {})
+    try:
+        with urllib.request.urlopen(requete, timeout=TIMEOUT) as reponse:
+            return int(reponse.status), reponse.headers.get("Content-Type", ""), reponse.read()
+    except urllib.error.HTTPError as erreur:
+        return int(erreur.code), erreur.headers.get("Content-Type", ""), erreur.read()
+
+
+def post_json(url: str, corps: dict[str, Any]) -> tuple[int, bytes]:
+    """Un POST JSON borné — la forme d'une recherche STAC API."""
+    return _open(
+        urllib.request.Request(
+            url,
+            data=json.dumps(corps).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Accept": "application/geo+json"},
+        )
+    )
+
+
 def meteofrance_token(credentials: Credentials) -> str:
     """Échange l'identifiant d'application contre un jeton d'une heure.
 
