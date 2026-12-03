@@ -66,8 +66,10 @@ x10_client.config.__all__: Settings
 x10_client.credentials.Credentials.parts
 x10_client.credentials.__all__: Credentials
 x10_client.credentials.__all__: ENVIRONMENT
+x10_client.credentials.__all__: EXPIRY_BOUNDS
 x10_client.credentials.__all__: EXPIRY_NOTICE
 x10_client.credentials.__all__: ExpiredCredential
+x10_client.credentials.__all__: MAX_PAYLOAD_CHARS
 x10_client.credentials.__all__: MissingCredential
 x10_client.credentials.__all__: token_expiry
 x10_client.journal.JournalRead.entries
@@ -346,11 +348,12 @@ x10_connectors.crosscheck.FieldComparison.common_pixels
 x10_connectors.crosscheck.FieldComparison.disagreeing
 x10_connectors.crosscheck.FieldComparison.max_difference
 x10_connectors.crosscheck.FieldComparison.median_difference
+x10_connectors.crosscheck.FieldComparison.tolerance
 x10_connectors.crosscheck.FieldComparison.variable
-x10_connectors.crosscheck.__all__: DEFAULT_SHARE
-x10_connectors.crosscheck.__all__: DEFAULT_TOLERANCE
 x10_connectors.crosscheck.__all__: FieldComparison
+x10_connectors.crosscheck.__all__: UndeclaredQuantizationError
 x10_connectors.crosscheck.__all__: compare_fields
+x10_connectors.crosscheck.__all__: quantization_step
 x10_connectors.ecmwf_ifs.EcmwfIfsRequest.date
 x10_connectors.ecmwf_ifs.EcmwfIfsRequest.levtype
 x10_connectors.ecmwf_ifs.EcmwfIfsRequest.numbers

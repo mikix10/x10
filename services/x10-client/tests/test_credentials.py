@@ -523,3 +523,41 @@ def test_un_jeton_lointain_ne_previent_pas(
     with caplog.at_level("WARNING"):
         _avec_jeton(monkeypatch, jeton).check_expiry("duo", "pw", now=maintenant)
     assert caplog.text == ""
+
+
+@pytest.mark.parametrize(
+    "exp", [1e300, float("inf"), float("nan"), -99999999999, 1801234567000, 2**40]
+)
+def test_une_echeance_hostile_rend_none_et_ne_leve_pas(exp: float) -> None:
+    """Relecture de sécurité du 03/12/2026 : ces valeurs faisaient lever
+    `datetime`, et la trace gardait le jeton entier dans ses variables."""
+    from x10_client.credentials import token_expiry
+
+    jeton = _jwt(exp) if exp == exp and abs(exp) != float("inf") else _jwt_brut(exp)
+    assert token_expiry(SecretStr(jeton)) is None
+
+
+def _jwt_brut(exp: float) -> str:
+    """Un JWT dont la charge porte `NaN` ou `Infinity`, que `json.dumps` sait écrire."""
+    import base64 as b64
+
+    charge = b64.urlsafe_b64encode(f'{{"exp": {json.dumps(exp)}}}'.encode()).decode()
+    return f"e30.{charge.rstrip('=')}.sig"
+
+
+def test_une_charge_imbriquee_a_l_exces_rend_none() -> None:
+    import base64 as b64
+
+    from x10_client.credentials import token_expiry
+
+    profonde = b64.urlsafe_b64encode(("[" * 100000).encode()).decode()
+    assert token_expiry(SecretStr(f"e30.{profonde[:16000]}.sig")) is None
+
+
+def test_une_echeance_illisible_se_dit_sans_la_valeur(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("INFO"):
+        _avec_jeton(monkeypatch, "pas-un-jwt-mais-un-secret").check_expiry("duo", "pw")
+    assert "no readable expiry" in caplog.text
+    assert "pas-un-jwt-mais-un-secret" not in caplog.text
