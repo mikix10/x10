@@ -67,7 +67,14 @@ sans fuseau, sous `subset` comme sous `datetime`. X10 réécrit :
 - `Z` ou `+00:00` retiré, parce que CF définit l'axe en UTC quand ses
   unités ne nomment pas de fuseau.
 
-Un autre décalage horaire, ou un intervalle ouvert, est refusé en 400. Une
+Sont refusés en 400, toujours en nommant la cause :
+- un autre décalage horaire qu'UTC ;
+- un intervalle ouvert ou inversé ;
+- un `subset` illisible ;
+- un `datetime` sur une collection sans axe daté ;
+- un `bbox` accompagné d'un `subset` sur la latitude ou la longitude. Sur
+  un seul axe, pygeoapi remplacerait ce `subset` par l'emprise sans le
+  dire ; sur les deux, il lève en 500. Une
 visionneuse exige une grille à deux dimensions : sans cette réécriture,
 aucune échéance AROME ne s'y affichait.
 
@@ -116,7 +123,10 @@ qu'on puisse supposer.
 déclarée EDR d'abord ne publie aucun lien `coverage`. Un client Coverages
 n'en voit alors aucune : mesuré avec une visionneuse, qui listait zéro
 collection. Le fournisseur Coverages est déclaré `default`. Les liens EDR
-sont publiés dans tous les cas.
+sont publiés dans tous les cas. Contrepartie mesurée : pygeoapi n'annonce
+plus `crs` ni `storageCrs` sur la collection, qu'il réserve aux collections
+EDR ou Features. Le CoverageJSON servi porte toujours son système de
+coordonnées, CRS84, dans `referencing`.
 
 **6. Le titre ne distingue pas les fichiers d'une même source.** Six
 sorties AROME d'un même réseau portent le même attribut `title`. Le titre de

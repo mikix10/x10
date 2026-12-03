@@ -80,3 +80,13 @@ def test_les_orthographes_cf_de_l_unite_sont_admises(tmp_path: Path):
 def test_un_nom_sans_caractere_utile_est_refuse(tmp_path: Path):
     with pytest.raises(UnservableFile, match="no usable identifier"):
         describe(_grille(tmp_path / "((( ))).nc"))
+
+
+def test_un_temps_scalaire_sans_axe_date_est_refuse(tmp_path: Path, grille: Path):
+    """pygeoapi le prendrait pour l'axe daté et lèverait au démarrage du serveur."""
+    import xarray as xr
+
+    with xr.open_dataset(grille) as ds:
+        ds.isel(valid_time=0, drop=True).to_netcdf(tmp_path / "un-pas.nc")
+    with pytest.raises(UnservableFile, match="scalar `time`"):
+        describe(tmp_path / "un-pas.nc")

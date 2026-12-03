@@ -5,8 +5,9 @@ from __future__ import annotations
 from urllib.parse import parse_qs
 
 import pytest
+from starlette.testclient import TestClient
 
-from x10_api import Axes, CoverageQueryRefused, rewrite_query
+from x10_api import Axes, CoverageQuery, CoverageQueryRefused, rewrite_query
 
 AXES = Axes("latitude", "longitude", "valid_time")
 
@@ -37,14 +38,30 @@ def test_datetime_devient_un_subset_sur_l_axe_date():
     assert q["subset"] == ['valid_time("2026-12-03T15:00:00":"2026-12-03T18:00:00")']
 
 
-def test_rien_n_est_reecrit_si_un_subset_vise_deja_les_axes_et_rien_d_autre_a_corriger():
-    query = "bbox=5,43,6,44&subset=latitude(43:44)"
-    assert rewrite_query(query, AXES) == query
+def test_un_z_minuscule_et_un_plus_non_encode_valent_utc():
+    """RFC 3339 admet `z` ; un `+` non encodé arrive en espace."""
+    for valeur in ("2026-12-03T15:00:00z", "2026-12-03T15:00:00 00:00"):
+        q = _q(f'subset=valid_time("{valeur}")')
+        assert q["subset"] == ['valid_time("2026-12-03T15:00:00":"2026-12-03T15:00:00")']
 
 
-def test_sans_axe_date_datetime_passe_tel_quel():
-    query = "datetime=2026-12-03T15:00:00Z"
-    assert rewrite_query(query, Axes("latitude", "longitude")) == query
+def test_datetime_sans_axe_date_est_refuse():
+    """Transmis, il ferait lever pygeoapi en 500."""
+    with pytest.raises(CoverageQueryRefused, match="no time axis"):
+        rewrite_query("datetime=2026-12-03T15:00:00Z", Axes("latitude", "longitude"))
+
+
+def test_un_refus_porte_l_en_tete_cors_quand_il_est_ouvert():
+    """Sans lui, une visionneuse d'une autre origine ne voit qu'une erreur réseau."""
+
+    async def application(scope, receive, send):  # type: ignore[no-untyped-def]
+        raise AssertionError("une requête refusée ne doit pas atteindre le serveur")
+
+    for cors, attendu in ((True, "*"), (False, None)):
+        client = TestClient(CoverageQuery(application, {"c": AXES}, cors=cors))
+        rep = client.get("/collections/c/coverage?bbox=5,43,6&f=json")
+        assert rep.status_code == 400
+        assert rep.headers.get("access-control-allow-origin") == attendu
 
 
 @pytest.mark.parametrize(
@@ -61,6 +78,12 @@ def test_sans_axe_date_datetime_passe_tel_quel():
         ("subset=valid_time(2026-12-03T15:00:00)", "quote"),
         ("datetime=2026-12-03T15:00:00Z/..", "closed interval"),
         ('datetime=2026-12-03T15:00:00Z&subset=valid_time("2026-12-03T15:00:00")', "either"),
+        # pygeoapi remplacerait en silence le subset d'un seul axe par l'emprise.
+        ("bbox=5,43,6,44&subset=latitude(44.5:45)", "either as bbox"),
+        ("bbox=5,43,6,44&subset=latitude(43:44),longitude(5:6)", "either as bbox"),
+        ("bbox=5,43,6,44&subset=garbage", "not understood"),
+        ("bbox=nan,43,6,44", "four numbers"),
+        ("datetime=2026-12-03T18:00:00Z/2026-12-03T15:00:00Z", "starts after"),
     ],
 )
 def test_ce_qui_ne_se_reecrit_pas_est_refuse_en_le_nommant(query: str, cause: str):

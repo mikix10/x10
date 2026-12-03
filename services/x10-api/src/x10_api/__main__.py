@@ -17,15 +17,15 @@ from pathlib import Path
 from typing import Any
 
 
-def _catalogue() -> list[dict[str, Any]]:
+def _catalogue_records() -> list[dict[str, Any]]:
     from x10_catalog import Registry
 
-    enregistrements: list[dict[str, Any]] = []
-    for ressource in sorted(files("x10_catalog").joinpath("data").iterdir(), key=str):
-        if ressource.name.endswith(".json"):
-            registre = Registry.from_file(Path(str(ressource)))
-            enregistrements.extend(registre.to_records())
-    return enregistrements
+    records: list[dict[str, Any]] = []
+    for resource in sorted(files("x10_catalog").joinpath("data").iterdir(), key=str):
+        if resource.name.endswith(".json"):
+            registry = Registry.from_file(Path(str(resource)))
+            records.extend(registry.to_records())
+    return records
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -56,8 +56,8 @@ def main(argv: list[str] | None = None) -> int:
 
         from x10_api.app import assemble
         from x10_api.pygeoapi_config import Service
-    except ModuleNotFoundError as erreur:
-        print(f"{erreur}. Install the extra: x10-api[serve]", file=sys.stderr)
+    except ModuleNotFoundError as error:
+        print(f"{error}. Install the extra: x10-api[serve]", file=sys.stderr)
         return 3
 
     service = Service(
@@ -70,7 +70,9 @@ def main(argv: list[str] | None = None) -> int:
         cors=args.cors,
     )
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="x10-api-"))
-    assembly = assemble(service, args.sources, workdir, _catalogue() if args.catalogue else None)
+    assembly = assemble(
+        service, args.sources, workdir, _catalogue_records() if args.catalogue else None
+    )
     for chemin, cause in assembly.refused.items():
         print(f"refused {chemin.name}: {cause}", file=sys.stderr)
     if not assembly.collections:

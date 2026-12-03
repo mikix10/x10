@@ -17,19 +17,26 @@ sens.**
   unités ne nomment pas de fuseau.
 - `datetime`, instant ou intervalle fermé, devient un `subset` sur l'axe daté.
 
-**Ce qu'on ne sait pas réécrire est refusé en 400, avec sa cause**, jamais
-transmis : pygeoapi l'ignorerait ou lèverait. Un autre `bbox-crs` que CRS84,
-une traversée de l'antiméridien, un autre fuseau qu'UTC, un intervalle
-ouvert. Seule exception, un `subset` qui vise déjà latitude ou longitude avec
-un `bbox` : pygeoapi refuse lui-même la combinaison.
+**Tout ce qu'on ne sait pas réécrire est refusé en 400, avec sa cause**, et
+jamais transmis : pygeoapi l'ignorerait, l'écraserait ou lèverait. Cela
+couvre :
+- un autre `bbox-crs` que CRS84 ;
+- une traversée de l'antiméridien ;
+- un autre fuseau qu'UTC, ou un intervalle ouvert ou inversé ;
+- un `bbox` accompagné d'un `subset` sur la latitude ou la longitude.
+  pygeoapi remplacerait en silence le `subset` d'un seul axe par l'emprise ;
+- un `subset` illisible ;
+- un `datetime` sur une collection sans axe daté.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Awaitable, Callable, Mapping, MutableMapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
@@ -40,11 +47,12 @@ Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
 Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
-_COVERAGE = re.compile(r"^/collections/(?P<collection>[^/]+)/coverage/?$")
+_COVERAGE_PATH = re.compile(r"^/collections/(?P<collection>[^/]+)/coverage/?$")
 _CRS84 = {CRS84, "CRS84", "OGC:CRS84"}
-_MORCEAU = re.compile(r"(?P<axe>[A-Za-z_][\w.-]*)\((?P<valeurs>[^)]*)\)")
-_UTC = re.compile(r"(Z|\+00:00)$")
-_FUSEAU = re.compile(r"[+-]\d{2}:\d{2}$")
+_SUBSET_PART = re.compile(r'(?P<axis>[A-Za-z_][\w.-]*)\((?P<values>(?:"[^"]*"|[^)"])*)\)')
+#: `+` non encodé arrive en espace : ` 00:00` est le `+00:00` d'un client.
+_UTC_SUFFIX = re.compile(r"([Zz]|[+ ]00:00)$")
+_OFFSET = re.compile(r"[+ -]\d{2}:\d{2}$")
 
 
 class CoverageQueryRefused(ValueError):
@@ -60,136 +68,155 @@ class Axes:
     time: str | None = None
 
 
-def _instant(valeur: str) -> str:
-    valeur = valeur.strip().strip('"')
-    if _UTC.search(valeur):
-        return _UTC.sub("", valeur)
-    if _FUSEAU.search(valeur):
-        raise CoverageQueryRefused(f"time {valeur!r} is not in UTC; give it in UTC.")
-    return valeur
+def _instant(value: str) -> str:
+    value = value.strip().strip('"')
+    if _UTC_SUFFIX.search(value):
+        return _UTC_SUFFIX.sub("", value)
+    if _OFFSET.search(value):
+        raise CoverageQueryRefused(f"time {value!r} is not in UTC; give it in UTC.")
+    return value
 
 
-def _intervalle_temps(axe: str, debut: str, fin: str) -> str:
-    return f'{axe}("{_instant(debut)}":"{_instant(fin)}")'
+def _time_interval(axis: str, start: str, end: str) -> str:
+    start, end = _instant(start), _instant(end)
+    try:
+        reversed_ = datetime.fromisoformat(start) > datetime.fromisoformat(end)
+    except ValueError:
+        reversed_ = False
+    if reversed_:
+        raise CoverageQueryRefused(f"{axis} interval starts after it ends.")
+    return f'{axis}("{start}":"{end}")'
 
 
-def _temps(axe: str, valeurs: str) -> str:
-    citees = re.findall(r'"([^"]*)"', valeurs)
-    if not citees:
-        raise CoverageQueryRefused(f'quote the values of {axe}, as {axe}("2026-12-03T15:00:00").')
-    if len(citees) == 1:
-        return _intervalle_temps(axe, citees[0], citees[0])
-    if len(citees) == 2:
-        return _intervalle_temps(axe, citees[0], citees[1])
-    raise CoverageQueryRefused(f"{axe} takes one value or one interval.")
+def _time_subset(axis: str, values: str) -> str:
+    quoted = re.findall(r'"([^"]*)"', values)
+    if not quoted:
+        raise CoverageQueryRefused(f'quote the values of {axis}, as {axis}("2026-12-03T15:00:00").')
+    if len(quoted) == 1:
+        return _time_interval(axis, quoted[0], quoted[0])
+    if len(quoted) == 2:
+        return _time_interval(axis, quoted[0], quoted[1])
+    raise CoverageQueryRefused(f"{axis} takes one value or one interval.")
 
 
-def _datetime(axe: str, valeur: str) -> str:
-    bornes = valeur.split("/")
-    if len(bornes) == 1:
-        return _intervalle_temps(axe, bornes[0], bornes[0])
-    if len(bornes) == 2 and ".." not in bornes and all(bornes):
-        return _intervalle_temps(axe, bornes[0], bornes[1])
+def _datetime(axis: str, value: str) -> str:
+    bounds = value.split("/")
+    if len(bounds) == 1:
+        return _time_interval(axis, bounds[0], bounds[0])
+    if len(bounds) == 2 and ".." not in bounds and all(bounds):
+        return _time_interval(axis, bounds[0], bounds[1])
     raise CoverageQueryRefused("datetime must be an instant or a closed interval.")
 
 
-def _emprise(valeurs: Mapping[str, list[str]], axes: Axes) -> str:
-    if len(valeurs["bbox"]) > 1:
+def _bbox_subset(values: Mapping[str, list[str]], axes: Axes) -> str:
+    if len(values["bbox"]) > 1:
         raise CoverageQueryRefused("bbox is given more than once.")
-    crs = valeurs.get("bbox-crs", [CRS84])[-1]
+    crs = values.get("bbox-crs", [CRS84])[-1]
     if crs not in _CRS84:
         raise CoverageQueryRefused(f"bbox-crs {crs!r} is not supported; give bbox in CRS84.")
     try:
-        nombres = [float(v) for v in valeurs["bbox"][0].split(",")]
-    except ValueError as erreur:
-        raise CoverageQueryRefused("bbox must be four numbers: west,south,east,north.") from erreur
-    if len(nombres) != 4:
+        numbers = [float(v) for v in values["bbox"][0].split(",")]
+    except ValueError as error:
+        raise CoverageQueryRefused("bbox must be four numbers: west,south,east,north.") from error
+    if len(numbers) != 4 or not all(math.isfinite(n) for n in numbers):
         raise CoverageQueryRefused("bbox must be four numbers: west,south,east,north.")
-    ouest, sud, est, nord = nombres
-    if sud > nord:
+    west, south, east, north = numbers
+    if south > north:
         raise CoverageQueryRefused("bbox south is greater than north.")
-    if ouest > est:
+    if west > east:
         raise CoverageQueryRefused("bbox crossing the antimeridian is not supported.")
-    return f"{axes.latitude}({sud}:{nord}),{axes.longitude}({ouest}:{est})"
+    return f"{axes.latitude}({south}:{north}),{axes.longitude}({west}:{east})"
 
 
 def rewrite_query(query: str, axes: Axes) -> str:
     """La chaîne de requête réécrite, inchangée si rien n'est à corriger."""
-    paires = parse_qsl(query, keep_blank_values=True)
-    valeurs: dict[str, list[str]] = {}
-    for k, v in paires:
-        valeurs.setdefault(k.lower(), []).append(v)
-    morceaux = [m for s in valeurs.get("subset", []) for m in _MORCEAU.finditer(s)]
-    sortie: list[str] = []
-    change = False
-    for m in morceaux:
-        if axes.time is not None and m["axe"] == axes.time:
-            nouveau = _temps(m["axe"], m["valeurs"])
-            change |= nouveau != m.group(0)
-            sortie.append(nouveau)
+    pairs = parse_qsl(query, keep_blank_values=True)
+    values: dict[str, list[str]] = {}
+    for key, value in pairs:
+        values.setdefault(key.lower(), []).append(value)
+    parts = []
+    for subset in values.get("subset", []):
+        found = list(_SUBSET_PART.finditer(subset))
+        leftover = _SUBSET_PART.sub("", subset).replace(",", "").strip()
+        if leftover:
+            raise CoverageQueryRefused(f"subset {subset!r} is not understood.")
+        parts.extend(found)
+    rewritten: list[str] = []
+    changed = False
+    for part in parts:
+        if axes.time is not None and part["axis"] == axes.time:
+            new = _time_subset(part["axis"], part["values"])
+            changed |= new != part.group(0)
+            rewritten.append(new)
         else:
-            sortie.append(m.group(0))
-    retires = {"subset"}
-    if "datetime" in valeurs and axes.time is not None:
-        if any(m["axe"] == axes.time for m in morceaux):
+            rewritten.append(part.group(0))
+    dropped = {"subset"}
+    if "datetime" in values:
+        if axes.time is None:
+            raise CoverageQueryRefused("this collection has no time axis; drop datetime.")
+        if any(part["axis"] == axes.time for part in parts):
             raise CoverageQueryRefused(f"give the time either as datetime or as {axes.time}(…).")
-        sortie.append(_datetime(axes.time, valeurs["datetime"][-1]))
-        retires.add("datetime")
-        change = True
-    vise = {axes.latitude, axes.longitude} & {m["axe"] for m in morceaux}
-    if "bbox" in valeurs and not vise:
-        sortie.append(_emprise(valeurs, axes))
-        retires |= {"bbox", "bbox-crs"}
-        change = True
-    if not change:
+        rewritten.append(_datetime(axes.time, values["datetime"][-1]))
+        dropped.add("datetime")
+        changed = True
+    if "bbox" in values:
+        if {axes.latitude, axes.longitude} & {part["axis"] for part in parts}:
+            raise CoverageQueryRefused(
+                f"give the area either as bbox or as {axes.latitude}(…),{axes.longitude}(…)."
+            )
+        rewritten.append(_bbox_subset(values, axes))
+        dropped |= {"bbox", "bbox-crs"}
+        changed = True
+    if not changed:
         return query
-    reste = [(k, v) for k, v in paires if k.lower() not in retires]
-    reste.append(("subset", ",".join(sortie)))
-    return urlencode(reste)
+    kept = [(k, v) for k, v in pairs if k.lower() not in dropped]
+    kept.append(("subset", ",".join(rewritten)))
+    return urlencode(kept)
 
 
-async def _refuser(send: Send, raison: str) -> None:
-    corps = json.dumps(
-        {"code": "InvalidParameterValue", "type": "InvalidParameterValue", "description": raison}
+async def _refuse(send: Send, reason: str, cors: bool) -> None:
+    body = json.dumps(
+        {"code": "InvalidParameterValue", "type": "InvalidParameterValue", "description": reason}
     ).encode("utf-8")
-    await send(
-        {
-            "type": "http.response.start",
-            "status": 400,
-            "headers": [
-                (b"content-type", b"application/json"),
-                (b"content-length", str(len(corps)).encode("ascii")),
-            ],
-        }
-    )
-    await send({"type": "http.response.body", "body": corps})
+    headers = [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode("ascii")),
+    ]
+    # Le refus part avant l'intergiciel CORS de pygeoapi : sans cet en-tête,
+    # une visionneuse d'une autre origine ne verrait qu'une erreur réseau, et
+    # jamais la cause que le refus nomme.
+    if cors:
+        headers.append((b"access-control-allow-origin", b"*"))
+    await send({"type": "http.response.start", "status": 400, "headers": headers})
+    await send({"type": "http.response.body", "body": body})
 
 
 class CoverageQuery:
     """Intergiciel ASGI : réécrit les requêtes Coverages des collections connues."""
 
-    def __init__(self, app: ASGIApp, axes: Mapping[str, Axes]) -> None:
+    def __init__(self, app: ASGIApp, axes: Mapping[str, Axes], *, cors: bool = False) -> None:
         self.app = app
         self.axes = dict(axes)
+        self.cors = cors
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") == "http":
-            chemin = scope.get("path", "")
+            path = scope.get("path", "")
             # Monté sous un préfixe, le chemin le garde : sans ce retrait, la
             # réécriture serait sautée en silence.
-            prefixe = scope.get("root_path", "")
-            if prefixe and chemin.startswith(prefixe):
-                chemin = chemin[len(prefixe) :]
-            trouve = _COVERAGE.match(chemin)
-            if trouve and trouve["collection"] in self.axes:
+            prefix = scope.get("root_path", "")
+            if prefix and path.startswith(prefix):
+                path = path[len(prefix) :]
+            match = _COVERAGE_PATH.match(path)
+            if match and match["collection"] in self.axes:
                 query = scope.get("query_string", b"").decode("latin-1")
                 try:
-                    nouvelle = rewrite_query(query, self.axes[trouve["collection"]])
-                except CoverageQueryRefused as refus:
-                    await _refuser(send, str(refus))
+                    new = rewrite_query(query, self.axes[match["collection"]])
+                except CoverageQueryRefused as refusal:
+                    await _refuse(send, str(refusal), self.cors)
                     return
-                if nouvelle != query:
-                    scope = {**scope, "query_string": nouvelle.encode("latin-1")}
+                if new != query:
+                    scope = {**scope, "query_string": new.encode("latin-1")}
         await self.app(scope, receive, send)
 
 

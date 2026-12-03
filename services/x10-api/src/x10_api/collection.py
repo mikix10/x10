@@ -33,12 +33,12 @@ if TYPE_CHECKING:
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
 
-_IDENTIFIANT_INTERDIT = re.compile(r"[^A-Za-z0-9._-]+")
+_FORBIDDEN_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 #: Les orthographes d'unité que CF admet pour chaque axe géographique.
-_UNITES_LATITUDE = {"degrees_north", "degree_north", "degree_N", "degrees_N", "degreeN", "degreesN"}
-_UNITES_LONGITUDE = {"degrees_east", "degree_east", "degree_E", "degrees_E", "degreeE", "degreesE"}
+_LATITUDE_UNITS = {"degrees_north", "degree_north", "degree_N", "degrees_N", "degreeN", "degreesN"}
+_LONGITUDE_UNITS = {"degrees_east", "degree_east", "degree_E", "degrees_E", "degreeE", "degreesE"}
 #: Attributs globaux qui conditionnent la licence, tels que le rédacteur les écrit.
-_CONDITIONS = ("x10_additional_terms", "x10_copyright_notice", "x10_disclaimer")
+_LICENSE_TERMS = ("x10_additional_terms", "x10_copyright_notice", "x10_disclaimer")
 
 
 class UnservableFile(ValueError):
@@ -83,17 +83,17 @@ class Collection:
 
 def identifier_of(path: Path) -> str:
     """L'identifiant de collection tiré du nom de fichier."""
-    return _IDENTIFIANT_INTERDIT.sub("-", path.stem).strip("-")
+    return _FORBIDDEN_CHARS.sub("-", path.stem).strip("-")
 
 
-def _axe(ds: xr.Dataset, unites: set[str]) -> str | None:
-    for nom, coord in ds.coords.items():
-        if coord.ndim == 1 and coord.attrs.get("units") in unites and nom in ds.dims:
-            return str(nom)
+def _axis(ds: xr.Dataset, units: set[str]) -> str | None:
+    for name, coord in ds.coords.items():
+        if coord.ndim == 1 and coord.attrs.get("units") in units and name in ds.dims:
+            return str(name)
     return None
 
 
-def _temps(ds: xr.Dataset, variables: tuple[str, ...]) -> str | None:
+def _time_axis(ds: xr.Dataset, variables: tuple[str, ...]) -> str | None:
     """L'axe temporel est la dimension datée des variables, pas `time`.
 
     Chez X10, `time` est l'heure du réseau, un scalaire. L'axe qui varie est
@@ -109,31 +109,41 @@ def describe(path: Path) -> Collection:
     """Décrire une sortie X10, ou lever `UnservableFile` en nommant la cause."""
     import xarray as xr
 
-    identifiant = identifier_of(path)
-    if not identifiant:
+    identifier = identifier_of(path)
+    if not identifier:
         raise UnservableFile(f"{path.name}: the file name leaves no usable identifier.")
     with xr.open_dataset(path, decode_timedelta=True) as ds:
         variables = tuple(
-            str(nom) for nom, var in ds.data_vars.items() if "grid_mapping" in var.attrs
+            str(name) for name, var in ds.data_vars.items() if "grid_mapping" in var.attrs
         )
         if not variables:
             raise UnservableFile(f"{path.name}: no data variable declares a grid_mapping.")
-        grilles = {ds[v].attrs["grid_mapping"] for v in variables}
-        if len(grilles) > 1:
+        mappings = {ds[v].attrs["grid_mapping"] for v in variables}
+        if len(mappings) > 1:
             raise UnservableFile(
-                f"{path.name}: variables use several grid_mappings ({', '.join(sorted(grilles))})."
+                f"{path.name}: variables use several grid_mappings ({', '.join(sorted(mappings))})."
             )
-        [mapping] = grilles
-        latitude = _axe(ds, _UNITES_LATITUDE)
-        longitude = _axe(ds, _UNITES_LONGITUDE)
+        [mapping] = mappings
+        latitude = _axis(ds, _LATITUDE_UNITS)
+        longitude = _axis(ds, _LONGITUDE_UNITS)
         if latitude is None or longitude is None:
-            nom_grille = ds[mapping].attrs.get("grid_mapping_name", "unknown")
+            grid_name = ds[mapping].attrs.get("grid_mapping_name", "unknown")
             raise UnservableFile(
-                f"{path.name}: no 1-D latitude/longitude axis (grid_mapping {nom_grille}); "
+                f"{path.name}: no 1-D latitude/longitude axis (grid_mapping {grid_name}); "
                 "projected grids are served as files, not through OGC API."
             )
-        licence = ds.attrs.get("license")
-        if not licence:
+        time_axis = _time_axis(ds, variables)
+        if time_axis is None and any(
+            str(n).lower() == "time" and ds.coords[n].ndim == 0 for n in ds.coords
+        ):
+            # pygeoapi prend une coordonnée nommée `time` pour l'axe daté ; scalaire,
+            # elle le fait lever au chargement, et le serveur entier ne démarre pas.
+            raise UnservableFile(
+                f"{path.name}: a scalar `time` coordinate and no time axis; "
+                "the server would fail to load it."
+            )
+        license_value = ds.attrs.get("license")
+        if not license_value:
             raise UnservableFile(
                 f"{path.name}: no license attribute; unlicensed data is not exposed."
             )
@@ -145,28 +155,28 @@ def describe(path: Path) -> Collection:
                 "CRS84, and a bbox across the prime meridian would be cut in two."
             )
         return Collection(
-            identifier=identifiant,
+            identifier=identifier,
             path=path,
             # Plusieurs fichiers d'une même source portent le même `title` :
             # l'identifiant les distingue pour qui choisit dans une liste.
-            title=f"{ds.attrs.get('title', path.stem)} ({identifiant})",
-            license=str(licence),
-            license_id=_texte(ds.attrs.get("x10_license_id")),
-            licensor=_texte(ds.attrs.get("creator_name")),
-            attribution=_texte(ds.attrs.get("acknowledgement")),
-            history=_texte(ds.attrs.get("history")),
+            title=f"{ds.attrs.get('title', path.stem)} ({identifier})",
+            license=str(license_value),
+            license_id=_text(ds.attrs.get("x10_license_id")),
+            licensor=_text(ds.attrs.get("creator_name")),
+            attribution=_text(ds.attrs.get("acknowledgement")),
+            history=_text(ds.attrs.get("history")),
             variables=variables,
             latitude=latitude,
             longitude=longitude,
-            time=_temps(ds, variables),
+            time=time_axis,
             bbox=(float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())),
-            terms={k: str(ds.attrs[k]) for k in _CONDITIONS if ds.attrs.get(k)},
+            terms={k: str(ds.attrs[k]) for k in _LICENSE_TERMS if ds.attrs.get(k)},
             native_crs={str(k): str(v) for k, v in ds[mapping].attrs.items()},
         )
 
 
-def _texte(valeur: object) -> str | None:
-    return None if valeur is None else str(valeur)
+def _text(value: object) -> str | None:
+    return None if value is None else str(value)
 
 
 __all__ = ["CRS84", "Collection", "UnservableFile", "describe", "identifier_of"]

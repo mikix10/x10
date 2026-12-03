@@ -50,18 +50,18 @@ class Service:
     cors: bool = False
 
 
-def _grille(native: Mapping[str, str]) -> str:
+def _grid_description(native: Mapping[str, str]) -> str:
     nom = native.get("grid_mapping_name", "unknown")
-    rayon = native.get("earth_radius")
-    if rayon:
-        return f"{nom} on a sphere of radius {rayon} m"
-    demi_axe = native.get("semi_major_axis")
-    if demi_axe:
-        return f"{nom}, semi-major axis {demi_axe} m"
+    radius = native.get("earth_radius")
+    if radius:
+        return f"{nom} on a sphere of radius {radius} m"
+    semi_major = native.get("semi_major_axis")
+    if semi_major:
+        return f"{nom}, semi-major axis {semi_major} m"
     return nom
 
 
-def _licence(c: Collection) -> str:
+def _license_text(c: Collection) -> str:
     """L'identifiant, et l'attribut brut à côté quand il dit autre chose (C5)."""
     if c.license_id is None or c.license_id == c.license:
         return c.license
@@ -70,8 +70,8 @@ def _licence(c: Collection) -> str:
     return f"{c.license_id}; license attribute: {c.license}"
 
 
-def _ressource(c: Collection) -> dict[str, Any]:
-    fournisseur_commun: dict[str, Any] = {
+def _resource(c: Collection) -> dict[str, Any]:
+    common_provider: dict[str, Any] = {
         "data": str(c.path),
         "format": {"name": "netcdf", "mimetype": "application/x-netcdf"},
         "x_field": c.longitude,
@@ -79,22 +79,24 @@ def _ressource(c: Collection) -> dict[str, Any]:
         "storage_crs": CRS84,
     }
     if c.time is not None:
-        fournisseur_commun["time_field"] = c.time
+        common_provider["time_field"] = c.time
     # La licence est toujours dite en clair, lien ou non : un client qui ne
     # suit pas les liens la lit quand même.
-    parties = [
+    parts = [
         f"{c.title}.",
-        f"License: {_licence(c)}.",
+        f"License: {_license_text(c)}.",
     ]
     if c.licensor:
-        parties.append(f"Licensor: {c.licensor}.")
+        parts.append(f"Licensor: {c.licensor}.")
     if c.attribution:
-        parties.append(f"Required attribution: {c.attribution}")
-    parties.extend(c.terms.values())
-    parties.append(f"Native grid: {_grille(c.native_crs)}; coordinates are served as CRS84.")
-    liens = []
+        parts.append(f"Required attribution: {c.attribution}")
+    parts.extend(c.terms.values())
+    parts.append(
+        f"Native grid: {_grid_description(c.native_crs)}; coordinates are served as CRS84."
+    )
+    links = []
     if c.license_url is not None:
-        liens.append(
+        links.append(
             {
                 "type": "text/html",
                 "rel": "license",
@@ -105,16 +107,16 @@ def _ressource(c: Collection) -> dict[str, Any]:
     return {
         "type": "collection",
         "title": c.title,
-        "description": " ".join(parties),
+        "description": " ".join(parts),
         "keywords": list(c.variables),
-        "links": liens,
+        "links": links,
         "extents": {"spatial": {"bbox": list(c.bbox), "crs": CRS84}},
         "providers": [
             # Le fournisseur par défaut fixe le type de la collection. Typée
             # EDR, elle ne publie aucun lien `coverage`, et un client Coverages
             # n'en voit aucune ; les liens EDR, eux, sont ajoutés dans tous les cas.
-            {"type": "coverage", "name": "xarray", "default": True, **fournisseur_commun},
-            {"type": "edr", "name": "xarray-edr", **fournisseur_commun},
+            {"type": "coverage", "name": "xarray", "default": True, **common_provider},
+            {"type": "edr", "name": "xarray-edr", **common_provider},
         ],
     }
 
@@ -132,13 +134,13 @@ def build(
     service: Service, collections: Iterable[Collection], records: Path | None = None
 ) -> dict[str, Any]:
     """La configuration complète, prête à sérialiser en YAML."""
-    ressources: dict[str, Any] = {}
+    resources: dict[str, Any] = {}
     for c in collections:
-        if c.identifier in ressources or c.identifier == RECORDS_COLLECTION:
+        if c.identifier in resources or c.identifier == RECORDS_COLLECTION:
             raise ValueError(f"Duplicate collection identifier: {c.identifier!r}.")
-        ressources[c.identifier] = _ressource(c)
+        resources[c.identifier] = _resource(c)
     if records is not None:
-        ressources[RECORDS_COLLECTION] = {
+        resources[RECORDS_COLLECTION] = {
             "type": "collection",
             "title": "X10 catalogue",
             "description": "Datasets X10 can acquire, with their origins and licences.",
@@ -182,7 +184,7 @@ def build(
             "provider": {"name": service.contact, "url": service.url},
             "contact": {"name": service.contact},
         },
-        "resources": ressources,
+        "resources": resources,
     }
 
 

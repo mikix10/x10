@@ -41,27 +41,27 @@ class Assembly:
 
 def collect(sources: Iterable[Path]) -> tuple[tuple[Collection, ...], dict[Path, str]]:
     """Décrire chaque NetCDF trouvé ; un refus est gardé avec sa cause."""
-    servies: list[Collection] = []
-    refus: dict[Path, str] = {}
-    vus: dict[str, Path] = {}
+    served: list[Collection] = []
+    refused: dict[Path, str] = {}
+    seen: dict[str, Path] = {}
     for source in sources:
-        fichiers = sorted(source.rglob("*.nc")) if source.is_dir() else [source]
-        for fichier in fichiers:
+        files = sorted(source.rglob("*.nc")) if source.is_dir() else [source]
+        for file in files:
             try:
-                c = describe(fichier)
-            except UnservableFile as erreur:
-                refus[fichier] = str(erreur)
+                c = describe(file)
+            except UnservableFile as error:
+                refused[file] = str(error)
                 continue
-            deja = vus.get(c.identifier)
-            if deja is not None:
-                refus[fichier] = (
-                    f"{fichier.name}: collection identifier {c.identifier!r} is already "
-                    f"taken by {deja}."
+            previous = seen.get(c.identifier)
+            if previous is not None:
+                refused[file] = (
+                    f"{file.name}: collection identifier {c.identifier!r} is already "
+                    f"taken by {previous}."
                 )
                 continue
-            vus[c.identifier] = fichier
-            servies.append(c)
-    return tuple(servies), refus
+            seen[c.identifier] = file
+            served.append(c)
+    return tuple(served), refused
 
 
 def assemble(
@@ -71,12 +71,12 @@ def assemble(
     records: Iterable[dict[str, Any]] | None = None,
 ) -> Assembly:
     """Écrire la configuration dans `workdir` et rendre l'application ASGI."""
-    nom = "pygeoapi.starlette_app"
-    if nom in sys.modules:
+    module_name = "pygeoapi.starlette_app"
+    if module_name in sys.modules:
         raise RuntimeError(
             "pygeoapi is already configured in this process; one assembly per process."
         )
-    collections, refus = collect(sources)
+    collections, refused = collect(sources)
     workdir.mkdir(parents=True, exist_ok=True)
     base = write_records(records, workdir / "records.tinydb") if records is not None else None
     config = workdir / "pygeoapi-config.yml"
@@ -89,12 +89,15 @@ def assemble(
     openapi = workdir / "pygeoapi-openapi.yml"
     os.environ["PYGEOAPI_CONFIG"] = str(config)
     os.environ["PYGEOAPI_OPENAPI"] = str(openapi)
-    generateur: Any = importlib.import_module("pygeoapi.openapi")
-    openapi.write_text(generateur.generate_openapi_document(config, "yaml"), encoding="utf-8")
-    module: Any = importlib.import_module(nom)
+    generator: Any = importlib.import_module("pygeoapi.openapi")
+    openapi.write_text(generator.generate_openapi_document(config, "yaml"), encoding="utf-8")
+    module: Any = importlib.import_module(module_name)
     axes = {c.identifier: Axes(c.latitude, c.longitude, c.time) for c in collections}
     return Assembly(
-        app=CoverageQuery(module.APP, axes), config=config, collections=collections, refused=refus
+        app=CoverageQuery(module.APP, axes, cors=service.cors),
+        config=config,
+        collections=collections,
+        refused=refused,
     )
 
 
