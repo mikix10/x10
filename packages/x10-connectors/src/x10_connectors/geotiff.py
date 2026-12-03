@@ -165,9 +165,10 @@ def assess(
     # un décalage seul laisserait sortir des comptes bruts sous un nom de
     # réflectance (relecture du 01/12/2026, C1).
     echelle_declaree = file_scale != 1.0 or (cat_scale is not None and cat_scale != 1.0)
+    decision: Radiometry
 
     if requise and not echelle_declaree:
-        decision: Radiometry = "undeclared"
+        decision = "undeclared"
         echelle, decalage = 1.0, 0.0
         signaux.append(
             f"no scale is declared (file scale={file_scale} offset={file_offset}, catalogue "
