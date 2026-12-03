@@ -161,3 +161,10 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["boto3.*", "botocore.*"]
 ignore_missing_imports = true
+
+# Lecture raster. Verifie le 01/12/2026 : `rasterio` 1.5.2 ne publie pas de
+# marqueur `py.typed`, et aucune distribution de stubs n'est maintenue.
+# `pystac-client`, lui, est type et n'a pas besoin de derogation.
+[[tool.mypy.overrides]]
+module = ["rasterio.*"]
+ignore_missing_imports = true

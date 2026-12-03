@@ -48,7 +48,7 @@ Les volumes à jour sont engendrés dans
 |---|---|---|
 | `x10-models` | modèles Pydantic v2 immuables : unités, emprises, horodatage, provenance, droits | **écrit** |
 | `x10-catalog` | registre des sources — producteurs, formats, licences, modalités d'accès — et recherche à facettes | **écrit et peuplé** |
-| `x10-connectors` | découverte, téléchargement, décodage GRIB2, normalisation NetCDF-CF | **écrit**, deux sources réelles |
+| `x10-connectors` | découverte, téléchargement, décodage GRIB2 et imagerie, normalisation NetCDF-CF | **écrit**, six sources réelles |
 | `x10-storage` | persistance : un objet par enregistrement, écrit en entier ou pas du tout | **écrit**, trois adaptateurs, un appelant |
 | `x10-api` | démonstrateur d'exposition | enveloppe seule |
 | `x10-client` | l'appelant de la chaîne, son compte rendu et ses sondes | **écrit** |
@@ -98,10 +98,15 @@ Sept phases, dont l'état détaillé est dans [PLAN.md](PLAN.md).
 
 ## Où en est le projet
 
-**Deux sources open data sont intégrées de bout en bout** : les prévisions
-IFS d'ECMWF, et les paquets AROME et ARPEGE de Météo-France. La donnée est
-téléchargée avec sa provenance et sa licence, décodée en tableaux maillés, et
-normalisée vers les noms standards des conventions CF.
+**Deux sources de prévision sont intégrées de bout en bout** : les
+prévisions IFS d'ECMWF, et les paquets AROME et ARPEGE de Météo-France. La
+donnée est téléchargée avec sa provenance et sa licence, décodée en tableaux
+maillés, et normalisée vers les noms standards des conventions CF.
+
+**Quatre sources d'imagerie satellite le sont aussi** : Sentinel-2 L2A,
+Copernicus DEM, NASA HLS L30 et GOES-19 ABI. Une fenêtre est lue à distance,
+livrée en grandeur physique, et la redondance des origines sert de contrôle
+de valeurs — voir [imagerie-et-acces-raster](docs/imagerie-et-acces-raster.md).
 
 Le catalogue est peuplé depuis le 19/10/2026, d'un inventaire **dérivé des
 fichiers** plutôt que des descriptifs des producteurs. Le journal des
