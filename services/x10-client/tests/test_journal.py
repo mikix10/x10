@@ -12,7 +12,7 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
-from x10_client import Session, Settings, journal
+from x10_client import DEFAULT_OPTIONS, Session, Settings, Verdict, journal
 from x10_client import session as module_session
 
 from x10_storage import MemoryStorage, MissingBackend, UnsupportedLocation
@@ -158,3 +158,90 @@ def test_un_extra_absent_sort_aussi_en_deux_en_nommant_la_commande(tmp_path, mon
 
 def test_un_journal_vide_se_lit_sans_rien_rendre():
     assert journal.read(MemoryStorage()) == journal.JournalRead()
+
+
+# --- Ce que le document a le droit de porter ----------------------------------
+
+#: Assez long pour que `SecretRedactor` l'accepte — il refuse en dessous de
+#: huit caractères, un secret court détruisant le message sans rien protéger.
+SECRET = "jeton-earthdata-0123456789abcdef"
+
+
+def _session_avec_secret(tmp_path, monkeypatch) -> Session:
+    monkeypatch.setenv("X10_DESTINATION", str(tmp_path))
+    monkeypatch.setenv("X10_EARTHDATA_TOKEN", SECRET)
+    return Session.from_env()
+
+
+def test_un_echec_d_acquisition_ne_porte_pas_le_secret_dans_le_document(tmp_path, monkeypatch):
+    """Le chemin qui était déjà couvert, et qui doit le rester."""
+    session = _session_avec_secret(tmp_path, monkeypatch)
+
+    class ConnecteurQuiFuit:
+        source_name = "source-essai"
+
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def fetch(self):
+            raise RuntimeError(f"GET https://exemple.invalid/a?token={SECRET} a échoué")
+
+    monkeypatch.setattr(module_session, "_connector_for", lambda _r: ConnecteurQuiFuit)
+    rapport = session.run(FakeRequest())
+
+    document = rapport.model_dump_json()
+    assert SECRET not in document
+    assert "redacted" in document
+
+
+def test_un_echec_de_granule_non_plus(tmp_path, monkeypatch):
+    """**Le contrôle qui manquait, et il porte sur la sortie.**
+
+    Les tests de rédaction éprouvent le filtre et la fonction ; aucun
+    n'éprouvait ce qui est réellement écrit. Mesuré le 03/12/2026 : l'échec
+    d'acquisition était rédigé, celui-ci ne l'était pas — et c'est le même
+    document, qui part désormais sur un magasin pouvant être partagé.
+    """
+    session = _session_avec_secret(tmp_path, monkeypatch)
+    granule = tmp_path / "granule.grib2"
+    granule.write_bytes(b"ceci n'est pas un GRIB")
+
+    def _fuite(*_args, **_kwargs):
+        raise RuntimeError(f"ouverture de https://exemple.invalid/t/{SECRET}/a.tif refusée")
+
+    monkeypatch.setattr(Session, "_normalise_granule", _fuite)
+    rapport = session.normalise_granule(
+        granule, options=DEFAULT_OPTIONS.model_copy(update={"errors": "report"})
+    )
+
+    assert rapport.verdict is Verdict.FAILED
+    document = rapport.model_dump_json()
+    assert SECRET not in document
+    assert "redacted" in document
+
+
+def test_le_document_ecrit_au_journal_est_celui_qui_a_ete_caviarde(tmp_path, monkeypatch):
+    """Et il est relu depuis le magasin, pas depuis l'objet en mémoire.
+
+    Sans cette relecture, le test prouverait que le compte rendu est propre
+    sans rien dire de ce qui a été déposé.
+    """
+    session = _session_avec_secret(tmp_path, monkeypatch)
+
+    class ConnecteurQuiFuit:
+        source_name = "source-essai"
+
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def fetch(self):
+            raise RuntimeError(f"en-tête Authorization: Bearer {SECRET}")
+
+    monkeypatch.setattr(module_session, "_connector_for", lambda _r: ConnecteurQuiFuit)
+    session.run(FakeRequest())
+
+    magasin = session.settings.open_journal()
+    (cle,) = magasin.keys(journal.PREFIX)
+    depose = magasin.get(cle)
+    assert depose is not None
+    assert SECRET.encode("utf-8") not in depose
