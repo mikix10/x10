@@ -135,10 +135,24 @@ Six membres autonomes, versionnés, typés et publiables :
 - [ ] Configuration ReadTheDocs, avec `/fr/` et `/en/`
 - [ ] Références d'API et exemples d'usage
 
-## Phase 7 — Infrastructure future — **non commencée**
+## Phase 7 — Déploiement — **en cours**
 
-- [ ] Dockerfiles
-- [ ] Manifestes Kubernetes
+- [x] `Dockerfile` à base épinglée par empreinte, construit en intégration
+      continue à la demande ; rien n'est publié
+- [x] Manifeste de tâche **applicable** : il installe depuis le dépôt à une
+      révision épinglée, racine en lecture seule, utilisateur non privilégié
+- [x] Le journal des exécutions survit au conteneur — un objet par
+      exécution, sur disque ou sur magasin d'objets
+- [ ] La révision qui a produit un fichier se lit dans son compte rendu
+- [ ] Une acquisition programmée par source, dont la cadence est **déclarée
+      là où elle est décidée** — et c'est l'exploitant qui la décide
+- [ ] Un échec se signale sans qu'on le cherche
+- [ ] Le déploiement se rejoue depuis le dépôt plus une commande
+
+**Ce que le dépôt fournit, et ce qu'il ne fournit pas.** Les manifestes ne
+nomment ni espace de noms, ni hôte, ni stockage : un intégrateur déploie
+X10 chez lui, avec **ses** identifiants et **ses** cadences. Le paquet
+fournit le mécanisme, l'exploitant fournit les valeurs.
 
 ## Critères de réussite
 
