@@ -35,7 +35,20 @@ MF_GATEWAY = "https://public-api.meteofrance.fr"
 CDS = "https://cds.climate.copernicus.eu/api"
 
 
+def _https(url: str) -> str:
+    """Refuse toute adresse qui n'est pas en `https`.
+
+    Les adresses d'actifs viennent d'un catalogue tiers (`href` STAC) : ce
+    sont des entrées, et `urllib` ouvrirait `file://` ou `ftp://` sans
+    broncher.
+    """
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise ValueError(f"Only https URLs are requested, got {url[:16]!r}.")
+    return url
+
+
 def _open(requete: urllib.request.Request) -> tuple[int, bytes]:
+    _https(requete.full_url)
     try:
         with urllib.request.urlopen(requete, timeout=TIMEOUT) as reponse:
             return int(reponse.status), reponse.read()
@@ -54,6 +67,32 @@ def fetch(
     if params:
         url = f"{url}?{urllib.parse.urlencode(params, doseq=True)}"
     return _open(urllib.request.Request(url, headers=entetes or {}))
+
+
+def fetch_typed(url: str, *, entetes: dict[str, str] | None = None) -> tuple[int, str, bytes]:
+    """Comme `fetch`, et rend en plus le type annoncé.
+
+    **Le statut seul ne suffit pas à dire qu'une donnée est arrivée** : un
+    hôte d'imagerie répond `200` avec une page de connexion HTML (X10-DIV-0023).
+    Le type rendu fait partie du constat.
+    """
+    requete = urllib.request.Request(_https(url), headers=entetes or {})
+    try:
+        with urllib.request.urlopen(requete, timeout=TIMEOUT) as reponse:
+            return int(reponse.status), reponse.headers.get("Content-Type", ""), reponse.read()
+    except urllib.error.HTTPError as erreur:
+        return int(erreur.code), erreur.headers.get("Content-Type", ""), erreur.read()
+
+
+def post_json(url: str, corps: dict[str, Any]) -> tuple[int, bytes]:
+    """Un POST JSON borné — la forme d'une recherche STAC API."""
+    return _open(
+        urllib.request.Request(
+            url,
+            data=json.dumps(corps).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Accept": "application/geo+json"},
+        )
+    )
 
 
 def meteofrance_token(credentials: Credentials) -> str:

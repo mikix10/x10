@@ -140,6 +140,26 @@ def _namespace(source: str) -> argparse.Namespace:
     SOURCES[source][1](parser)
     # `--package` est obligatoire côté Météo-France : il n'a pas de défaut.
     obligatoires = ["--package", "SP1"] if source == meteofrance_pnt.SOURCE_NAME else []
+    # Une source d'imagerie exige une zone, une période et une bande ; la
+    # bande est la première que la source déclare, lue et non recopiée.
+    actions = {a.dest: a for a in parser._actions}
+    if "channel" in actions:
+        obligatoires = ["--channel", "13", "--day", "2026-11-30", "--hour", "12"]
+    if "bbox" in actions:
+        bande = next(iter(actions["band"].choices or ()))
+        obligatoires = [
+            "--bbox",
+            "27.9",
+            "36.08",
+            "27.96",
+            "36.13",
+            "--start",
+            "2023-08-27",
+            "--end",
+            "2023-08-27",
+            "--band",
+            bande,
+        ]
     return parser.parse_args(obligatoires)
 
 
@@ -278,3 +298,73 @@ def test_constater_rend_une_ligne_par_source(destination, monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "arome" in output
     assert "100%" in output
+
+
+# --- Identifiants et journaux de la commande (03/12/2026) --------------------
+
+
+def test_la_commande_transmet_les_identifiants_de_qui_execute(
+    destination, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Jusqu'au 03/12/2026, `Session(settings)` partait sans identifiants."""
+    from x10_client import credentials as module
+    from x10_client.session import Session
+
+    vus: list[tuple[str, ...]] = []
+
+    def courir(self: Session, requete: object) -> object:
+        vus.append(self.credentials.available)
+        raise SystemExit(0)
+
+    monkeypatch.setitem(module.ENVIRONMENT, "duo", {"login": "X10_DUO_LOGIN", "pw": "X10_DUO_PW"})
+    monkeypatch.setenv("X10_DUO_LOGIN", "jean-dupont-factice")
+    monkeypatch.setenv("X10_DUO_PW", "un-secret-factice-assez-long")
+    monkeypatch.setattr(Session, "run", courir)
+    with pytest.raises(SystemExit):
+        main(["run", meteofrance_pnt.SOURCE_NAME, "--package", "SP1"])
+    assert vus == [("duo",)]
+
+
+def test_un_message_de_gdal_n_ecrit_ni_url_signee_ni_jeton(
+    destination, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Le gestionnaire de dernier recours de Python n'avait aucun filtre."""
+    import logging
+
+    from x10_client import credentials as module
+    from x10_client.session import Session
+
+    secret = "un-secret-factice-assez-long"
+
+    def courir(self: Session, requete: object) -> object:
+        logging.getLogger("rasterio._env").error(
+            "GDAL signalled an error: %r",
+            f"'/vsicurl/https://h.example/a.tif?A-userid=quelquun&Signature=s' {secret}",
+        )
+        raise SystemExit(0)
+
+    monkeypatch.setitem(module.ENVIRONMENT, "duo", {"login": "X10_DUO_LOGIN", "pw": "X10_DUO_PW"})
+    monkeypatch.setenv("X10_DUO_LOGIN", "jean-dupont-factice")
+    monkeypatch.setenv("X10_DUO_PW", secret)
+    monkeypatch.setattr(Session, "run", courir)
+    with pytest.raises(SystemExit):
+        main(["run", meteofrance_pnt.SOURCE_NAME, "--package", "SP1"])
+    erreur = capsys.readouterr().err
+    assert "GDAL signalled an error" in erreur
+    assert "A-userid" not in erreur
+    assert secret not in erreur
+    assert not any(
+        isinstance(h, logging.StreamHandler) and h.filters for h in logging.getLogger().handlers
+    ), "le gestionnaire de la commande doit être retiré après l'exécution"
+
+
+def test_un_identifiant_trop_court_est_une_erreur_de_configuration(
+    destination, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from x10_client import credentials as module
+
+    monkeypatch.setitem(module.ENVIRONMENT, "duo", {"login": "X10_DUO_LOGIN", "pw": "X10_DUO_PW"})
+    monkeypatch.setenv("X10_DUO_LOGIN", "jean")
+    monkeypatch.setenv("X10_DUO_PW", "un-secret-factice-assez-long")
+    assert main(["run", meteofrance_pnt.SOURCE_NAME, "--package", "SP1"]) == 2
+    assert "too short" in capsys.readouterr().err

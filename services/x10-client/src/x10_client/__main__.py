@@ -32,15 +32,25 @@ désaccorde.
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from collections.abc import Callable
 
-from x10_connectors import ecmwf_ifs, meteofrance_pnt
+from x10_connectors import (
+    copernicus_dem,
+    copernicus_sentinel2,
+    ecmwf_ifs,
+    meteofrance_pnt,
+    nasa_hls,
+    noaa_goes,
+)
+from x10_connectors.stac import StacRequest, StacSource
 from x10_storage import UnsupportedLocation
 
 from . import journal
 from .availability import summarise
 from .config import MissingConfiguration, Settings
+from .credentials import Credentials
 from .report import Verdict
 from .session import Session, UnknownRequest
 
@@ -115,6 +125,81 @@ def _ecmwf_request(args: argparse.Namespace) -> object:
     )
 
 
+def _stac_options(source: StacSource) -> Callable[[argparse.ArgumentParser], None]:
+    """Les options d'une source d'imagerie, **lues dans sa description**.
+
+    Une seule forme pour toutes les sources STAC : une zone, une période, des
+    bandes. Les bandes et les origines admises sont celles que la source
+    déclare, comme le font déjà les vocabulaires fermés de l'IFS.
+    """
+
+    def ajouter(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument(
+            "--bbox",
+            nargs=4,
+            type=float,
+            required=True,
+            metavar=("OUEST", "SUD", "EST", "NORD"),
+            help="zone d'intérêt en degrés WGS84",
+        )
+        parser.add_argument("--start", default=None, help="première date, AAAA-MM-JJ")
+        parser.add_argument("--end", default=None, help="dernière date, AAAA-MM-JJ")
+        parser.add_argument(
+            "--band",
+            action="append",
+            required=True,
+            choices=[b.common_name for b in source.bands],
+            help="bande, par son nom commun ; répétable",
+        )
+        parser.add_argument("--max-cloud-cover", type=float, default=None, help="en pour cent")
+        parser.add_argument("--max-items", type=int, default=1, help="prises de vue retenues")
+        parser.add_argument(
+            "--origin",
+            action="append",
+            default=[],
+            choices=[o.name for o in source.origins],
+            help="origine à tenter, dans l'ordre ; répétable",
+        )
+
+    return ajouter
+
+
+def _stac_request(
+    requete: type[StacRequest],
+) -> Callable[[argparse.Namespace], object]:
+    def construire(args: argparse.Namespace) -> object:
+        return requete(
+            bbox=(args.bbox[0], args.bbox[1], args.bbox[2], args.bbox[3]),
+            start=args.start,
+            end=args.end,
+            bands=tuple(args.band),
+            max_cloud_cover=args.max_cloud_cover,
+            max_items=args.max_items,
+            origins=tuple(args.origin),
+        )
+
+    return construire
+
+
+def _add_goes(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--channel", type=int, required=True, help="canal ABI, de 1 à 16")
+    parser.add_argument("--day", required=True, help="jour, AAAA-MM-JJ")
+    parser.add_argument("--hour", type=int, required=True, help="heure UTC, de 0 à 23")
+    parser.add_argument(
+        "--origin",
+        action="append",
+        default=[],
+        choices=list(noaa_goes.ORIGINS),
+        help="hébergeur à tenter, dans l'ordre ; répétable",
+    )
+
+
+def _goes_request(args: argparse.Namespace) -> object:
+    return noaa_goes.GoesAbiRequest(
+        channel=args.channel, day=args.day, hour=args.hour, origins=tuple(args.origin)
+    )
+
+
 #: `résumé pour l'aide, options de la commande, constructeur de la requête`.
 _Source = tuple[
     str,
@@ -123,8 +208,9 @@ _Source = tuple[
 ]
 
 #: Les sources que la commande sait exprimer, **nommées par le connecteur**.
-#: Deux entrées, et rien au-dessus : une table se lit d'un coup d'œil, un
-#: cadre d'extension se maintient.
+#: Une table, et rien au-dessus : elle se lit d'un coup d'œil, un cadre
+#: d'extension se maintient. Les sources d'imagerie partagent une forme
+#: d'options, d'où les deux fabriques ci-dessus.
 SOURCES: dict[str, _Source] = {
     meteofrance_pnt.SOURCE_NAME: (
         "paquets GRIB2 republiés — AROME, ARPEGE",
@@ -136,7 +222,45 @@ SOURCES: dict[str, _Source] = {
         _add_ecmwf,
         _ecmwf_request,
     ),
+    copernicus_sentinel2.SOURCE_NAME: (
+        "réflectance Sentinel-2 L2A, fenêtre COG par catalogue STAC",
+        _stac_options(copernicus_sentinel2.SOURCE),
+        _stac_request(copernicus_sentinel2.Sentinel2Request),
+    ),
+    copernicus_dem.SOURCE_NAME: (
+        "altitude Copernicus DEM GLO-30, fenêtre COG par catalogue STAC",
+        _stac_options(copernicus_dem.SOURCE),
+        _stac_request(copernicus_dem.CopernicusDemRequest),
+    ),
+    nasa_hls.SOURCE_NAME: (
+        "réflectance NASA HLS L30 (Landsat), fenêtre COG, jeton Earthdata",
+        _stac_options(nasa_hls.SOURCE),
+        _stac_request(nasa_hls.HlsL30Request),
+    ),
+    noaa_goes.SOURCE_NAME: (
+        "imagerie GOES-19 ABI L2 CONUS, un canal, trois hébergeurs sans compte",
+        _add_goes,
+        _goes_request,
+    ),
 }
+
+
+def _journaux_rediges(credentials: Credentials) -> logging.Handler:
+    """Pose sur la racine un gestionnaire d'avertissements **rédigé**.
+
+    Sans lui, la commande ne configurait aucun journal, et Python retombait sur
+    son gestionnaire de dernier recours : avertissements et erreurs sur la
+    sortie d'erreur, **sans filtre**. Un message de GDAL cite l'adresse lue en
+    entier — l'URL signée de la NASA porte l'identifiant du compte en
+    paramètre — et il y passait en clair. Le filtre retire chaînes de requête
+    et valeurs d'identifiants connues ; il s'applique à tout journal qui
+    remonte à la racine, celui de `rasterio` compris.
+    """
+    gestionnaire = logging.StreamHandler(sys.stderr)
+    gestionnaire.setLevel(logging.WARNING)
+    gestionnaire.addFilter(credentials.redactor())
+    logging.getLogger().addHandler(gestionnaire)
+    return gestionnaire
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -208,11 +332,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Sélection : {exc}", file=sys.stderr)
         return 2
 
+    # **Les identifiants de qui exécute**, résolus ici : jusqu'au 03/12/2026 la
+    # commande construisait sa session sans eux, et une source authentifiée
+    # échouait toujours, jeton posé ou non.
+    credentials = Credentials.from_env()
     try:
-        report = Session(settings).run(request)
+        journaux = _journaux_rediges(credentials)
+    except ValueError as exc:
+        # Un identifiant trop court pour être rédigé sans détruire le journal :
+        # un défaut de configuration, dit comme tel plutôt qu'en trace.
+        print(f"Configuration : {exc}", file=sys.stderr)
+        return 2
+    try:
+        report = Session(settings, credentials=credentials).run(request)
     except UnknownRequest as exc:
         print(f"Requête : {exc}", file=sys.stderr)
         return 2
+    finally:
+        logging.getLogger().removeHandler(journaux)
 
     print(report.summary())
     if report.acquisition.outcome != "success":

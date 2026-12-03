@@ -86,13 +86,17 @@ Six membres autonomes, versionnés, typés et publiables :
       nommage, version des tables de l'OMM
 - [x] Contrat de sortie, et compte rendu de pipeline lisible sans connaître
       le découpage en granules
+- [x] **Imagerie satellite** : quatre chaînes complètes — Sentinel-2 L2A,
+      Copernicus DEM, NASA HLS L30, GOES-19 ABI — avec emprise, acquisition
+      et bande dans les modèles, et la redondance des origines comme
+      contrôle de valeurs. Voir [imagerie-et-acces-raster](docs/imagerie-et-acces-raster.md)
 - [x] **Registre de catalogue** — `Registry`, recherche à facettes, et deux
       vues dont une seule engage
 - [~] **Catalogue peuplé pour Météo-France**, inventaire **dérivé de six
       granules réels** et daté par son `InventorySource` ; reste l'IFS, faute
       de granule au corpus
-- [~] Modèles de domaine : `Variable`, `SourceTerms` et `InventorySource`
-      faits ; restent emprises géographiques, séries temporelles, qualité
+- [~] Modèles de domaine : `Variable`, `SourceTerms`, `InventorySource` et
+      emprises géographiques faits ; restent séries temporelles, qualité
 - [ ] Décision sur Zarr, et sur ce que `x10-storage` doit réellement porter
 
 ## Phase 4 — API et démonstrateur — **non commencée**

@@ -1,0 +1,496 @@
+{
+  "entries": [
+    {
+      "dataset": {
+        "acquisition": {
+          "constellation": "sentinel-2",
+          "instruments": [
+            "msi"
+          ],
+          "platforms": [
+            "sentinel-2a",
+            "sentinel-2b",
+            "sentinel-2c"
+          ],
+          "processing_level": "L2A"
+        },
+        "domain": "geo",
+        "identifier": "copernicus-sentinel2-l2a",
+        "inventory_source": {
+          "derived_at": "2026-12-01T00:00:00Z",
+          "granules": [],
+          "tables_version": null,
+          "toolchain": "x10-connectors source description"
+        },
+        "max_step_hours": null,
+        "producer": {
+          "name": "European Space Agency",
+          "roles": [
+            "producer"
+          ],
+          "url": null
+        },
+        "publisher": null,
+        "source_terms": [],
+        "spatial_extent": null,
+        "title": "Sentinel-2 L2A surface reflectance",
+        "variables": [
+          {
+            "band": "coastal",
+            "cell_methods": null,
+            "central_wavelength_um": 0.443,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "blue",
+            "cell_methods": null,
+            "central_wavelength_um": 0.49,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "green",
+            "cell_methods": null,
+            "central_wavelength_um": 0.56,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "red",
+            "cell_methods": null,
+            "central_wavelength_um": 0.665,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "nir",
+            "cell_methods": null,
+            "central_wavelength_um": 0.842,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "nir08",
+            "cell_methods": null,
+            "central_wavelength_um": 0.865,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "nir09",
+            "cell_methods": null,
+            "central_wavelength_um": 0.945,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "swir16",
+            "cell_methods": null,
+            "central_wavelength_um": 1.61,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "swir22",
+            "cell_methods": null,
+            "central_wavelength_um": 2.19,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          }
+        ]
+      },
+      "distributions": [
+        {
+          "access_rights": "noLimitations",
+          "access_url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a",
+          "dataset": "copernicus-sentinel2-l2a",
+          "license": "LicenseRef-Copernicus-Sentinel-Data",
+          "media_type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "origin": "earth-search-c1",
+          "priority": 0,
+          "provider": {
+            "name": "Element 84 — Earth Search (AWS Open Data)",
+            "roles": [
+              "distributor"
+            ],
+            "url": null
+          }
+        },
+        {
+          "access_rights": "noLimitations",
+          "access_url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a",
+          "dataset": "copernicus-sentinel2-l2a",
+          "license": "LicenseRef-Copernicus-Sentinel-Data",
+          "media_type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "origin": "earth-search-l2a",
+          "priority": 10,
+          "provider": {
+            "name": "Element 84 — Earth Search (AWS Open Data)",
+            "roles": [
+              "distributor"
+            ],
+            "url": null
+          }
+        }
+      ],
+      "tags": [
+        "imagery"
+      ]
+    },
+    {
+      "dataset": {
+        "acquisition": {
+          "constellation": "tandem-x",
+          "instruments": [],
+          "platforms": [],
+          "processing_level": null
+        },
+        "domain": "geo",
+        "identifier": "copernicus-dem-glo30",
+        "inventory_source": {
+          "derived_at": "2026-12-01T00:00:00Z",
+          "granules": [],
+          "tables_version": null,
+          "toolchain": "x10-connectors source description"
+        },
+        "max_step_hours": null,
+        "producer": {
+          "name": "European Space Agency",
+          "roles": [
+            "producer"
+          ],
+          "url": null
+        },
+        "publisher": null,
+        "source_terms": [],
+        "spatial_extent": null,
+        "title": "Copernicus DEM GLO-30",
+        "variables": [
+          {
+            "band": null,
+            "cell_methods": null,
+            "central_wavelength_um": null,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_altitude",
+            "units": "m"
+          }
+        ]
+      },
+      "distributions": [
+        {
+          "access_rights": "noLimitations",
+          "access_url": "https://earth-search.aws.element84.com/v1/collections/cop-dem-glo-30",
+          "dataset": "copernicus-dem-glo30",
+          "license": "LicenseRef-Copernicus-DEM",
+          "media_type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "origin": "earth-search",
+          "priority": 0,
+          "provider": {
+            "name": "Element 84 — Earth Search (AWS Open Data)",
+            "roles": [
+              "distributor"
+            ],
+            "url": null
+          }
+        }
+      ],
+      "tags": [
+        "imagery"
+      ]
+    },
+    {
+      "dataset": {
+        "acquisition": {
+          "constellation": "landsat",
+          "instruments": [
+            "oli"
+          ],
+          "platforms": [
+            "landsat-8",
+            "landsat-9"
+          ],
+          "processing_level": "L2"
+        },
+        "domain": "geo",
+        "identifier": "nasa-hls-l30",
+        "inventory_source": {
+          "derived_at": "2026-12-01T00:00:00Z",
+          "granules": [],
+          "tables_version": null,
+          "toolchain": "x10-connectors source description"
+        },
+        "max_step_hours": null,
+        "producer": {
+          "name": "NASA",
+          "roles": [
+            "producer"
+          ],
+          "url": null
+        },
+        "publisher": null,
+        "source_terms": [],
+        "spatial_extent": null,
+        "title": "Harmonized Landsat Sentinel-2, Landsat L30",
+        "variables": [
+          {
+            "band": "coastal",
+            "cell_methods": null,
+            "central_wavelength_um": 0.443,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "blue",
+            "cell_methods": null,
+            "central_wavelength_um": 0.482,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "green",
+            "cell_methods": null,
+            "central_wavelength_um": 0.561,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "red",
+            "cell_methods": null,
+            "central_wavelength_um": 0.655,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "nir08",
+            "cell_methods": null,
+            "central_wavelength_um": 0.865,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "swir16",
+            "cell_methods": null,
+            "central_wavelength_um": 1.609,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          },
+          {
+            "band": "swir22",
+            "cell_methods": null,
+            "central_wavelength_um": 2.201,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "surface_bidirectional_reflectance",
+            "units": "1"
+          }
+        ]
+      },
+      "distributions": [
+        {
+          "access_rights": "noLimitations",
+          "access_url": "https://cmr.earthdata.nasa.gov/stac/LPCLOUD/collections/HLSL30_2.0",
+          "dataset": "nasa-hls-l30",
+          "license": "CC0-1.0",
+          "media_type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "origin": "lpcloud",
+          "priority": 0,
+          "provider": {
+            "name": "NASA LP DAAC — Earthdata Cloud",
+            "roles": [
+              "distributor"
+            ],
+            "url": null
+          }
+        }
+      ],
+      "tags": [
+        "imagery"
+      ]
+    },
+    {
+      "dataset": {
+        "acquisition": {
+          "constellation": "goes",
+          "instruments": [
+            "abi"
+          ],
+          "platforms": [
+            "goes-19"
+          ],
+          "processing_level": "L2"
+        },
+        "domain": "meteo",
+        "identifier": "noaa-goes19-abi-l2-cmipc",
+        "inventory_source": {
+          "derived_at": "2026-12-01T00:00:00Z",
+          "granules": [],
+          "tables_version": null,
+          "toolchain": "x10-connectors source description"
+        },
+        "max_step_hours": null,
+        "producer": {
+          "name": "NOAA",
+          "roles": [
+            "producer"
+          ],
+          "url": null
+        },
+        "publisher": null,
+        "source_terms": [],
+        "spatial_extent": {
+          "bbox": [
+            -152.109,
+            14.571,
+            -52.947,
+            56.761
+          ],
+          "crs": null
+        },
+        "title": "GOES-19 ABI L2 Cloud and Moisture Imagery, CONUS",
+        "variables": [
+          {
+            "band": null,
+            "cell_methods": null,
+            "central_wavelength_um": null,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": "toa_brightness_temperature",
+            "units": "K"
+          },
+          {
+            "band": null,
+            "cell_methods": null,
+            "central_wavelength_um": null,
+            "level_reference": null,
+            "level_units": null,
+            "levels": [],
+            "realizations": null,
+            "standard_name": null,
+            "units": "1"
+          }
+        ]
+      },
+      "distributions": [
+        {
+          "access_rights": "noLimitations",
+          "access_url": "https://noaa-goes19.s3.amazonaws.com/ABI-L2-CMIPC/",
+          "dataset": "noaa-goes19-abi-l2-cmipc",
+          "license": "LicenseRef-NOAA-Open-Data-Dissemination",
+          "media_type": "application/x-netcdf",
+          "origin": "aws",
+          "priority": 0,
+          "provider": {
+            "name": "NOAA Open Data Dissemination — aws",
+            "roles": [
+              "distributor"
+            ],
+            "url": null
+          }
+        },
+        {
+          "access_rights": "noLimitations",
+          "access_url": "https://storage.googleapis.com/gcp-public-data-goes-19/ABI-L2-CMIPC/",
+          "dataset": "noaa-goes19-abi-l2-cmipc",
+          "license": "LicenseRef-NOAA-Open-Data-Dissemination",
+          "media_type": "application/x-netcdf",
+          "origin": "gcp",
+          "priority": 10,
+          "provider": {
+            "name": "NOAA Open Data Dissemination — gcp",
+            "roles": [
+              "distributor"
+            ],
+            "url": null
+          }
+        },
+        {
+          "access_rights": "noLimitations",
+          "access_url": "https://goeseuwest.blob.core.windows.net/noaa-goes19/ABI-L2-CMIPC/",
+          "dataset": "noaa-goes19-abi-l2-cmipc",
+          "license": "LicenseRef-NOAA-Open-Data-Dissemination",
+          "media_type": "application/x-netcdf",
+          "origin": "azure",
+          "priority": 20,
+          "provider": {
+            "name": "NOAA Open Data Dissemination — azure",
+            "roles": [
+              "distributor"
+            ],
+            "url": null
+          }
+        }
+      ],
+      "tags": [
+        "imagery"
+      ]
+    }
+  ]
+}

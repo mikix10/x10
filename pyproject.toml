@@ -39,6 +39,11 @@ dev = [
   # deux en Python pur. Pas de roue Linux ARM, sans effet sur notre
   # integration continue qui est en x86-64.
   "cf-units>=3.3",
+  # Pile d'imagerie : catalogue STAC et lecture de COG. Meme raisonnement que
+  # la pile GRIB -- l'integration continue doit exercer le code metier, et
+  # le paquet la declare en extra `stac`.
+  "pystac-client>=0.8",
+  "rasterio>=1.4",
   # Magasin d'objets. L'adaptateur S3 est du code metier, et l'integration
   # continue doit l'exercer -- meme raisonnement que la pile GRIB ci-dessus.
   # `moto` sert un S3 en memoire : client botocore reel, serialisation reelle,
@@ -155,4 +160,11 @@ ignore_missing_imports = true
 # service AWS, pour un adaptateur de trois methodes.
 [[tool.mypy.overrides]]
 module = ["boto3.*", "botocore.*"]
+ignore_missing_imports = true
+
+# Lecture raster. Verifie le 01/12/2026 : `rasterio` 1.5.2 ne publie pas de
+# marqueur `py.typed`, et aucune distribution de stubs n'est maintenue.
+# `pystac-client`, lui, est type et n'a pas besoin de derogation.
+[[tool.mypy.overrides]]
+module = ["rasterio.*"]
 ignore_missing_imports = true

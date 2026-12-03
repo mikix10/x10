@@ -1,0 +1,409 @@
+"""GOES-19 ABI L2 — imagerie de nuages et d'humidité, servie sur trois nuages sans compte.
+
+**La source qui exerce la redondance au sens strict.** NOAA publie les mêmes
+fichiers chez trois hébergeurs, sous la même clé. Mesuré le 01/12/2026 sur
+un fichier CMIPC du canal 13 : **même empreinte SHA-256** chez AWS, Google
+et Azure, 3 867 689 octets. Trois origines d'un même jeu au sens de
+`Distribution`, sans la divergence de valeurs de Sentinel-2.
+
+**Ce qu'elle exerce de plus que l'imagerie STAC** : pas de catalogue STAC,
+mais un listage de compartiment ; un format **netCDF-4 déjà CF**, dont
+l'échelle est déclarée dans le fichier ; une projection **géostationnaire** ;
+et un fichier entier plutôt qu'une fenêtre — le produit CONUS est déjà un
+secteur.
+
+**Un fichier ouvert qui se dit restreint** (X10-DIV-0027) : l'attribut
+global `license` de ces fichiers annonce « Access is restricted to approved
+users only », alors qu'ils sont servis sans compte. La sortie ne le reprend
+pas comme licence, mais **le garde lisible à côté**, sous
+`x10_source_license_statement` : l'exploitabilité l'emporte à condition que
+la forme d'origine reste lisible.
+
+**La licence n'est pas instruite** : données du gouvernement américain,
+dont la politique n'a pas été relue. `rights` vaut `None`.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
+from urllib.request import Request, build_opener
+
+from x10_models import Retrieval
+
+from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
+from .observability import (
+    connector_logger,
+    failure_fields,
+    fetch_finished_fields,
+    fetch_started_fields,
+    redact,
+)
+
+if TYPE_CHECKING:  # pragma: no cover
+    import xarray as xr
+
+_log = connector_logger(__name__)
+
+SOURCE_NAME = "noaa-goes19-abi-l2"
+DATASET = "noaa-goes19-abi-l2-cmipc"
+SOURCE_PRODUCER = "NOAA"
+SOURCE_LICENSE = "LicenseRef-NOAA-Open-Data-Dissemination"
+
+#: Les trois origines, **dans l'ordre de préférence**. La première sert aussi
+#: au listage : les trois portent les mêmes clés.
+ORIGINS: dict[str, str] = {
+    "aws": "https://noaa-goes19.s3.amazonaws.com",
+    "gcp": "https://storage.googleapis.com/gcp-public-data-goes-19",
+    "azure": "https://goeseuwest.blob.core.windows.net/noaa-goes19",
+}
+
+#: Le listage de chaque hébergeur, mesuré le 01/12/2026 : AWS et Google
+#: rendent des `<Key>`, Azure des `<Name>`. **Chacun se liste lui-même** :
+#: lire délibérément un hébergeur, ou les comparer, ne doit pas dépendre
+#: d'un autre.
+LISTINGS: dict[str, str] = {
+    "aws": "{base}/?list-type=2&prefix={prefix}&max-keys=1000",
+    "gcp": "{base}?prefix={prefix}&max-keys=1000",
+    "azure": "{base}?restype=container&comp=list&prefix={prefix}&maxresults=1000",
+}
+
+#: Plafond d'un listage : quelques centaines de clés par heure.
+MAX_LISTING_BYTES = 8 * 1024 * 1024
+
+#: Le produit retenu : CONUS, imagerie de nuages et d'humidité.
+PRODUCT = "ABI-L2-CMIPC"
+
+#: Délai et plafond : un fichier CMIPC pèse quelques mégaoctets.
+TIMEOUT = 60
+DEFAULT_MAX_BYTES = 64 * 1024 * 1024
+
+#: Octets magiques de HDF5, donc de netCDF-4.
+HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
+
+#: Une clé admise : produit, date julienne, heure, canal, satellite.
+VALID_KEY = re.compile(
+    r"ABI-L2-CMIPC/\d{4}/\d{3}/\d{2}/OR_ABI-L2-CMIPC-M\dC(?P<canal>\d{2})_G19"
+    r"_s(?P<debut>\d{14})_e\d{14}_c\d{14}\.nc"
+)
+_KEY = re.compile(r"<(?:Key|Name)>([^<]+)</(?:Key|Name)>")
+
+#: Canaux réfléchis (1 à 6) et émis (7 à 16) : deux grandeurs physiques.
+REFLECTIVE_CHANNELS = range(1, 7)
+
+
+class NoaaGoesError(RuntimeError):
+    """Échec d'une acquisition GOES-19."""
+
+
+class Transport(Protocol):
+    """Accès HTTP. Un protocole : les tests le substituent."""
+
+    def lire(self, url: str) -> bytes:
+        """Le corps d'une réponse, entier."""
+
+    def telecharger(self, url: str, target: Path, ceiling: int) -> int:
+        """Écrit le fichier, borné, et rend le nombre d'octets reçus."""
+
+
+class TransportHttp:  # couvert par les tests reseau
+    """Accès par la bibliothèque standard, borné pendant le transfert.
+
+    Les redirections passent par le même contrôle que l'imagerie STAC :
+    `https` seulement, vers une adresse publique.
+    """
+
+    def __init__(self) -> None:
+        from .stac import _Redirections
+
+        self._ouvreur = build_opener(_Redirections)
+
+    def lire(self, url: str) -> bytes:
+        with self._ouvreur.open(Request(url), timeout=TIMEOUT) as reponse:
+            contenu: bytes = reponse.read(MAX_LISTING_BYTES + 1)
+        if len(contenu) > MAX_LISTING_BYTES:
+            raise NoaaGoesError(f"Listing above {MAX_LISTING_BYTES} bytes.")
+        return contenu
+
+    def telecharger(self, url: str, target: Path, ceiling: int) -> int:
+        recu = 0
+        with (
+            self._ouvreur.open(Request(url), timeout=TIMEOUT) as reponse,
+            target.open("wb") as sortie,
+        ):
+            while morceau := reponse.read(1024 * 1024):
+                recu += len(morceau)
+                if recu > ceiling:
+                    raise NoaaGoesError(f"Volume above the {ceiling} byte ceiling.")
+                sortie.write(morceau)
+        return recu
+
+
+@dataclass(frozen=True)
+class GoesAbiRequest:
+    """Un canal, une heure : le premier balayage CONUS de l'heure est pris.
+
+    `origins = ()` prend l'ordre de préférence ; une seule origine interdit
+    la bascule, ce qui sert à lire délibérément un hébergeur.
+    """
+
+    channel: int
+    day: str
+    hour: int
+    origins: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.channel <= 16:
+            raise ValueError("ABI channels run from 1 to 16.")
+        if not 0 <= self.hour <= 23:
+            raise ValueError("The hour runs from 0 to 23.")
+        datetime.strptime(self.day, "%Y-%m-%d")
+        for origine in self.origins:
+            if origine not in ORIGINS:
+                connues = ", ".join(ORIGINS)
+                raise ValueError(f"Unknown origin {origine!r}. Expected one of {connues}.")
+
+    def prefix(self) -> str:
+        jour = datetime.strptime(self.day, "%Y-%m-%d")
+        return f"{PRODUCT}/{jour:%Y}/{jour.timetuple().tm_yday:03d}/{self.hour:02d}/"
+
+
+class GoesAbiConnector(BaseConnector):
+    """Liste chez la première origine, télécharge de la première qui répond."""
+
+    def __init__(
+        self,
+        destination: Path,
+        request: GoesAbiRequest,
+        *,
+        max_bytes: int = DEFAULT_MAX_BYTES,
+        run_id: str | None = None,
+        transport: Transport | None = None,
+    ) -> None:
+        super().__init__(SOURCE_NAME)
+        self.destination = destination
+        self.request = request
+        self.max_bytes = max_bytes
+        self.run_id = run_id or str(uuid.uuid4())
+        self.transport: Transport = transport or TransportHttp()
+
+    def key(self, origin: str) -> str:
+        """La clé du premier balayage de l'heure, listée **chez cet hébergeur**.
+
+        « Premier » au sens de l'heure de début (`s…`), et non de l'ordre des
+        chaînes : le mode de balayage précède l'heure dans le nom.
+        """
+        url = LISTINGS[origin].format(base=ORIGINS[origin], prefix=self.request.prefix())
+        retenues: list[tuple[str, str]] = []
+        for brute in _KEY.findall(self.transport.lire(url).decode("utf-8", "replace")):
+            if (m := VALID_KEY.fullmatch(brute)) and int(m["canal"]) == self.request.channel:
+                retenues.append((m["debut"], str(brute)))
+        if not retenues:
+            raise NoaaGoesError(
+                f"No CMIPC file for channel {self.request.channel} under {self.request.prefix()}."
+            )
+        return min(retenues)[1]
+
+    def fetch(self) -> ConnectorResult:
+        racine = self.destination.resolve()
+        racine.mkdir(parents=True, exist_ok=True)
+        started_at = datetime.now(UTC)
+        debut = time.perf_counter_ns()
+        echecs: list[str] = []
+        for origine in self.request.origins or tuple(ORIGINS):
+            champs = fetch_started_fields(
+                source=SOURCE_NAME,
+                run_id=self.run_id,
+                origin=origine,
+                details={"prefix": self.request.prefix(), "channel": self.request.channel},
+            )
+            _log.info("GOES retrieval started", extra=champs)
+            try:
+                cle = self.key(origine)
+                cible = safe_target(racine, cle.rsplit("/", 1)[-1])
+                with atomic_write(cible) as provisoire:
+                    recu = self.transport.telecharger(
+                        f"{ORIGINS[origine]}/{cle}", provisoire, self.max_bytes
+                    )
+                    with provisoire.open("rb") as flux:
+                        if flux.read(8) != HDF5_MAGIC:
+                            raise NoaaGoesError(f"{origine} did not serve a netCDF-4 file.")
+            except Exception as erreur:
+                echecs.append(f"{origine}: {type(erreur).__name__}: {redact(str(erreur))}")
+                _log.error("GOES retrieval failed", extra={**champs, **failure_fields(erreur)})
+                continue
+            resultat = ConnectorResult(
+                source=SOURCE_NAME,
+                outcome="success",
+                message=f"1 netCDF-4 file from {origine}, {recu} bytes.",
+                run_id=self.run_id,
+                origin=origine,
+                started_at=started_at,
+                duration_ns=time.perf_counter_ns() - debut,
+                bytes_downloaded=recu,
+                retrieval=Retrieval(
+                    artefacts=(cible,),
+                    retrieved_at=datetime.now(UTC),
+                    dataset=DATASET,
+                    origin=origine,
+                    selection={
+                        "channel": self.request.channel,
+                        "day": self.request.day,
+                        "hour": self.request.hour,
+                        "key": cle,
+                    },
+                    agent=AGENT,
+                    license=SOURCE_LICENSE,
+                ),
+            )
+            _log.info("GOES retrieval finished", extra=fetch_finished_fields(resultat))
+            return resultat
+        raise NoaaGoesError("Every origin failed: " + " | ".join(echecs))
+
+
+def is_granule(path: Path) -> bool:
+    """Ce fichier est-il un granule GOES ABI L2 brut que ce module sait normaliser ?
+
+    Une sortie déjà normalisée (`…__x10.nc`) n'en est pas un : la renvoyer à
+    la normalisation la ferait échouer sur une variable absente.
+    """
+    return (
+        path.suffix == ".nc"
+        and path.name.startswith("OR_ABI-L2-CMIP")
+        and not path.stem.endswith("__x10")
+    )
+
+
+def open_granule(path: Path) -> xr.Dataset:
+    """Le jeu CF d'un granule : la grandeur, sa qualité, sa projection, sa provenance.
+
+    Le fichier est **déjà CF** : l'échelle et le décalage y sont déclarés, et
+    `xarray` les applique. La normalisation garde la grandeur et son drapeau
+    de qualité, ramène la projection sous le nom de variable commun, et
+    remplace les attributs globaux par une provenance que X10 sait tenir.
+    """
+    import xarray as xr
+
+    from .geotiff import CF_IMAGERY, cf_attrs
+    from .netcdf_cf import CRS_VARIABLE
+
+    with xr.open_dataset(path, mask_and_scale=True) as brut:
+        brut.load()
+    # Le drapeau de qualité reste **entier** : décodé, il deviendrait un
+    # flottant à NaN, et `flag_values` ne lui correspondrait plus en type.
+    with xr.open_dataset(path, mask_and_scale=False) as cru:
+        dqf = cru["DQF"].load()
+    cmi = brut["CMI"]
+    projection = brut[cmi.attrs["grid_mapping"]]
+    if projection.attrs.get("grid_mapping_name") != "geostationary":
+        raise NoaaGoesError(f"{path.name}: expected a geostationary grid mapping.")
+    nom_standard = str(cmi.attrs.get("standard_name", ""))
+
+    canal = int(brut["band_id"].values.ravel()[0]) if "band_id" in brut else None
+    nom = f"C{canal:02d}" if canal is not None else "CMI"
+    attrs_cmi: dict[str, object] = {
+        "long_name": str(cmi.attrs.get("long_name", "")),
+        "grid_mapping": CRS_VARIABLE,
+        "x10_radiometry": "file",
+        "ancillary_variables": "DQF",
+    }
+    if nom_standard in CF_IMAGERY:
+        attrs_cmi["standard_name"] = nom_standard
+        attrs_cmi["units"] = CF_IMAGERY[nom_standard]
+    else:
+        # **Retirer plutôt que renommer** : un nom absent du tableau CF rendrait
+        # le fichier non conforme en silence (X10-DIV-0028). La grandeur sort,
+        # avec son unité et son libellé ; le nom du producteur reste lisible.
+        attrs_cmi["units"] = str(cmi.attrs.get("units", ""))
+        attrs_cmi["x10_source_standard_name"] = nom_standard
+        attrs_cmi["comment"] = (
+            f"source standard name {nom_standard!r} is not in the CF standard name "
+            "table; withdrawn (X10-DIV-0028)"
+        )
+    attrs_dqf = {
+        k: dqf.attrs[k] for k in ("flag_values", "flag_meanings", "long_name") if k in dqf.attrs
+    }
+    if dqf.attrs.get("standard_name") in CF_IMAGERY:
+        attrs_dqf["standard_name"] = dqf.attrs["standard_name"]
+    attrs_dqf["grid_mapping"] = CRS_VARIABLE
+    if "_FillValue" in dqf.attrs:
+        attrs_dqf["_FillValue"] = dqf.attrs["_FillValue"]
+    cles_projection = (
+        "grid_mapping_name",
+        "perspective_point_height",
+        "semi_major_axis",
+        "semi_minor_axis",
+        "inverse_flattening",
+        "latitude_of_projection_origin",
+        "longitude_of_projection_origin",
+        "sweep_angle_axis",
+    )
+    jeu = xr.Dataset(
+        {
+            nom: xr.Variable(("y", "x"), cmi.values, attrs=attrs_cmi),
+            "DQF": xr.Variable(("y", "x"), dqf.values, attrs=attrs_dqf),
+        },
+        # Des **angles de balayage**, en radians : CF les nomme
+        # `projection_x_angular_coordinate`. Le nom que porte le fichier,
+        # `projection_x_coordinate`, attend des mètres — un consommateur qui
+        # s'y fierait se tromperait d'un facteur 35 786 km (relecture du
+        # 01/12/2026).
+        coords={
+            "x": xr.Variable(
+                ("x",),
+                brut["x"].values,
+                attrs=cf_attrs("projection_x_angular_coordinate", axis="X"),
+            ),
+            "y": xr.Variable(
+                ("y",),
+                brut["y"].values,
+                attrs=cf_attrs("projection_y_angular_coordinate", axis="Y"),
+            ),
+            "time": xr.Variable((), brut["t"].values, attrs=cf_attrs("time")),
+        },
+    )
+    jeu[CRS_VARIABLE] = xr.DataArray(
+        0, attrs={k: projection.attrs[k] for k in cles_projection if k in projection.attrs}
+    )
+    globaux = brut.attrs
+    jeu.attrs = {
+        "platform": "goes-19",
+        "instrument": "abi",
+        "source": f"GOES-19 {PRODUCT}",
+        "x10_dataset": DATASET,
+        "x10_dataset_name": str(globaux.get("dataset_name", path.name)),
+        "x10_date_created": str(globaux.get("date_created", "")),
+    }
+    # La mention d'origine, gardée lisible et **non reprise** comme licence :
+    # X10-DIV-0027.
+    if (mention := globaux.get("license")) is not None:
+        jeu.attrs["x10_source_license_statement"] = str(mention)
+    return jeu
+
+
+__all__ = [
+    "DATASET",
+    "DEFAULT_MAX_BYTES",
+    "HDF5_MAGIC",
+    "LISTINGS",
+    "MAX_LISTING_BYTES",
+    "ORIGINS",
+    "PRODUCT",
+    "REFLECTIVE_CHANNELS",
+    "SOURCE_LICENSE",
+    "SOURCE_NAME",
+    "SOURCE_PRODUCER",
+    "VALID_KEY",
+    "GoesAbiConnector",
+    "GoesAbiRequest",
+    "NoaaGoesError",
+    "Transport",
+    "TransportHttp",
+    "is_granule",
+    "open_granule",
+]

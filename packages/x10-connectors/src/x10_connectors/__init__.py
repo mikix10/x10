@@ -12,7 +12,20 @@ connecteur, dont les noms sont déjà qualifiés par leur source.
 
 from __future__ import annotations
 
-from . import contract, ecmwf_ifs, grib2, meteofrance_pnt, netcdf_cf
+from . import (
+    contract,
+    copernicus_dem,
+    copernicus_sentinel2,
+    crosscheck,
+    ecmwf_ifs,
+    geotiff,
+    grib2,
+    meteofrance_pnt,
+    nasa_hls,
+    netcdf_cf,
+    noaa_goes,
+    stac,
+)
 from .base import (
     BaseConnector,
     ConnectorResult,
@@ -24,6 +37,8 @@ from .base import (
     safe_target,
 )
 from .contract import Contract, Divergences, compare_contracts, output_contract
+from .copernicus_dem import CopernicusDemConnector, CopernicusDemRequest
+from .copernicus_sentinel2 import Sentinel2Connector, Sentinel2Request
 from .ecmwf_ifs import (
     EcmwfIfsError,
     EcmwfIfsOpenDataConnector,
@@ -37,7 +52,9 @@ from .meteofrance_pnt import (
     MeteoFrancePntRequest,
     Transport,
 )
+from .nasa_hls import HlsL30Connector, HlsL30Request
 from .netcdf_cf import UnconvertibleUnitError, write_netcdf
+from .noaa_goes import GoesAbiConnector, GoesAbiRequest
 from .observability import (
     EVENT_CATEGORY,
     EVENT_DATASET,
@@ -56,18 +73,26 @@ __all__ = [
     "BaseConnector",
     "ConnectorResult",
     "Contract",
+    "CopernicusDemConnector",
+    "CopernicusDemRequest",
     "Divergences",
     "EcmwfIfsError",
     "EcmwfIfsOpenDataConnector",
     "EcmwfIfsRequest",
     "EcsJsonFormatter",
+    "GoesAbiConnector",
+    "GoesAbiRequest",
     "GribUnavailableError",
+    "HlsL30Connector",
+    "HlsL30Request",
     "MeteoFrancePntConnector",
     "MeteoFrancePntError",
     "MeteoFrancePntRequest",
     "NoOutputFileError",
     "OpenDataClient",
     "Outcome",
+    "Sentinel2Connector",
+    "Sentinel2Request",
     "Transport",
     "UnconvertibleUnitError",
     "UnsafeDestinationError",
@@ -75,15 +100,22 @@ __all__ = [
     "compare_contracts",
     "connector_logger",
     "contract",
+    "copernicus_dem",
+    "copernicus_sentinel2",
+    "crosscheck",
     "ecmwf_ifs",
     "failure_fields",
     "fetch_finished_fields",
     "fetch_started_fields",
     "file_digest",
+    "geotiff",
     "grib2",
     "meteofrance_pnt",
+    "nasa_hls",
     "netcdf_cf",
+    "noaa_goes",
     "output_contract",
     "safe_target",
+    "stac",
     "write_netcdf",
 ]

@@ -23,6 +23,7 @@ date qui les fondent.** Elles ne décrivent pas le code — le code se lit — m
 | [unites-et-interoperabilite](unites-et-interoperabilite.md) | la forme canonique d'UDUNITS, et sa validation |
 | [standards-et-outillage](standards-et-outillage.md) | le modèle LinkML de la chaîne, et les vocabulaires ajoutés |
 | [divergences-observees](divergences-observees.md) | le registre engendré depuis les sondes, et ce qu'une sonde établit |
+| [imagerie-et-acces-raster](imagerie-et-acces-raster.md) | l'imagerie satellite : champs physiques, fenêtre plutôt que tuile, régime COG, registre des choix |
 
 ## Les relevés par source
 

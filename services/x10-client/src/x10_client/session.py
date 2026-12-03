@@ -25,13 +25,25 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from x10_connectors import BaseConnector, ConnectorResult, base, grib2, netcdf_cf
-from x10_connectors.contract import output_contract
+from x10_connectors import (
+    BaseConnector,
+    ConnectorResult,
+    base,
+    crosscheck,
+    geotiff,
+    grib2,
+    netcdf_cf,
+    noaa_goes,
+)
+from x10_connectors.contract import Divergence, Divergences, output_contract
+from x10_connectors.observability import redact
+from x10_connectors.stac import StacRequest
 from x10_models import Retrieval
 from x10_storage import StorageAdapter
 
@@ -47,6 +59,9 @@ from .report import (
     contract_fingerprint,
 )
 
+if TYPE_CHECKING:  # pragma: no cover
+    import xarray as xr
+
 #: Correspondance requête → connecteur, résolue **paresseusement**.
 #: L'import d'`EcmwfIfsOpenDataConnector` tire le client officiel, qui est un
 #: extra : le résoudre au chargement du module rendrait le client
@@ -54,7 +69,16 @@ from .report import (
 _CONNECTORS = {
     "MeteoFrancePntRequest": ("meteofrance_pnt", "MeteoFrancePntConnector"),
     "EcmwfIfsRequest": ("ecmwf_ifs", "EcmwfIfsOpenDataConnector"),
+    "Sentinel2Request": ("copernicus_sentinel2", "Sentinel2Connector"),
+    "CopernicusDemRequest": ("copernicus_dem", "CopernicusDemConnector"),
+    "HlsL30Request": ("nasa_hls", "HlsL30Connector"),
+    "GoesAbiRequest": ("noaa_goes", "GoesAbiConnector"),
 }
+
+#: Suffixes des granules raster. **L'aiguillage se fait sur le granule**, pas
+#: sur la requête : `normalise_granule` accepte un fichier venu d'ailleurs, et
+#: c'est le fichier qui dit ce qu'il est.
+_RASTER_SUFFIXES = (".tif", ".tiff")
 
 #: Exception d'un paquet → catégorie du compte rendu. Le classement est
 #: **nominatif et fermé** : une exception inconnue tombe en `OTHER` plutôt que
@@ -150,9 +174,23 @@ class Session:
         """
         self.settings.destination.mkdir(parents=True, exist_ok=True)
         factory = _connector_for(request)
-        extra = (
+        extra: dict[str, object] = (
             {"max_bytes": self.settings.max_bytes} if self.settings.max_bytes is not None else {}
         )
+        # **Le client résout, le connecteur reçoit.** Un module qui déclare
+        # `CREDENTIAL` reçoit l'identifiant de l'utilisateur qui exécute ; un
+        # identifiant absent laisse partir la requête sans jeton, et le refus
+        # du producteur se lit dans le compte rendu, nommé comme tel.
+        import importlib
+
+        module = importlib.import_module(factory.__module__)
+        if (requis := getattr(module, "CREDENTIAL", None)) is not None:
+            emetteur, part = requis
+            # Un jeton expiré est refusé **ici**, avant toute requête : c'est
+            # une erreur de configuration de l'appelant, pas une défaillance du
+            # producteur, et `run()` ne l'inscrit donc pas à sa disponibilité.
+            self.credentials.check_expiry(emetteur, part)
+            extra["token"] = self.credentials.get(emetteur, part)
         return factory(self.settings.destination, request, **extra)
 
     def acquire(self, request: object) -> ConnectorResult:
@@ -204,6 +242,18 @@ class Session:
         self, source: Path, retrieval: Retrieval | None, options: NormaliseOptions
     ) -> GranuleReport:
         """Le traitement nu, qui lève. La politique est au-dessus."""
+        if source.suffix.lower() in _RASTER_SUFFIXES:
+            return self._normalise_raster(source, retrieval, options)
+        if noaa_goes.is_granule(source):
+            return self._normalise_cf(
+                source,
+                noaa_goes.open_granule(source),
+                retrieval,
+                options,
+                verdict=Verdict.COMPLETE,
+                reason="",
+                source_format="netCDF-4",
+            )
         incoming = grib2.file_triplets(source)
         dropped: tuple[str, ...] = ()
         verdict = Verdict.COMPLETE
@@ -262,6 +312,74 @@ class Session:
             parameters_in=len(incoming),
             fields_out=sum(len(d.data_vars) for d in normalised),
             dropped=dropped,
+            contract=reference,
+            verdict=verdict,
+            reason=reason,
+        )
+
+    def _normalise_raster(
+        self, source: Path, retrieval: Retrieval | None, options: NormaliseOptions
+    ) -> GranuleReport:
+        """Un granule d'imagerie : une bande, une grandeur, et ce qui a été tranché.
+
+        **Le verdict suit ce qui est perdu, pas ce qui est signalé.** Un
+        écrêtage par l'hôte ampute la donnée — les réflectances sous le
+        plancher n'existent plus —, et un compte sans échelle déclarée sort
+        sans son nom standard : les deux rendent `PARTIAL`. Une contradiction
+        entre catalogue et fichier, tranchée par le fichier, laisse la donnée
+        entière : `COMPLETE`, et la raison écrite.
+        """
+        dataset, evaluation = geotiff.open_granule(source)
+        partiel = evaluation.clipped or evaluation.radiometry == "undeclared"
+        return self._normalise_cf(
+            source,
+            dataset,
+            retrieval,
+            options,
+            verdict=Verdict.PARTIAL if partiel else Verdict.COMPLETE,
+            reason=" ; ".join(evaluation.signals),
+            source_format="GeoTIFF",
+        )
+
+    def _normalise_cf(
+        self,
+        source: Path,
+        dataset: xr.Dataset,
+        retrieval: Retrieval | None,
+        options: NormaliseOptions,
+        *,
+        verdict: Verdict,
+        reason: str,
+        source_format: str,
+    ) -> GranuleReport:
+        """Contracte et écrit un jeu **déjà normalisé** par son module de format.
+
+        Le partage est celui du GRIB : le module de format décide de la
+        grandeur, ce client contracte, écrit, empreinte et rend compte.
+        """
+        reference = contract_fingerprint(
+            output_contract((dataset,), strict_units=options.strict_units).json_stable()
+        )
+        outputs: list[Path] = []
+        digests: list[str] = []
+        if options.write:
+            ecrit = netcdf_cf.write_netcdf(
+                dataset,
+                self.settings.destination / f"{source.stem}__x10.nc",
+                retrieval=retrieval,
+                strict_units=options.strict_units,
+                compress=options.compress,
+                source_format=source_format,
+            )
+            outputs.append(ecrit)
+            digests.append(base.file_digest(ecrit))
+        grandeurs = [n for n in dataset.data_vars if n != netcdf_cf.CRS_VARIABLE]
+        return GranuleReport(
+            source=source,
+            outputs=tuple(outputs),
+            output_digests=tuple(digests),
+            parameters_in=len(grandeurs),
+            fields_out=len(grandeurs),
             contract=reference,
             verdict=verdict,
             reason=reason,
@@ -327,7 +445,14 @@ class Session:
             acquisition = ConnectorResult(
                 source=connector.source_name,
                 outcome="failure",
-                message=f"{type(error).__name__}: {error}",
+                # Rédigé deux fois, comme le journal : la chaîne de requête des URL,
+                # et toute valeur d'identifiant connue. Le message part au journal
+                # et au compte rendu, quel que soit le connecteur qui a levé.
+                message=str(
+                    self.credentials.redactor().scrub(
+                        f"{type(error).__name__}: {redact(str(error))}"
+                    )
+                ),
                 run_id=str(uuid.uuid4()),
                 started_at=started,
                 duration_ns=time.perf_counter_ns() - start,
@@ -348,6 +473,80 @@ class Session:
             )
             self._accumulate(report, storage)
         return report
+
+    # --- La redondance comme contrôle ----------------------------------------
+
+    def cross_check(
+        self,
+        request: StacRequest,
+        origins: tuple[str, str],
+        *,
+        share: float = 0.01,
+        tolerance: float | Mapping[str, float] | None = None,
+    ) -> dict[str, tuple[Divergences, tuple[crosscheck.FieldComparison, ...]]]:
+        """Lit la même requête chez deux origines, et compare bande par bande.
+
+        **Une acquisition par origine, imposée** : la bascule entre origines
+        est désactivée, sans quoi une origine en panne serait remplacée par
+        l'autre et l'on comparerait une origine à elle-même. Rien n'est
+        écrit ; les granules rapportés restent dans la destination.
+
+        Rend, par bande, les écarts classés et leurs chiffres. **Ne décide
+        rien** : refuser ou annoter une donnée quand deux origines divergent
+        est la politique de l'intégrateur.
+
+        `share` est cette politique, en partie : la part de pixels en
+        désaccord qui fait une rupture. **Un pour cent par défaut, à fournir
+        par l'appelant** — le paquet n'en fixe aucune. Mesuré le 03/12/2026, à la
+        tolérance d'un pas de quantification, il sépare la terre (176 pixels sur
+        306 304, 0,06 %) de la côte écrêtée (100 %), sans prétendre être un
+        seuil universel. La tolérance par pixel, elle,
+        se déduit du pas de quantification que chaque fichier déclare ;
+        `tolerance` la fournit pour une bande qui n'en déclare pas — une
+        valeur pour toutes, ou une par bande.
+        """
+        import dataclasses
+
+        if request.max_items != 1:
+            # Plusieurs prises de vue par origine ne se rapprochent pas par la
+            # seule bande : on comparerait peut-être deux dates.
+            raise ValueError("A cross-check compares one item per origin: set max_items=1.")
+        jeux: list[dict[str, xr.Dataset]] = []
+        for origine in origins:
+            resultat = self.acquire(dataclasses.replace(request, origins=(origine,)))
+            artefacts = resultat.retrieval.artefacts if resultat.retrieval else ()
+            par_bande: dict[str, xr.Dataset] = {}
+            for artefact in artefacts:
+                jeu, _ = geotiff.open_granule(Path(artefact))
+                nom = next(str(n) for n in jeu.data_vars if n != netcdf_cf.CRS_VARIABLE)
+                par_bande[nom] = jeu
+            jeux.append(par_bande)
+        reference, observe = jeux
+        comparaisons = {
+            nom: crosscheck.compare_fields(
+                reference[nom],
+                observe[nom],
+                share=share,
+                tolerance=tolerance.get(nom) if isinstance(tolerance, Mapping) else tolerance,
+            )
+            for nom in sorted(set(reference) & set(observe))
+        }
+        # Une bande servie par une seule origine est une rupture, pas un oubli.
+        for nom in sorted(set(reference) ^ set(observe)):
+            comparaisons[nom] = (
+                Divergences(
+                    breaking_changes=(
+                        Divergence(
+                            category="breaking",
+                            path=f"variables/{nom}",
+                            reference="present" if nom in reference else None,
+                            observed="present" if nom in observe else None,
+                        ),
+                    )
+                ),
+                (),
+            )
+        return comparaisons
 
     # --- Constater, ne pas tester --------------------------------------------
 

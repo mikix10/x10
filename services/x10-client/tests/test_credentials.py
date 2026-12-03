@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from datetime import UTC, datetime
 
 import pytest
@@ -451,3 +452,113 @@ def test_sans_identifiant_le_filtre_est_vide_et_non_absent():
     particulier — sinon l'appelant écrit une condition, et l'oublie."""
     filtre = Credentials().redactor()
     assert filtre.scrub("rien a rediger ici") == "rien a rediger ici"
+
+
+# --- L'échéance d'un jeton, lue dans le jeton (révision du 03/12/2026) -------
+
+
+def _jwt(exp: object) -> str:
+    """Un JWT factice : seule sa charge est lue, la signature ne l'est pas."""
+    import base64 as b64
+    import json as js
+
+    def encode(objet: object) -> str:
+        return b64.urlsafe_b64encode(js.dumps(objet).encode()).decode().rstrip("=")
+
+    return f"{encode({'alg': 'none'})}.{encode({'type': 'User', 'exp': exp})}.signature-factice"
+
+
+def test_l_echeance_se_lit_dans_le_jeton() -> None:
+    from datetime import UTC, datetime
+
+    from pydantic import SecretStr
+    from x10_client.credentials import token_expiry
+
+    assert token_expiry(SecretStr(_jwt(1801234567))) == datetime.fromtimestamp(1801234567, UTC)
+
+
+@pytest.mark.parametrize("valeur", ["pas-un-jwt", "a.b", "a.!!.c", None, "true"])
+def test_un_jeton_sans_echeance_lisible_ne_l_affirme_pas(valeur) -> None:
+    from pydantic import SecretStr
+    from x10_client.credentials import token_expiry
+
+    jeton = _jwt(valeur) if valeur in (None, "true") else valeur
+    assert token_expiry(SecretStr(jeton)) is None
+
+
+def _avec_jeton(monkeypatch: pytest.MonkeyPatch, jeton: str) -> Credentials:
+    monkeypatch.setitem(ENVIRONMENT, "duo", {"login": "X10_DUO_LOGIN", "pw": "X10_DUO_PW"})
+    return Credentials.from_env({"X10_DUO_LOGIN": "jean", "X10_DUO_PW": jeton})
+
+
+def test_un_jeton_expire_est_refuse_sans_dire_sa_valeur(monkeypatch: pytest.MonkeyPatch) -> None:
+    from x10_client.credentials import ExpiredCredential
+
+    jeton = _jwt(1_000_000_000)
+    with pytest.raises(ExpiredCredential, match="expired on 2001-09-09") as erreur:
+        _avec_jeton(monkeypatch, jeton).check_expiry("duo", "pw")
+    assert jeton not in str(erreur.value)
+
+
+def test_un_jeton_proche_de_l_echeance_previent(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    maintenant = datetime(2027, 1, 27, tzinfo=UTC)
+    jeton = _jwt(int((maintenant + timedelta(days=3)).timestamp()))
+    with caplog.at_level("WARNING"):
+        echeance = _avec_jeton(monkeypatch, jeton).check_expiry("duo", "pw", now=maintenant)
+    assert echeance == maintenant + timedelta(days=3)
+    assert "expires on 2027-01-30" in caplog.text
+    assert jeton not in caplog.text
+
+
+def test_un_jeton_lointain_ne_previent_pas(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    maintenant = datetime(2026, 12, 3, tzinfo=UTC)
+    jeton = _jwt(int((maintenant + timedelta(days=58)).timestamp()))
+    with caplog.at_level("WARNING"):
+        _avec_jeton(monkeypatch, jeton).check_expiry("duo", "pw", now=maintenant)
+    assert caplog.text == ""
+
+
+@pytest.mark.parametrize(
+    "exp", [1e300, float("inf"), float("nan"), -99999999999, 1801234567000, 2**40]
+)
+def test_une_echeance_hostile_rend_none_et_ne_leve_pas(exp: float) -> None:
+    """Relecture de sécurité du 03/12/2026 : ces valeurs faisaient lever
+    `datetime`, et la trace gardait le jeton entier dans ses variables."""
+    from x10_client.credentials import token_expiry
+
+    jeton = _jwt_brut(exp) if math.isnan(exp) or math.isinf(exp) else _jwt(exp)
+    assert token_expiry(SecretStr(jeton)) is None
+
+
+def _jwt_brut(exp: float) -> str:
+    """Un JWT dont la charge porte `NaN` ou `Infinity`, que `json.dumps` sait écrire."""
+    import base64 as b64
+
+    charge = b64.urlsafe_b64encode(f'{{"exp": {json.dumps(exp)}}}'.encode()).decode()
+    return f"e30.{charge.rstrip('=')}.sig"
+
+
+def test_une_charge_imbriquee_a_l_exces_rend_none() -> None:
+    import base64 as b64
+
+    from x10_client.credentials import token_expiry
+
+    profonde = b64.urlsafe_b64encode(("[" * 100000).encode()).decode()
+    assert token_expiry(SecretStr(f"e30.{profonde[:16000]}.sig")) is None
+
+
+def test_une_echeance_illisible_se_dit_sans_la_valeur(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("INFO"):
+        _avec_jeton(monkeypatch, "pas-un-jwt-mais-un-secret").check_expiry("duo", "pw")
+    assert "no readable expiry" in caplog.text
+    assert "pas-un-jwt-mais-un-secret" not in caplog.text

@@ -14,6 +14,7 @@ import pytest
 from fixtures_grib2 import DEFAULT_GRID, Field, granule, wind_fields
 
 from x10_connectors.contract import CF_VERTICAL
+from x10_connectors.geotiff import CF_IMAGERY
 from x10_connectors.grib2 import (
     ACCUMULATED_STEP_TYPES,
     AMBIGUOUS_TRIPLETS,
@@ -495,6 +496,7 @@ def noms_cf_emis() -> set[str]:
         | set(CF_DERIVED)
         | {nom for nom, _ in CF_VERTICAL.values()}
         | set(CF_ACCUMULATED.values())
+        | set(CF_IMAGERY)
     )
 
 

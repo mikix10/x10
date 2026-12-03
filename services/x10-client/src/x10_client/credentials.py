@@ -76,7 +76,11 @@ frontières est celui qui n'en porte aucun.
 
 from __future__ import annotations
 
+import base64
+import json
+import logging
 import os
+from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, SecretStr, field_serializer
 
@@ -95,12 +99,19 @@ from x10_connectors.observability import SecretRedactor
 #:
 #: Ce sont des identifiants **de longue durée**. Le jeton éphémère qu'ils
 #: permettent d'obtenir n'a pas sa place ici — voir `Credentials`.
+#: **Révisé le 03/12/2026** : un jeton de longue durée y a sa place, comme
+#: le jeton Earthdata de 60 jours, dès lors que son échéance se lit — voir la
+#: révision écrite dans `Credentials`.
 ENVIRONMENT: dict[str, dict[str, str]] = {
     # Identifiant d'application, qui sert a obtenir un jeton d'une heure.
     "meteofrance": {"application_id": "X10_MF_APPLICATION_ID"},
     # Un seul jeton d'acces personnel ouvre CDS, ADS et EWDS : un emetteur,
     # donc une entree. La forme `UID:cle` est obsolete depuis 2025.
     "ecmwf_datastores": {"token": "X10_ECMWF_DATASTORES_TOKEN"},
+    # Jeton utilisateur Earthdata, **valable 60 jours** et révocable : il ouvre
+    # les données de la NASA (HLS) en en-tête `Bearer`. Admis par la révision
+    # du 03/12/2026 écrite dans `Credentials`.
+    "earthdata": {"token": "X10_EARTHDATA_TOKEN"},
 }
 
 
@@ -108,8 +119,76 @@ class MissingCredential(RuntimeError):
     """Une source authentifiée a été demandée sans son identifiant complet."""
 
 
+class ExpiredCredential(RuntimeError):
+    """Un jeton dont l'expiration, lue dans le jeton lui-même, est passée.
+
+    Levée par `check_expiry`, que le client appelle **avant** toute requête
+    — un connecteur construit à la main ne l'appelle pas. Sans elle, le
+    producteur redirige vers sa page de connexion, et l'échec se lit comme un
+    fichier illisible (X10-DIV-0026). Le message nomme la source et la date,
+    jamais la valeur.
+    """
+
+
+#: À combien de l'échéance un jeton déclenche un avertissement.
+EXPIRY_NOTICE = timedelta(days=7)
+
+_log = logging.getLogger(__name__)
+
+
+#: Bornes d'une échéance crédible, en secondes depuis 1970 : un `exp` hors de
+#: cet intervalle — négatif, en millisecondes, démesuré — n'est pas une date
+#: qu'on sache lire, et **le lire ferait lever `datetime`** sous Windows.
+EXPIRY_BOUNDS = (0, 2**33)
+
+#: Plafond d'une charge de jeton : au-delà, ce n'est pas un jeton.
+MAX_PAYLOAD_CHARS = 16 * 1024
+
+
+def _charge(value: SecretStr) -> str | None:
+    """Le seul segment central d'un JWT — **sans en-tête ni signature**.
+
+    Isolé pour que la suite du traitement ne tienne jamais le jeton entier
+    dans ses variables locales : une trace qui les afficherait (`pytest -l`,
+    un outil de supervision) montrerait sinon la signature. Relecture de
+    sécurité du 03/12/2026.
+    """
+    morceaux = value.get_secret_value().split(".")
+    if len(morceaux) != 3 or len(morceaux[1]) > MAX_PAYLOAD_CHARS:
+        return None
+    return morceaux[1]
+
+
+def token_expiry(value: SecretStr) -> datetime | None:
+    """La date d'expiration d'un jeton JWT, lue dans sa charge, ou `None`.
+
+    **La signature n'est pas vérifiée**, et ce n'est pas l'objet : le
+    producteur la vérifie. On lit seulement le champ `exp`, que le jeton
+    porte en clair, pour refuser ce que le producteur refuserait. Un jeton qui
+    n'est pas un JWT, ou qui n'a pas d'échéance **crédible**, rend `None` :
+    on ne sait pas, donc on n'affirme pas.
+
+    **Ne lève jamais** : une entrée hostile — `exp` démesuré, `NaN`, négatif,
+    JSON imbriqué à l'excès — rend `None`, et aucune trace ne part avec le
+    jeton dans ses variables.
+    """
+    charge = _charge(value)
+    if charge is None:
+        return None
+    try:
+        contenu = json.loads(base64.urlsafe_b64decode(charge + "=" * (-len(charge) % 4)))
+        echeance = contenu["exp"] if isinstance(contenu, dict) else None
+        if not isinstance(echeance, int | float) or isinstance(echeance, bool):
+            return None
+        if not EXPIRY_BOUNDS[0] < echeance < EXPIRY_BOUNDS[1]:
+            return None
+        return datetime.fromtimestamp(echeance, UTC)
+    except (ValueError, KeyError, TypeError, OverflowError, OSError, RecursionError):
+        return None
+
+
 class Credentials(BaseModel):
-    """Les identifiants de longue durée, lus de l'environnement.
+    """Les identifiants de longue durée, et les jetons à échéance lisible, lus de l'environnement.
 
     **Un identifiant de longue durée, jamais un jeton.** Mesuré sur
     Météo-France : l'identifiant d'application permet d'obtenir un jeton
@@ -117,6 +196,15 @@ class Credentials(BaseModel):
     condamnerait toute exécution de plus d'une heure, et toute exécution
     lancée une heure après l'avoir posé. C'est donc au connecteur — seul à
     connaître le protocole de sa source — de faire l'échange.
+
+    **Révisé le 03/12/2026 : la règle visait une durée, pas une forme.** Le
+    jeton utilisateur Earthdata vaut **60 jours** et se révoque sans toucher
+    au compte : il couvre toute exécution réaliste, et l'échanger contre un
+    identifiant et un mot de passe ferait transiter le second. Il entre donc
+    au vocabulaire. Ce qui le rend tenable est que **son expiration se lit**,
+    dans le jeton lui-même : `check_expiry` refuse un jeton expiré avant
+    toute requête, et prévient quand l'échéance approche. Un jeton d'une heure
+    reste exclu, pour la raison écrite ci-dessus.
 
     Jamais lus d'un fichier que nous analyserions : un `.env` est déjà refusé
     au niveau du compte, et le lire ici contournerait ce garde-fou.
@@ -275,6 +363,31 @@ class Credentials(BaseModel):
             )
         )
 
+    def check_expiry(
+        self, source: str, part: str, *, now: datetime | None = None
+    ) -> datetime | None:
+        """Refuse un jeton expiré, prévient d'un jeton proche de l'être.
+
+        Rend l'échéance quand elle se lit, `None` sinon. Ne dit jamais la
+        valeur : le message porte la source, la part et la date.
+        """
+        valeur = self.get(source, part)
+        if valeur is None:
+            return None
+        echeance = token_expiry(valeur)
+        if echeance is None:
+            _log.info("The %s %s carries no readable expiry; it is not checked.", source, part)
+            return None
+        maintenant = now or datetime.now(UTC)
+        if echeance <= maintenant:
+            raise ExpiredCredential(
+                f"The {source} {part} expired on {echeance:%Y-%m-%d %H:%M} UTC. "
+                "Generate a new one and set it in the environment."
+            )
+        if echeance - maintenant <= EXPIRY_NOTICE:
+            _log.warning("The %s %s expires on %s UTC.", source, part, f"{echeance:%Y-%m-%d %H:%M}")
+        return echeance
+
     def redactor(self) -> SecretRedactor:
         """Le filtre de journalisation qui rédige nos valeurs, et rien d'autre.
 
@@ -300,4 +413,13 @@ class Credentials(BaseModel):
         return SecretRedactor(valeurs)
 
 
-__all__ = ["ENVIRONMENT", "Credentials", "MissingCredential"]
+__all__ = [
+    "ENVIRONMENT",
+    "EXPIRY_BOUNDS",
+    "EXPIRY_NOTICE",
+    "MAX_PAYLOAD_CHARS",
+    "Credentials",
+    "ExpiredCredential",
+    "MissingCredential",
+    "token_expiry",
+]

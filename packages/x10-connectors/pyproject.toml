@@ -28,6 +28,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Imagerie : recherche dans un catalogue STAC, et lecture de COG par GDAL
+# a distance, par plages d'octets. `rasterio` embarque GDAL dans ses roues
+# pour les trois systemes. Voir docs/imagerie-et-acces-raster.md.
+stac = [
+  "pystac-client>=0.8",
+  "rasterio>=1.4",
+  "xarray>=2025.1",
+  "netCDF4>=1.7",
+]
 # Client officiel du producteur. Optionnel : le noyau doit rester installable
 # sans la pile scientifique. Voir la section « Portee » de AGENTS.md.
 ecmwf = [

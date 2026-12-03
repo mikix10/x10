@@ -32,7 +32,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from x10_models import SourceTerms, Variable
 
 from .grib2 import PLACEHOLDER_CF, GribUnavailableError, _numpy
-from .netcdf_cf import UnconvertibleUnitError, cell_method, grid_mapping, udunits
+from .netcdf_cf import (
+    CRS_VARIABLE,
+    UnconvertibleUnitError,
+    cell_method,
+    grid_mapping,
+    udunits,
+)
 from .observability import connector_logger
 
 _log = connector_logger(__name__)
@@ -283,7 +289,21 @@ def output_contract(datasets: tuple[xr.Dataset, ...], *, strict_units: bool = Tr
     for dataset in datasets:
         if crs is None and (gm := grid_mapping(dataset)) is not None:
             crs = {key: str(value) for key, value in sorted(gm.items())}
+        # Un référentiel **déjà posé** par la normalisation — celle d'un raster
+        # le pose, celle du GRIB le déduit à l'écriture — fait foi de la même
+        # façon, et sa variable n'est pas une grandeur du contrat.
+        if crs is None and "grid_mapping_name" in getattr(
+            dataset.data_vars.get(CRS_VARIABLE), "attrs", {}
+        ):
+            # Le WKT est exclu : son texte suit la version de PROJ, et le
+            # contrat signalerait une dérive de notre outillage comme une
+            # dérive du producteur. Les paramètres CF suffisent à la détecter.
+            crs = {
+                k: str(v) for k, v in sorted(dataset[CRS_VARIABLE].attrs.items()) if k != "crs_wkt"
+            }
         for name, var in dataset.data_vars.items():
+            if name == CRS_VARIABLE:
+                continue
             coords: dict[str, tuple[float, ...]] = {}
             for axis in var.dims:
                 if str(axis) not in dataset.coords or str(axis) in EXCLUDED_COORDS:
