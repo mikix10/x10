@@ -278,9 +278,8 @@ class StacRequest:
 class Catalogue(Protocol):
     """Recherche STAC. Un protocole : les tests le substituent."""
 
-    def search(
-        self, origin: Origin, request: StacRequest, *, limit: int
-    ) -> list[dict[str, Any]]: ...
+    def search(self, origin: Origin, request: StacRequest, *, limit: int) -> list[dict[str, Any]]:
+        """Les items d'une origine pour la requête, sous forme de dictionnaires STAC."""
 
 
 @dataclass
@@ -306,7 +305,8 @@ class Reader(Protocol):
         *,
         max_pixels: int,
         authenticated: bool = False,
-    ) -> RasterWindow: ...
+    ) -> RasterWindow:
+        """La fenêtre de l'emprise, lue en pleine résolution."""
 
 
 class PystacCatalogue:  # couvert par les tests reseau
@@ -417,6 +417,7 @@ def tiff_magic(href: str, token: SecretStr | None) -> str:
     requete = _requete_de_controle(href, token)
     ouvreur = urllib.request.build_opener(_Redirections)
     code_refus: int | None = None
+    statut, genre, debut, finale = 0, "", b"", href
     try:
         with ouvreur.open(requete, timeout=TIMEOUT) as reponse:
             statut = int(reponse.status)

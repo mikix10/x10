@@ -8,6 +8,7 @@ annonce un accès restreint.
 
 from __future__ import annotations
 
+import urllib.parse
 from pathlib import Path
 
 import numpy as np
@@ -106,7 +107,8 @@ class FauxTransport:
         self.listes.append(url)
         if any(url.startswith(noaa_goes.ORIGINS[o]) for o in self.en_panne):
             raise ConnectionError("hébergeur en panne")
-        balise = "Name" if "blob.core.windows.net" in url else "Key"
+        azure = urllib.parse.urlsplit(url).hostname == "goeseuwest.blob.core.windows.net"
+        balise = "Name" if azure else "Key"
         return (
             f"<R><{balise}>{AUTRE}</{balise}><{balise}>{CLE}</{balise}>"
             f"<{balise}>{TARDIVE}</{balise}></R>"

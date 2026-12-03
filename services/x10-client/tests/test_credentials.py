@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from datetime import UTC, datetime
 
 import pytest
@@ -533,7 +534,7 @@ def test_une_echeance_hostile_rend_none_et_ne_leve_pas(exp: float) -> None:
     `datetime`, et la trace gardait le jeton entier dans ses variables."""
     from x10_client.credentials import token_expiry
 
-    jeton = _jwt(exp) if exp == exp and abs(exp) != float("inf") else _jwt_brut(exp)
+    jeton = _jwt_brut(exp) if math.isnan(exp) or math.isinf(exp) else _jwt(exp)
     assert token_expiry(SecretStr(jeton)) is None
 
 

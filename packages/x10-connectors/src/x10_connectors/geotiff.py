@@ -164,9 +164,7 @@ def assess(
     # **Une valeur codée exige une échelle**, pas seulement une déclaration :
     # un décalage seul laisserait sortir des comptes bruts sous un nom de
     # réflectance (relecture du 01/12/2026, C1).
-    echelle_declaree = (fichier_declare and file_scale != 1.0) or (
-        cat_scale is not None and cat_scale != 1.0
-    )
+    echelle_declaree = file_scale != 1.0 or (cat_scale is not None and cat_scale != 1.0)
 
     if requise and not echelle_declaree:
         decision: Radiometry = "undeclared"

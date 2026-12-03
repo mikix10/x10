@@ -104,9 +104,11 @@ class NoaaGoesError(RuntimeError):
 class Transport(Protocol):
     """Accès HTTP. Un protocole : les tests le substituent."""
 
-    def lire(self, url: str) -> bytes: ...
+    def lire(self, url: str) -> bytes:
+        """Le corps d'une réponse, entier."""
 
-    def telecharger(self, url: str, target: Path, ceiling: int) -> int: ...
+    def telecharger(self, url: str, target: Path, ceiling: int) -> int:
+        """Écrit le fichier, borné, et rend le nombre d'octets reçus."""
 
 
 class TransportHttp:  # couvert par les tests reseau
