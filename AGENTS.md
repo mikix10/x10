@@ -163,6 +163,25 @@ global : on lit alors quelles bibliothèques ne sont pas typées, au lieu d'un
 affaissement silencieux. Forme exacte :
 [socle-et-paquetage](docs/socle-et-paquetage.md).
 
+### Le plan change dans le commit qui le dément
+
+Un changement qui ferme une propriété, en ouvre une, ou rend fausse une
+ligne de [PLAN.md](PLAN.md) **met `PLAN.md` à jour dans le même commit**.
+Pas dans le suivant, pas sur demande.
+
+**Pourquoi le même.** Un plan corrigé plus tard est un plan faux entre les
+deux, et c'est exactement l'intervalle où quelqu'un le lit. Deux cas
+mesurés : la demande qui a apporté les chaînes d'imagerie a mis à jour
+`README.md` et `PLAN.md` mais **pas** `AGENTS.md`, qui a annoncé « deux
+connecteurs réels » alors qu'il y en avait six ; et `deploy/job.yaml` a
+épinglé dix jours durant une empreinte que personne ne renseignait, sans
+que rien ne le dise.
+
+**Ce que cela couvre** : l'état d'une phase, une case à cocher, une
+propriété de la phase 7, et tout chiffre que le changement dément. Ce qui
+se mesure se régénère plutôt que se recopier — voir les références
+engendrées de `workspace-tests/`.
+
 ## Les principes qui gouvernent
 
 Onze critères tranchent ce qu'aucune note de `docs/` ne couvre, et **leur

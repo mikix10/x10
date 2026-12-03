@@ -174,6 +174,23 @@ La configuration concrète — valeurs, chemin de clé, commandes à rejouer sur
 
 `X10 Team` reste la mention générique et impersonnelle de `LICENSE` et du champ `authors` des `pyproject.toml`. Ne pas y substituer une identité nominative.
 
+## 5 bis. Le plan dit-il encore vrai ?
+
+**Avant de rédiger le message**, se demander ce que ce changement dément.
+
+- une case de [PLAN.md](../../../PLAN.md) devient cochée, ou cesse de l'être ;
+- une propriété de la phase 7 change de camp ;
+- un chiffre de la prose est démenti — le régénérer, ne pas le recopier ;
+- l'état d'une phase n'est plus celui qu'elle annonce.
+
+**Le plan entre dans le même commit, jamais dans le suivant.** La règle et
+ses deux cas mesurés sont dans `AGENTS.md`, « Le plan change dans le commit
+qui le dément ».
+
+Rien ne l'outille : aucun contrôle ne sait juger qu'une propriété a bougé.
+C'est pour cela que la question se pose **ici**, au seul moment où elle est
+encore gratuite.
+
 ## 6. Soumettre pour relecture
 
 Afficher dans la réponse, **avant toute exécution** :

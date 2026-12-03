@@ -135,10 +135,65 @@ Six membres autonomes, versionnés, typés et publiables :
 - [ ] Configuration ReadTheDocs, avec `/fr/` et `/en/`
 - [ ] Références d'API et exemples d'usage
 
-## Phase 7 — Infrastructure future — **non commencée**
+## Phase 7 — Déploiement — **en cours**
 
-- [ ] Dockerfiles
-- [ ] Manifestes Kubernetes
+- [x] `Dockerfile` à base épinglée par empreinte, construit en intégration
+      continue à la demande ; rien n'est publié
+- [x] Manifeste de tâche **applicable** : il installe depuis le dépôt à une
+      révision épinglée, racine en lecture seule, utilisateur non privilégié
+- [x] Le journal des exécutions survit au conteneur — un objet par
+      exécution, sur disque ou sur magasin d'objets
+- [ ] La révision qui a produit un fichier se lit dans son compte rendu
+- [ ] Une acquisition programmée par source, dont la cadence est déclarée
+      **dans le dépôt** et non dans un seul manifeste
+- [ ] Un échec se signale sans qu'on le cherche
+- [ ] Le déploiement se rejoue depuis le dépôt plus une commande
+
+### Treize propriétés, et chacune nomme ce qui la réfute
+
+*Un objectif qui ne peut pas échouer ne mesure rien.* Ces propriétés
+décrivent **ce que le dépôt doit savoir faire**, sans nommer de cible : la
+même liste vaut pour quiconque déploie X10.
+
+| | Propriété | Réfutée si |
+|---|---|---|
+| **D1** | tout fichier produit nomme la révision qui l'a produit | devant un fichier, on ne peut pas dire quel commit l'a écrit |
+| **D2** | une fusion atteint la plateforme sans geste depuis un poste | il faut lancer une commande pour qu'un changement prenne effet |
+| **D3** | chaque source a une acquisition programmée dont la cadence est déclarée | une source s'acquiert à la main, ou sa cadence n'est écrite nulle part |
+| **D4** | un échec se signale sans qu'on le cherche | une exécution échouée passe un cycle complet sans que rien ne la désigne |
+| **D5** | la chaîne refuse de partir plutôt que de produire à moitié | un objet partiel subsiste après une interruption de transfert |
+| **D6** | l'emplacement d'un fichier se dérive de ce qu'il contient | il faut un index tenu à la main pour le retrouver |
+| **D7** | tout fichier produit porte une empreinte, et le compte rendu la même | on ne peut pas rapprocher un compte rendu d'un fichier |
+| **D8** | `observe()` a de la matière au-delà de la rétention des journaux | la disponibilité d'il y a trente jours est inconnaissable |
+| **D9** | rien n'est lisible de l'extérieur sans une ligne qui le décide | un objet se lit anonymement sans qu'aucune décision ne le prévoie |
+| **D10** | ce qui est diffusé porte sa licence, son attribution et sa provenance | un fichier diffusé ne satisfait pas la clause d'attribution de sa source |
+| **D11** | le déploiement se rejoue depuis le dépôt plus une commande | après destruction et rejeu, un objet manque ou diffère |
+| **D12** | l'automate ne lit aucun secret et ne supprime rien | ses droits répondent oui à `get secrets` ou à `delete` |
+| **D13** | aucun identifiant durable ne vit hors d'un coffre, et sa rotation est une commande | une clé se retrouve recopiée dans un fichier ou un journal |
+
+**Quatre sont tenues par le dépôt et éprouvées de bout en bout** : `D5`,
+`D6`, `D7`, `D8`. Les autres sont ouvertes, et les lots ci-dessous disent
+dans quel ordre elles tombent.
+
+> **L'état de ces propriétés sur un déploiement donné ne s'écrit pas ici.**
+> Une page publique qui tient le relevé des défenses d'un système en
+> exploitation renseigne qui le voudrait. Le dépôt décrit ce qu'il sait
+> faire ; ce qu'une installation tient à un instant donné appartient à son
+> exploitant.
+
+### Les lots, et ce que chacun ferme
+
+| | Lot | Ferme | Réfuté si |
+|---|---|---|---|
+| **1** | **La traçabilité d'une sortie** — la révision entre dans le compte rendu | `D1` | la révision ne peut être connue du processus sans appel à `git`, donc indisponible en conteneur |
+| **2** | **La collecte programmée** — un manifeste par source, la cadence déclarée dans le dépôt, et un échec qui se signale | `D3`, `D4` | la cadence juste d'une source ne se déduit d'aucune mesure : il manque alors un relevé de fréquence de publication |
+| **3** | **La livraison continue** — synchroniser depuis le dépôt, puis détruire et rejouer | `D2`, `D11` | le compte de service du contrôleur ne peut pas déployer sous les droits de l'exploitant |
+| **4** | **L'attribution** — ce qui sort porte sa licence et sa provenance | `D10` | une clause d'attribution ne peut pas se porter dans le format de sortie |
+
+**Le lot 4 précède toute publication**, et c'est la seule dépendance dure
+de la liste : diffuser un paquet dont les sorties ne satisfont pas la
+clause d'attribution de leur source aggraverait le défaut au lieu de le
+corriger.
 
 ## Critères de réussite
 
