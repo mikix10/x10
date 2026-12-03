@@ -42,6 +42,7 @@ from x10_connectors import (
     noaa_goes,
 )
 from x10_connectors.contract import Divergence, Divergences, output_contract
+from x10_connectors.observability import redact
 from x10_connectors.stac import StacRequest
 from x10_models import Retrieval
 from x10_storage import StorageAdapter
@@ -444,7 +445,14 @@ class Session:
             acquisition = ConnectorResult(
                 source=connector.source_name,
                 outcome="failure",
-                message=f"{type(error).__name__}: {error}",
+                # Rédigé deux fois, comme le journal : la chaîne de requête des URL,
+                # et toute valeur d'identifiant connue. Le message part au journal
+                # et au compte rendu, quel que soit le connecteur qui a levé.
+                message=str(
+                    self.credentials.redactor().scrub(
+                        f"{type(error).__name__}: {redact(str(error))}"
+                    )
+                ),
                 run_id=str(uuid.uuid4()),
                 started_at=started,
                 duration_ns=time.perf_counter_ns() - start,
@@ -469,7 +477,7 @@ class Session:
     # --- La redondance comme contrôle ----------------------------------------
 
     def cross_check(
-        self, request: StacRequest, origins: tuple[str, str]
+        self, request: StacRequest, origins: tuple[str, str], *, share: float = 0.01
     ) -> dict[str, tuple[Divergences, tuple[crosscheck.FieldComparison, ...]]]:
         """Lit la même requête chez deux origines, et compare bande par bande.
 
@@ -481,6 +489,14 @@ class Session:
         Rend, par bande, les écarts classés et leurs chiffres. **Ne décide
         rien** : refuser ou annoter une donnée quand deux origines divergent
         est la politique de l'intégrateur.
+
+        `share` est cette politique, en partie : la part de pixels en
+        désaccord qui fait une rupture. **Un pour cent par défaut, à fournir
+        par l'appelant** — le paquet n'en fixe aucune. Mesuré le 03/12/2026, à la
+        tolérance d'un pas de quantification, il sépare la terre (176 pixels sur
+        306 304, 0,06 %) de la côte écrêtée (100 %), sans prétendre être un
+        seuil universel. La tolérance par pixel, elle,
+        se déduit du pas de quantification que chaque fichier déclare.
         """
         import dataclasses
 
@@ -500,7 +516,7 @@ class Session:
             jeux.append(par_bande)
         reference, observe = jeux
         comparaisons = {
-            nom: crosscheck.compare_fields(reference[nom], observe[nom])
+            nom: crosscheck.compare_fields(reference[nom], observe[nom], share=share)
             for nom in sorted(set(reference) & set(observe))
         }
         # Une bande servie par une seule origine est une rupture, pas un oubli.

@@ -72,9 +72,11 @@ les trois premières.
 | **GOES-19 ABI L2** — `noaa_goes` | listage de compartiment, trois hébergeurs, sans compte | netCDF déjà CF, projection géostationnaire, redondance **exacte** | 273,3 K au canal 13 ; même SHA-256 chez les trois | complet ; mention de licence trompeuse gardée à côté |
 
 **La redondance comme contrôle** (`crosscheck`) : sur la même requête, les
-deux collections Sentinel-2 concordent sur terre (40 pixels sur 306 304 en
-désaccord, bords d'eau) et sont en **rupture** sur la côte (100 % des
-607 046 pixels, jusqu'à 0,025). Le constat du 30/11, fait à la main, est
+deux collections Sentinel-2 concordent sur terre (176 pixels sur 306 304 en
+désaccord à un pas de quantification près, soit 0,06 %) et sont en
+**rupture** sur la côte (100 % des 607 046 pixels, jusqu'à 0,025). Mesuré le
+03/12/2026 ; la première mesure, à une tolérance fixe de 0,005, comptait
+40 pixels sur terre. Le constat du 30/11, fait à la main, est
 devenu un contrôle.
 
 ## Ce que la mise en œuvre dit de X10
@@ -154,3 +156,5 @@ seule et ce qui vaut pour X10.
 | I-35 | Les coordonnées géostationnaires sortent en **angles de balayage** (`projection_x_angular_coordinate`, `rad`), et non sous le nom que porte le fichier | recopier `projection_x_coordinate` en radians | un consommateur ne se trompe plus d'un facteur 35 786 km ; noms vérifiés au tableau CF | oui — un nom standard engage son unité, même hors des grandeurs |
 | I-36 | Une origine qui exige un jeton **échoue avant toute requête** si aucun n'est fourni | laisser le producteur refuser | le refus est nommé (`MissingTokenError`) au lieu de se lire comme une page HTML | oui — toute source authentifiée |
 | I-37 | L'**échéance d'un jeton se lit dans le jeton** : un jeton expiré est refusé avant toute requête, et l'approche de l'échéance (7 jours) se signale | laisser le producteur refuser | après le 30/01/2027, l'échec se nommera `ExpiredCredential` et non « pas un TIFF » | oui — tout jeton porteur d'une échéance |
+| I-38 | La **tolérance** d'une comparaison se déduit du **pas de quantification** que chaque fichier déclare ; la **part** de pixels en désaccord est une politique, fournie par l'appelant (1 % par défaut dans `cross_check`) | une tolérance absolue de 0,005 et une part fixées dans le paquet | la tolérance vaut dans l'unité de la grandeur — réflectance, kelvin, mètre ; sans pas déclaré, la comparaison lève au lieu de supposer. Révise I-27 : le 0,005 était justifié par un « bruit radiométrique » non mesuré | oui — C6 : le paquet fournit le mécanisme, l'application la valeur |
+| I-39 | **GDAL ne détient jamais le jeton** : la redirection est résolue par le contrôle préalable, et GDAL lit l'adresse finale | poser le jeton dans la configuration GDAL | plus de redirection suivie par GDAL depuis un hôte authentifié ; une option GDAL globale au processus ne porte plus de secret | oui — tout accès authentifié par redirection signée |

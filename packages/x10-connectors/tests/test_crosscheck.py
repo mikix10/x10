@@ -27,7 +27,7 @@ def _ouvrir(chemin: Path):
 def test_la_terre_concorde_entre_les_deux_collections(tmp_path: Path) -> None:
     c1 = _ouvrir(granule(tmp_path / "c1.tif", terre_c1(), scale=0.0001, offset=-0.1))
     l2a = _ouvrir(granule(tmp_path / "l2a.tif", terre_l2a(), tags=TAGS_L2A))
-    ecarts, (chiffres,) = crosscheck.compare_fields(c1, l2a)
+    ecarts, (chiffres,) = crosscheck.compare_fields(c1, l2a, share=0.01)
     assert not ecarts
     assert chiffres.disagreeing == 0
     assert chiffres.max_difference == pytest.approx(0.0, abs=1e-6)
@@ -38,7 +38,7 @@ def test_l_eau_ecretee_est_une_rupture_nommee(tmp_path: Path) -> None:
     eau_c1 = np.array([[517, 700, 800], [950, 990, 1040]], dtype="uint16")
     c1 = _ouvrir(granule(tmp_path / "c1.tif", eau_c1, scale=0.0001, offset=-0.1))
     l2a = _ouvrir(granule(tmp_path / "l2a.tif", eau_l2a(), tags=TAGS_L2A))
-    ecarts, (chiffres,) = crosscheck.compare_fields(c1, l2a)
+    ecarts, (chiffres,) = crosscheck.compare_fields(c1, l2a, share=0.01)
     assert ecarts
     (rupture,) = ecarts.breaking_changes
     assert rupture.path == "values/red"
@@ -51,7 +51,7 @@ def test_une_grille_differente_est_une_rupture_sans_comparaison(tmp_path: Path) 
     b = _ouvrir(
         granule(tmp_path / "b.tif", terre_c1(), scale=0.0001, offset=-0.1, transform=decalee)
     )
-    ecarts, chiffres = crosscheck.compare_fields(a, b)
+    ecarts, chiffres = crosscheck.compare_fields(a, b, share=0.01)
     assert [d.path for d in ecarts.breaking_changes] == ["grid/red"]
     assert chiffres == ()
 
@@ -62,7 +62,7 @@ def test_un_masque_a_peine_different_se_signale_sans_rompre(tmp_path: Path) -> N
     trouee[0, 0] = 0
     a = _ouvrir(granule(tmp_path / "a.tif", pleine, scale=0.0001, offset=-0.1))
     b = _ouvrir(granule(tmp_path / "b.tif", trouee, scale=0.0001, offset=-0.1))
-    ecarts, _ = crosscheck.compare_fields(a, b)
+    ecarts, _ = crosscheck.compare_fields(a, b, share=0.01)
     assert not ecarts
     assert [d.path for d in ecarts.additions] == ["missing/red"]
 
@@ -72,5 +72,55 @@ def test_une_origine_vide_est_une_rupture(tmp_path: Path) -> None:
     a = _ouvrir(granule(tmp_path / "a.tif", terre_c1(), scale=0.0001, offset=-0.1))
     vide = np.zeros((2, 3), dtype="uint16")
     b = _ouvrir(granule(tmp_path / "b.tif", vide, scale=0.0001, offset=-0.1))
-    ecarts, _ = crosscheck.compare_fields(a, b)
+    ecarts, _ = crosscheck.compare_fields(a, b, share=0.01)
     assert [d.path for d in ecarts.breaking_changes] == ["coverage/red"]
+
+
+# --- La tolérance vient du fichier (révision du 03/12/2026) ------------------
+
+
+def test_la_tolerance_est_le_pas_de_quantification_declare(tmp_path: Path) -> None:
+    """Un pas d'écart est un arrondi ; deux pas sont un désaccord."""
+    base = np.full((10, 10), 1864, dtype="uint16")
+    un_pas = base.copy()
+    un_pas[0, :] += 1
+    deux_pas = base.copy()
+    deux_pas[0, :] += 2
+    ref = _ouvrir(granule(tmp_path / "ref.tif", base, scale=0.0001, offset=-0.1))
+    pres = _ouvrir(granule(tmp_path / "pres.tif", un_pas, scale=0.0001, offset=-0.1))
+    loin = _ouvrir(granule(tmp_path / "loin.tif", deux_pas, scale=0.0001, offset=-0.1))
+
+    _, (chiffres,) = crosscheck.compare_fields(ref, pres, share=0.01)
+    assert chiffres.tolerance == pytest.approx(0.0001)
+    assert chiffres.disagreeing == 0
+
+    ecarts, (chiffres,) = crosscheck.compare_fields(ref, loin, share=0.01)
+    assert chiffres.disagreeing == 10
+    assert [d.path for d in ecarts.breaking_changes] == ["values/red"]
+
+
+def test_la_part_est_celle_de_l_appelant(tmp_path: Path) -> None:
+    base = np.full((10, 10), 1864, dtype="uint16")
+    loin = base.copy()
+    loin[0, :] += 5
+    ref = _ouvrir(granule(tmp_path / "ref.tif", base, scale=0.0001, offset=-0.1))
+    obs = _ouvrir(granule(tmp_path / "obs.tif", loin, scale=0.0001, offset=-0.1))
+    assert crosscheck.compare_fields(ref, obs, share=0.01)[0]
+    assert not crosscheck.compare_fields(ref, obs, share=0.2)[0]
+
+
+def test_sans_pas_declare_ni_tolerance_la_comparaison_leve(tmp_path: Path) -> None:
+    altitude = {
+        "BAND": "elevation",
+        "STANDARD_NAME": "surface_altitude",
+        "UNITS": "m",
+        "REQUIRES_DECLARED_SCALE": "false",
+    }
+    donnees = np.array([[12.5, 30.0], [100.25, 3.0]], dtype="float32")
+    a = _ouvrir(granule(tmp_path / "a.tif", donnees, tags=altitude, nodata=None))
+    b = _ouvrir(granule(tmp_path / "b.tif", donnees, tags=altitude, nodata=None))
+    with pytest.raises(crosscheck.UndeclaredQuantizationError):
+        crosscheck.compare_fields(a, b, share=0.01)
+    ecarts, (chiffres,) = crosscheck.compare_fields(a, b, share=0.01, tolerance=0.5)
+    assert not ecarts
+    assert chiffres.tolerance == 0.5

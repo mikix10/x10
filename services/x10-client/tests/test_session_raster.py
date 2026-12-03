@@ -177,3 +177,33 @@ def test_un_jeton_expire_est_refuse_avant_toute_requete(
     )
     with pytest.raises(ExpiredCredential):
         session._connector(HlsL30Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",)))
+
+
+def test_le_message_d_echec_de_run_est_redige(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Relecture de sécurité du 03/12/2026 : le journal était rédigé, le
+    compte rendu de `run()` ne l'était pas."""
+    from x10_client import credentials as module
+
+    from x10_connectors import HlsL30Request
+    from x10_connectors.nasa_hls import HlsL30Connector
+
+    secret = "jeton-factice-assez-long-pour-etre-redige"
+
+    def lever(self: object) -> None:
+        raise RuntimeError(f"failed with {secret} at https://h.example/a.tif?Signature=abc")
+
+    monkeypatch.setitem(module.ENVIRONMENT, "earthdata", {"token": "X10_EARTHDATA_TOKEN"})
+    monkeypatch.setattr(HlsL30Connector, "fetch", lever)
+    session = Session.from_env(
+        {
+            "X10_DESTINATION": str(tmp_path),
+            "X10_JOURNAL": str(tmp_path / "journal"),
+            "X10_EARTHDATA_TOKEN": secret,
+        }
+    )
+    rapport = session.run(HlsL30Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",)))
+    assert rapport.acquisition.outcome == "failure"
+    assert secret not in rapport.acquisition.message
+    assert "Signature=abc" not in rapport.acquisition.message

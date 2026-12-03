@@ -258,6 +258,9 @@ class _Reponse(io.BytesIO):
     def __exit__(self, *args: object) -> None:
         return None
 
+    def geturl(self) -> str:
+        return "https://signee.example/a.tif?Signature=x"
+
 
 class _Ouvreur:
     def __init__(self, reponse: _Reponse) -> None:
@@ -378,13 +381,71 @@ def test_chaque_bande_declaree_emet_un_nom_de_la_table_cf() -> None:
         assert bande.units == CF_IMAGERY[bande.standard_name]
 
 
-@pytest.mark.parametrize("authentifie", [False, True])
-def test_l_environnement_gdal_s_ouvre_sans_reseau(authentifie: bool) -> None:
-    """Un type d'option refusé par `rasterio` ne s'était vu qu'au premier accès réel."""
+def test_l_environnement_gdal_s_ouvre_sans_reseau_et_sans_jeton() -> None:
+    """Un type d'option refusé par `rasterio` ne s'était vu qu'au premier accès réel ;
+    et depuis le 03/12/2026, aucune option GDAL ne porte plus le jeton."""
+    import rasterio
     from pydantic import SecretStr
 
-    with stac.GdalReader(SecretStr("jeton-factice"))._environnement(authentifie):
-        pass
+    with stac.GdalReader(SecretStr("jeton-factice"))._environnement():
+        options = rasterio.env.getenv()
+    assert "GDAL_HTTP_BEARER" not in options
+    assert "jeton-factice" not in repr(options)
+
+
+def test_gdal_lit_l_adresse_finale_sans_jamais_recevoir_le_jeton(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Relecture de sécurité du 03/12/2026 : GDAL ne suit plus de redirection
+    d'un hôte authentifié, et ne détient jamais l'identifiant."""
+    import rasterio
+    from pydantic import SecretStr
+
+    vu: dict[str, object] = {}
+    monkeypatch.setattr(
+        stac, "tiff_magic", lambda href, entetes: "https://signee.example/final.tif?Signature=x"
+    )
+
+    def ouvrir(chemin: str, **_: object) -> None:
+        vu["chemin"] = chemin
+        vu["options"] = repr(rasterio.env.getenv())
+        raise RuntimeError("arrêt du test")
+
+    monkeypatch.setattr(rasterio, "open", ouvrir)
+    with pytest.raises(RuntimeError, match="arrêt"):
+        stac.GdalReader(SecretStr("jeton-factice")).read(
+            "https://depart.example/a.tif", BBOX, max_pixels=10, authenticated=True
+        )
+    assert vu["chemin"] == "https://signee.example/final.tif?Signature=x"
+    assert "jeton-factice" not in str(vu["options"])
+
+
+def test_le_lecteur_refuse_d_etre_serialise() -> None:
+    import pickle
+
+    from pydantic import SecretStr
+
+    with pytest.raises(TypeError, match="must not be pickled"):
+        pickle.dumps(stac.GdalReader(SecretStr("jeton-factice")))
+
+
+def test_un_refus_http_ne_garde_pas_l_url_signee_en_contexte(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.error
+    from email.message import Message
+
+    class Refus:
+        def open(self, *a: object, **k: object) -> object:
+            raise urllib.error.HTTPError(
+                "https://signee.example/a.tif?A-userid=quelquun", 403, "Forbidden", Message(), None
+            )
+
+    monkeypatch.setattr(stac.urllib.request, "build_opener", lambda *a: Refus())
+    with pytest.raises(stac.NotATiffError) as erreur:
+        stac.tiff_magic("https://depart.example/a.tif", {})
+    assert erreur.value.__context__ is None
+    assert "A-userid" not in str(erreur.value)
 
 
 def test_le_relief_reecrit_l_adresse_s3_et_la_lit_en_https(tmp_path: Path) -> None:
@@ -485,3 +546,18 @@ def test_une_cle_s3_avec_requete_est_refusee() -> None:
     )
     with pytest.raises(stac.UntrustedHrefError):
         stac._https("s3://seau/a.tif?versionId=1", origine)
+
+
+def test_le_jeton_est_retire_sur_un_passage_en_http_d_un_meme_hote() -> None:
+    """Le passage en `http` est refusé avant même la question du jeton."""
+    with pytest.raises(stac.UntrustedHrefError):
+        _rediriger("http://depart.example/a.tif")
+
+
+def test_le_jeton_reste_sur_une_redirection_vers_la_meme_origine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(stac.socket, "getaddrinfo", lambda h, p: [(0, 0, 0, "", ("8.8.8.8", p))])
+    suivante = _rediriger("https://depart.example/autre.tif")
+    assert suivante is not None
+    assert suivante.has_header("Authorization")

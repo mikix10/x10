@@ -29,14 +29,27 @@ from .netcdf_cf import CRS_VARIABLE
 if TYPE_CHECKING:  # pragma: no cover
     import xarray as xr
 
-#: Écart absolu au-delà duquel deux valeurs d'un pixel sont en désaccord. En
-#: réflectance, 0,005 est l'ordre du bruit radiométrique ; les deux
-#: collections Sentinel-2 concordent à 1e-6 sur terre.
-DEFAULT_TOLERANCE = 0.005
 
-#: Part des pixels communs en désaccord au-delà de laquelle la divergence est
-#: une rupture. Un pour cent laisse passer un arrondi, pas une eau écrêtée.
-DEFAULT_SHARE = 0.01
+class UndeclaredQuantizationError(ValueError):
+    """Aucune tolérance ne se déduit : ni pas de quantification, ni valeur fournie."""
+
+
+def quantization_step(variable: xr.DataArray) -> float | None:
+    """Le pas de quantification que le fichier déclarait pour cette grandeur.
+
+    C'est l'échelle appliquée à la normalisation (`x10_scale_applied`) : deux
+    valeurs codées voisines diffèrent d'exactement ce pas une fois converties.
+    Une échelle de 1 n'est pas un pas déclaré — c'est l'absence d'échelle — et
+    rend `None`.
+    """
+    echelle = variable.attrs.get("x10_scale_applied")
+    if echelle is None:
+        return None
+    try:
+        pas = abs(float(echelle))
+    except (TypeError, ValueError):
+        return None
+    return pas if pas not in (0.0, 1.0) else None
 
 
 @dataclass(frozen=True)
@@ -44,6 +57,9 @@ class FieldComparison:
     """Ce que deux origines rendent d'une même grandeur, en chiffres."""
 
     variable: str
+    #: L'écart toléré pour cette grandeur, et d'où il vient : il est rendu
+    #: pour que le chiffre de désaccord se lise avec son seuil.
+    tolerance: float
     common_pixels: int
     disagreeing: int
     median_difference: float | None
@@ -58,14 +74,26 @@ def compare_fields(
     reference: xr.Dataset,
     observed: xr.Dataset,
     *,
-    tolerance: float = DEFAULT_TOLERANCE,
-    share: float = DEFAULT_SHARE,
+    share: float,
+    tolerance: float | None = None,
 ) -> tuple[Divergences, tuple[FieldComparison, ...]]:
     """Compare deux jeux normalisés de même grandeur, pixel à pixel.
 
     Les grilles doivent coïncider : deux origines d'un même jeu servent la
     même tuile, et une grille différente est déjà une rupture — on ne
     rééchantillonne pas pour comparer, ce serait comparer notre traitement.
+
+    **Deux seuils, deux natures** (révision du 03/12/2026) :
+
+    - `tolerance`, l'écart au-delà duquel un pixel est en désaccord, **se
+      déduit du fichier** : deux origines d'un même produit concordent à un
+      pas de quantification près, et ce pas est l'échelle que le fichier
+      déclarait. Il vaut dans l'unité de la grandeur — réflectance, kelvin,
+      mètre. Une valeur fournie l'emporte ; sans pas déclaré ni valeur
+      fournie, la comparaison **lève** plutôt que de supposer un seuil.
+    - `share`, la part de pixels en désaccord qui fait une rupture, est une
+      **politique** : elle appartient à l'appelant, et le paquet n'en fixe
+      aucune.
     """
     import numpy as np
 
@@ -101,6 +129,12 @@ def compare_fields(
                 )
             )
             continue
+        pas = [p for p in (quantization_step(a), quantization_step(b)) if p is not None]
+        seuil = tolerance if tolerance is not None else (max(pas) if pas else None)
+        if seuil is None:
+            raise UndeclaredQuantizationError(
+                f"{nom}: no quantization step is declared by either file; pass a tolerance."
+            )
         va, vb = a.values, b.values
         communs = ~np.isnan(va) & ~np.isnan(vb)
         manquants = int((np.isnan(va) != np.isnan(vb)).sum())
@@ -116,8 +150,10 @@ def compare_fields(
         ecarts = np.abs(va[communs] - vb[communs])
         comparaison = FieldComparison(
             variable=nom,
+            tolerance=seuil,
             common_pixels=int(communs.sum()),
-            disagreeing=int((ecarts > tolerance).sum()),
+            # Strictement au-delà du pas : un écart d'un pas est un arrondi.
+            disagreeing=int((ecarts > seuil * (1 + 1e-6)).sum()),
             median_difference=float(np.median(ecarts)) if ecarts.size else None,
             max_difference=float(ecarts.max()) if ecarts.size else None,
         )
@@ -140,7 +176,7 @@ def compare_fields(
                 Divergence(
                     category="breaking",
                     path=f"values/{nom}",
-                    reference=f"tolerance {tolerance}",
+                    reference=f"tolerance {seuil}, share {share}",
                     observed=(
                         f"{comparaison.share:.1%} of {comparaison.common_pixels} pixels differ, "
                         f"up to {comparaison.max_difference:.4f}"
@@ -155,8 +191,8 @@ def compare_fields(
 
 
 __all__ = [
-    "DEFAULT_SHARE",
-    "DEFAULT_TOLERANCE",
     "FieldComparison",
+    "UndeclaredQuantizationError",
     "compare_fields",
+    "quantization_step",
 ]

@@ -383,46 +383,61 @@ class _Redirections(urllib.request.HTTPRedirectHandler):
         return suivante
 
 
-def tiff_magic(href: str, headers: Mapping[str, str]) -> None:
-    """Vérifie que l'adresse sert un TIFF, **avant** de la confier à GDAL.
+def tiff_magic(href: str, headers: Mapping[str, str]) -> str:
+    """Vérifie que l'adresse sert un TIFF, et rend l'adresse **finale**.
 
     GDAL rapporte un refus d'accès comme un « format non reconnu »
     (X10-DIV-0026), et un hôte répond `200` avec une page HTML
     (X10-DIV-0023). Huit octets disent ce qui est servi.
 
-    **Les redirections sont contrôlées ici**, et c'est le seul endroit où
-    elles peuvent l'être : GDAL suit les siennes sans nous consulter. Le
-    contrôle parcourt la même chaîne juste avant, ce qui laisse une fenêtre
-    entre les deux lectures — limite assumée et écrite.
+    **Les redirections sont résolues ici, et seulement ici.** L'adresse
+    rendue est celle où la chaîne aboutit — l'URL signée de la NASA, par
+    exemple —, que GDAL lira **sans jeton** : il ne suit alors plus aucune
+    redirection d'un hôte authentifié, et ne détient jamais l'identifiant
+    (relecture de sécurité du 03/12/2026).
     """
     requete = urllib.request.Request(href, headers={**headers, "Range": "bytes=0-7"})
     ouvreur = urllib.request.build_opener(_Redirections)
+    code_refus: int | None = None
     try:
         with ouvreur.open(requete, timeout=TIMEOUT) as reponse:
             statut = int(reponse.status)
             genre = reponse.headers.get("Content-Type", "")
             debut = reponse.read(8)
+            finale = str(reponse.geturl())
     except urllib.error.HTTPError as erreur:
+        code_refus = int(erreur.code)
+    if code_refus is not None:
+        # Levée **hors** du bloc `except` : l'erreur HTTP, qui porte l'URL
+        # signée, ne reste pas attachée en `__context__`.
         raise NotATiffError(
-            f"HTTP {erreur.code} for {_sans_requete(href)!r}: access refused or missing."
-        ) from None
+            f"HTTP {code_refus} for {_sans_requete(href)!r}: access refused or missing."
+        )
     if debut[:4] not in TIFF_MAGIC:
         raise NotATiffError(
             f"HTTP {statut} with {genre!r} for {_sans_requete(href)!r}: not a TIFF "
             f"(first bytes {debut[:4]!r})."
         )
+    return finale
 
 
 class GdalReader:  # couvert par les tests reseau
     """Lecture d'une fenêtre par GDAL, à distance, en pleine résolution.
 
     Le jeton éventuel voyage en en-tête `Authorization: Bearer`, jamais dans
-    l'URL ; il est reçu de l'appelant — le connecteur ne lit pas
-    l'environnement.
+    l'URL, et **seulement dans la requête de contrôle** : `tiff_magic` résout
+    la redirection, et GDAL lit l'adresse finale sans jeton. Une option GDAL
+    est globale au processus ; n'y jamais poser le jeton évite qu'une autre
+    lecture concurrente l'emporte. Le jeton est reçu de l'appelant — le
+    connecteur ne lit pas l'environnement.
     """
 
     def __init__(self, token: SecretStr | None = None) -> None:
         self._token = token
+
+    def __reduce__(self) -> str | tuple[object, ...]:
+        """Interdit la sérialisation binaire : ses octets porteraient le jeton."""
+        raise TypeError(f"{type(self).__name__} must not be pickled: it holds a token.")
 
     def headers(self, authenticated: bool) -> dict[str, str]:
         if self._token is None or not authenticated:
@@ -430,14 +445,10 @@ class GdalReader:  # couvert par les tests reseau
         return {"Authorization": f"Bearer {self._token.get_secret_value()}"}
 
     @contextmanager
-    def _environnement(self, authenticated: bool) -> Iterator[None]:
+    def _environnement(self) -> Iterator[None]:
         import rasterio
 
-        options = dict(GDAL_OPTIONS)
-        if self._token is not None and authenticated:
-            options["GDAL_HTTP_AUTH"] = "BEARER"
-            options["GDAL_HTTP_BEARER"] = self._token.get_secret_value()
-        with rasterio.Env(**options):
+        with rasterio.Env(**GDAL_OPTIONS):
             yield
 
     def read(
@@ -453,8 +464,8 @@ class GdalReader:  # couvert par les tests reseau
         from rasterio.warp import transform_bounds
         from rasterio.windows import Window, from_bounds
 
-        tiff_magic(href, self.headers(authenticated))
-        with self._environnement(authenticated), rasterio.open(href, driver="GTiff") as src:
+        finale = tiff_magic(href, self.headers(authenticated))
+        with self._environnement(), rasterio.open(finale, driver="GTiff") as src:
             if src.crs is None:
                 raise StacError(f"No CRS in {_sans_requete(href)!r}.")
             hauteur_bloc, largeur_bloc = src.block_shapes[0]
