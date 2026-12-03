@@ -274,6 +274,11 @@ class Registry(BaseModel):
         records = []
         for entry in self.entries:
             jeu = entry.dataset
+            # Records veut un identifiant SPDX unique, ou `other` quand la
+            # ressource n'en a pas un seul. Chez nous la licence est portée
+            # par origine : chaque lien garde donc la sienne, et l'écart
+            # entre origines reste lisible au lieu d'être tranché.
+            licences = {d.license for d in entry.distributions}
             records.append(
                 {
                     "id": jeu.identifier,
@@ -290,6 +295,7 @@ class Registry(BaseModel):
                         "keywords": sorted(
                             v.standard_name for v in jeu.variables if v.standard_name
                         ),
+                        "license": licences.pop() if len(licences) == 1 else "other",
                     },
                     "links": [
                         {
@@ -297,6 +303,7 @@ class Registry(BaseModel):
                             "rel": "item",
                             "type": d.media_type,
                             "title": d.origin,
+                            "license": d.license,
                         }
                         for d in entry.resolution_order()
                     ],

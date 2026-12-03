@@ -224,6 +224,26 @@ def test_l_export_rend_des_enregistrements_ogc_api_records(registre):
     assert json.dumps(records)  # serialisable tel quel
 
 
+def test_l_export_porte_la_licence_de_chaque_origine(registre):
+    """Toute donnée exposée porte sa licence ; ici, au jeu et à chaque lien."""
+    for r in registre.to_records():
+        assert r["properties"]["license"]
+        assert all(lien["license"] for lien in r["links"])
+
+
+def test_des_origines_sous_licences_differentes_donnent_other(registre):
+    """L'écart n'est pas tranché au profit d'une origine : chaque lien garde la sienne."""
+    entree = registre.entries[0]
+    premiere, *_ = entree.distributions
+    autre = premiere.model_copy(update={"origin": "miroir", "license": "CC0-1.0"})
+    melange = Registry(
+        entries=(entree.model_copy(update={"distributions": (*entree.distributions, autre)}),)
+    )
+    [record] = melange.to_records()
+    assert record["properties"]["license"] == "other"
+    assert {lien["license"] for lien in record["links"]} == {premiere.license, "CC0-1.0"}
+
+
 def test_l_export_liste_les_grandeurs_en_mots_cles(registre):
     record = next(r for r in registre.to_records() if r["id"] == "long")
     assert record["properties"]["keywords"] == ["air_temperature", "wind_speed"]
