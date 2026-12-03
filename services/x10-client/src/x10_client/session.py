@@ -185,6 +185,10 @@ class Session:
         module = importlib.import_module(factory.__module__)
         if (requis := getattr(module, "CREDENTIAL", None)) is not None:
             emetteur, part = requis
+            # Un jeton expiré est refusé **ici**, avant toute requête : c'est
+            # une erreur de configuration de l'appelant, pas une défaillance du
+            # producteur, et `run()` ne l'inscrit donc pas à sa disponibilité.
+            self.credentials.check_expiry(emetteur, part)
             extra["token"] = self.credentials.get(emetteur, part)
         return factory(self.settings.destination, request, **extra)
 

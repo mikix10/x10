@@ -156,3 +156,24 @@ def test_la_comparaison_refuse_plusieurs_prises_de_vue(session: Session) -> None
             Sentinel2Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",), max_items=2),
             ("earth-search-c1", "earth-search-l2a"),
         )
+
+
+def test_un_jeton_expire_est_refuse_avant_toute_requete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sans ce refus, la NASA redirige vers sa page de connexion (X10-DIV-0026)."""
+    import base64
+    import json
+
+    from x10_client import credentials as module
+    from x10_client.credentials import ExpiredCredential
+
+    from x10_connectors import HlsL30Request
+
+    charge = base64.urlsafe_b64encode(json.dumps({"exp": 1_000_000_000}).encode()).decode()
+    monkeypatch.setitem(module.ENVIRONMENT, "earthdata", {"token": "X10_EARTHDATA_TOKEN"})
+    session = Session.from_env(
+        {"X10_DESTINATION": str(tmp_path), "X10_EARTHDATA_TOKEN": f"e30.{charge}.sig"}
+    )
+    with pytest.raises(ExpiredCredential):
+        session._connector(HlsL30Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",)))
