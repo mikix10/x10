@@ -108,9 +108,10 @@ def test_le_resume_nomme_ce_qui_manque():
     assert "partial" in summary
 
 
-def test_le_resume_nomme_la_cause_d_un_echec_d_acquisition():
+@pytest.mark.parametrize("outcome", ["failure", "unknown"])
+def test_le_resume_nomme_la_cause_d_un_echec_d_acquisition(outcome: str):
     """Un échec sans cause à l'écran renvoie chercher dans le compte rendu JSON."""
-    acquisition = _acquisition("failure", size_bytes=0).model_copy(
+    acquisition = _acquisition(outcome, size_bytes=0).model_copy(
         update={"message": "EcmwfIfsError: The official client is missing."}
     )
     report = PipelineReport(
@@ -120,8 +121,10 @@ def test_le_resume_nomme_la_cause_d_un_echec_d_acquisition():
 
 
 def test_le_resume_d_un_succes_ne_porte_pas_de_cause():
+    """Un succès porte aussi un message ; c'est l'issue qui décide, pas sa présence."""
+    acquisition = _acquisition().model_copy(update={"message": "3 GRIB2 message(s) retrieved"})
     report = PipelineReport(
-        source="s", run_id="r1", started_at=datetime.now(UTC), acquisition=_acquisition()
+        source="s", run_id="r1", started_at=datetime.now(UTC), acquisition=acquisition
     )
     assert "cause" not in report.summary()
 

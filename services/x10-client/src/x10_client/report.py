@@ -297,7 +297,7 @@ class PipelineReport(BaseModel):
             f"{self.acquisition.bytes_downloaded / 1024 / 1024:.1f} Mio acquis"
         ]
         # Le journal sur la sortie d'erreur ne porte que le message, sans ses
-        # champs : sans cette ligne, la cause n'existait qu'au compte rendu JSON.
+        # champs : la cause n'est ailleurs qu'au compte rendu JSON.
         if self.acquisition.outcome != "success" and self.acquisition.message:
             lignes.append(f"  cause : {self.acquisition.message}")
         for g in self.granules:
