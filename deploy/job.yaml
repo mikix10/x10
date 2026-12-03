@@ -1,16 +1,23 @@
-# Verification de deploiement X10 -- tache ponctuelle.
+# Collecte X10 -- tache ponctuelle, et elle s'execute vraiment.
 #
-# Ce manifeste ne nomme NI espace de noms, NI hote, NI stockage : `kubectl
-# apply` prend l'espace de noms du contexte courant. C'est precisement ce
-# qui lui permet de vivre dans un depot public -- voir « Confidentialite des
-# tiers » dans AGENTS.md. Tout ce qui designerait une cible reste hors depot.
+# Ce manifeste ne nomme NI espace de noms, NI hote, NI seau : `kubectl
+# apply` prend l'espace de noms du contexte courant, et tout le reste entre
+# par un `Secret` que l'exploitant pose. C'est ce qui lui permet de vivre
+# dans un depot public -- voir « Confidentialite des tiers » dans AGENTS.md.
+#
+# POURQUOI IL N'Y A PLUS D'IMAGE A NOUS. La version precedente epinglait
+# une image a nous dont l'empreinte etait laissee a renseigner, et que
+# personne ne renseignait : le seul manifeste du depot n'etait pas deployable. Il
+# installe desormais depuis le depot, dans une image publique epinglee.
+# Mesure du 03/12/2026 sur la cible : **7 s** pour 33 paquets, pile GRIB
+# comprise, puis 57,8 Mio acquis et normalises en 18 s.
 #
 # Les durcissements ci-dessous ne sont pas des defauts : rien ne les impose,
 # et personne ne les ajoute apres coup.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: x10-verification
+  name: x10-collecte
 spec:
   # Pas de reprise : un echec est un verdict, pas un incident a rejouer.
   backoffLimit: 0
@@ -27,31 +34,118 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        # Concorde avec l'utilisateur cree dans `deploy/Dockerfile`.
         runAsUser: 10001
         runAsGroup: 10001
+        # Sans lui, le volume `emptyDir` appartient a root et l'utilisateur
+        # non privilegie ci-dessus ne peut rien y ecrire -- or tout s'y
+        # ecrit, racine en lecture seule oblige.
+        fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: verifier
-          # Epinglee par EMPREINTE, jamais par etiquette : c'est l'empreinte
-          # qui identifie le code ET les tables embarquees. A renseigner
-          # depuis la sortie du workflow de construction.
-          image: ghcr.io/mikix10/x10/verifier@sha256:A_RENSEIGNER
-          # EXPLICITE, et ce n'est pas une redondance : le point d'entree
-          # par defaut de l'image est la commande de collecte `x10`. Sans
-          # cette ligne, cette tache lancerait une collecte. L'inverse --
-          # une collecte qui oublierait son `command:` et obtiendrait la
-          # sonde -- rendrait un code 0 sans avoir rien collecte, et c'est
-          # ce defaut-la qui a decide du defaut de l'image.
-          command: ["python", "/opt/verifier.py"]
+        - name: collecte
+          # Image PUBLIQUE epinglee par empreinte -- la meme base que
+          # `deploy/Dockerfile`, et la facon d'en relever une nouvelle y est
+          # ecrite. Une etiquette est mutable, une empreinte non.
+          image: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+          envFrom:
+            # Le nom est le NOTRE, pas celui d'une plateforme : un manifeste
+            # public ne nomme pas le `Secret` d'une cible. L'exploitant cree
+            # l'alias une fois, par exemple
+            #
+            #   kubectl create secret generic x10-stockage \
+            #     --from-env-file=<ce que sa plateforme lui donne>
+            #
+            # Il doit porter les variables que `boto3` cherche lui-meme :
+            # `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, le cas echeant
+            # `AWS_SESSION_TOKEN`, `AWS_ENDPOINT_URL` et
+            # `AWS_DEFAULT_REGION`. Le depot n'invente aucun nom de reglage
+            # d'acces : la bibliotheque en a deja.
+            #
+            # Il porte AUSSI `X10_JOURNAL`, qui dit ou vit le journal des
+            # executions -- une adresse `s3://` le fait survivre au pod, un
+            # chemin nu le fait mourir avec lui. Ce n'est pas un secret,
+            # mais c'est un reglage d'exploitant : le mettre ici plutot
+            # qu'en gabarit a trous evite un trou de plus, et c'est
+            # precisement ce que ce manifeste corrige.
+            #
+            # PAS `optional: true` : un secret absent doit faire echouer le
+            # depart, pas produire une collecte sans journal.
+            - secretRef:
+                name: x10-stockage
+          env:
+            # EPINGLEE, et c'est `D1` : tout fichier produit doit nommer la
+            # revision qui l'a produit. `main` bouge, donc `main` ne convient
+            # pas. Sous un controleur de deploiement, c'est le
+            # `targetRevision` de l'`Application` qui fait autorite et cette
+            # valeur suit.
+            - name: X10_REVISION
+              value: ad7d02e7a2d7e2d4f86802ae1746772f8c105937
+            - name: X10_DESTINATION
+              value: /tmp/x10
+            - name: UV_CACHE_DIR
+              value: /tmp/uv
+            - name: PIP_CACHE_DIR
+              value: /tmp/pip
+            - name: HOME
+              value: /tmp
+            - name: PATH
+              value: /tmp/outils/bin:/usr/local/bin:/usr/bin:/bin
+          command: ["bash", "-c"]
           args:
-            # Renseigner les empreintes relevees en integration continue
-            # pour que l'ecart entre deux deploiements devienne un echec
-            # plutot qu'une ligne a lire.
-            # - --expect-cf-tables=...
-            # - --expect-output-tables=...
-            []
+            - |
+              set -eu
+              echo "x10 — revision ${X10_REVISION}"
+
+              # SANS CE GARDE, le defaut de la bibliotheque s'applique et le
+              # journal part dans `<destination>/.x10` -- c'est-a-dire sur
+              # l'`emptyDir`, qui meurt avec le pod. La bibliotheque a
+              # raison de defaillir ainsi en local ; dans un conteneur,
+              # c'est la panne silencieuse que ce depot traque. Elle se
+              # ferme ici, pas dans le paquet.
+              test -n "${X10_JOURNAL:-}" || {
+                echo "X10_JOURNAL absent du Secret : le journal mourrait avec le pod." >&2
+                exit 2
+              }
+
+              # Ni `git` ni `curl` dans cette image, et aucun `apt` : le
+              # depot se tire par l'archive que GitHub sert, avec la seule
+              # bibliotheque standard.
+              python3 - <<'PY'
+              import io, os, tarfile, urllib.request
+              revision = os.environ["X10_REVISION"]
+              url = f"https://codeload.github.com/mikix10/x10/tar.gz/{revision}"
+              with urllib.request.urlopen(url, timeout=120) as reponse:
+                  tarfile.open(fileobj=io.BytesIO(reponse.read())).extractall("/tmp/src")
+              PY
+              cd "/tmp/src/x10-${X10_REVISION}"
+
+              # `--prefix` plutot qu'une installation systeme : la racine
+              # reste en lecture seule, ce que `readOnlyRootFilesystem`
+              # impose plus bas.
+              pip install --quiet --disable-pip-version-check \
+                --prefix=/tmp/outils uv
+              export PYTHONPATH=/tmp/outils/lib/python3.12/site-packages
+
+              # `--frozen` installe EXACTEMENT ce que le verrou dit, sans
+              # reresoudre : sans lui, deux executions de la meme revision
+              # embarqueraient deux versions d'ecCodes, donc deux jeux de
+              # tables sous une meme empreinte de revision.
+              uv sync --frozen --no-dev --package x10-client --extra grib --extra s3
+
+              # Les arguments de collecte viennent du `command:` surchargé
+              # au lancement, ou de la valeur par defaut ci-dessous.
+              exec uv run x10 "$@"
+            - "--"
+            # La selection par defaut. A surcharger dans la tache qui
+            # planifie, pas ici : `x10 run --help` liste les sources, et la
+            # premiere colonne d'`x10 observe` se recolle derriere `run`.
+            - run
+            - meteofrance-pnt-opendata
+            - --package
+            - SP1
+            - --time-range
+            - 00H06H
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -59,15 +153,16 @@ spec:
               drop: ["ALL"]
           resources:
             requests:
-              cpu: 100m
-              memory: 512Mi
+              cpu: 500m
+              memory: 1Gi
             limits:
-              memory: 2Gi
+              memory: 4Gi
           volumeMounts:
             - name: tmp
               mountPath: /tmp
       volumes:
-        # Le systeme de fichiers racine est en lecture seule ; les
-        # bibliotheques natives veulent neanmoins un `/tmp` accessible.
+        # La racine est en lecture seule ; l'installation, le cache et les
+        # granules vivent ici. `emptyDir` meurt avec le pod -- c'est voulu,
+        # et c'est pourquoi le journal va sur `X10_JOURNAL`.
         - name: tmp
           emptyDir: {}

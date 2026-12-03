@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -144,3 +145,52 @@ def test_le_point_d_entree_de_l_image_nomme_une_commande_du_depot():
     assert argv[0] in set(_commandes()) | set(INTERPRETEURS), (
         f"ENTRYPOINT appelle « {argv[0]} », qui n'est ni une commande declaree ni un interpreteur"
     )
+
+
+# --- Ce que `deploy/` promet, et qu'il doit pouvoir tenir ---------------------
+
+#: Ce qu'on écrit en attendant de savoir, et qu'on oublie d'écrire ensuite.
+MARQUEURS = ("A_RENSEIGNER", "A_COMPLETER", "TODO", "FIXME", "XXX", "CHANGEME")
+
+#: Une image se désigne par son empreinte, jamais par son étiquette : une
+#: étiquette est mutable, et la même doctrine fait épingler les actions.
+_IMAGE = re.compile(r"^\s*(?:image:|FROM)\s+(\S+)", re.MULTILINE)
+
+
+def _fichiers_de_deploiement() -> list[Path]:
+    return sorted(p for p in (RACINE / "deploy").iterdir() if p.is_file())
+
+
+def test_le_balayage_de_deploy_voit_des_fichiers():
+    """Un balayage vide passe au vert pour la mauvaise raison."""
+    assert len(_fichiers_de_deploiement()) >= 2
+
+
+def test_aucun_manifeste_ne_porte_de_marqueur_a_renseigner():
+    """**Le défaut mesuré le 03/12/2026, et il a duré dix jours.**
+
+    `deploy/job.yaml` épinglait `…/verifier@sha256:A_RENSEIGNER`, une
+    empreinte que personne ne renseignait. Le seul manifeste du dépôt
+    n'était donc pas déployable — et rien ne le disait, parce que rien ne
+    l'exécutait. Un gabarit à trous se découvre au lancement, c'est-à-dire
+    dans l'orchestrateur, c'est-à-dire trop tard.
+    """
+    fautifs = [
+        f"{chemin.name}: {marqueur}"
+        for chemin in _fichiers_de_deploiement()
+        for marqueur in MARQUEURS
+        if marqueur in chemin.read_text(encoding="utf-8")
+    ]
+    assert fautifs == [], "un fichier de déploiement reste à trous : " + "; ".join(fautifs)
+
+
+def test_toute_image_de_deploiement_est_epinglee_par_empreinte():
+    """Une étiquette est mutable ; l'empreinte identifie le code **et** les
+    tables embarquées, ce sur quoi repose la promesse de reproductibilité."""
+    fautives = [
+        f"{chemin.name}: {reference}"
+        for chemin in _fichiers_de_deploiement()
+        for reference in _IMAGE.findall(chemin.read_text(encoding="utf-8"))
+        if "@sha256:" not in reference
+    ]
+    assert fautives == [], "image non épinglée par empreinte : " + "; ".join(fautives)
