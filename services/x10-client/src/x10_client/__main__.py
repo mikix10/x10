@@ -32,6 +32,7 @@ désaccorde.
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from collections.abc import Callable
 
@@ -49,6 +50,7 @@ from x10_storage import UnsupportedLocation
 from . import journal
 from .availability import summarise
 from .config import MissingConfiguration, Settings
+from .credentials import Credentials
 from .report import Verdict
 from .session import Session, UnknownRequest
 
@@ -243,6 +245,24 @@ SOURCES: dict[str, _Source] = {
 }
 
 
+def _journaux_rediges(credentials: Credentials) -> logging.Handler:
+    """Pose sur la racine un gestionnaire d'avertissements **rédigé**.
+
+    Sans lui, la commande ne configurait aucun journal, et Python retombait sur
+    son gestionnaire de dernier recours : avertissements et erreurs sur la
+    sortie d'erreur, **sans filtre**. Un message de GDAL cite l'adresse lue en
+    entier — l'URL signée de la NASA porte l'identifiant du compte en
+    paramètre — et il y passait en clair. Le filtre retire chaînes de requête
+    et valeurs d'identifiants connues ; il s'applique à tout journal qui
+    remonte à la racine, celui de `rasterio` compris.
+    """
+    gestionnaire = logging.StreamHandler(sys.stderr)
+    gestionnaire.setLevel(logging.WARNING)
+    gestionnaire.addFilter(credentials.redactor())
+    logging.getLogger().addHandler(gestionnaire)
+    return gestionnaire
+
+
 def main(argv: list[str] | None = None) -> int:
     # `prog` suit la commande installée, pas le module : c'est `x10` qu'on
     # tape, et une aide qui en nomme un autre envoie chercher ailleurs.
@@ -312,11 +332,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Sélection : {exc}", file=sys.stderr)
         return 2
 
+    # **Les identifiants de qui exécute**, résolus ici : jusqu'au 03/12/2026 la
+    # commande construisait sa session sans eux, et une source authentifiée
+    # échouait toujours, jeton posé ou non.
+    credentials = Credentials.from_env()
     try:
-        report = Session(settings).run(request)
+        journaux = _journaux_rediges(credentials)
+    except ValueError as exc:
+        # Un identifiant trop court pour être rédigé sans détruire le journal :
+        # un défaut de configuration, dit comme tel plutôt qu'en trace.
+        print(f"Configuration : {exc}", file=sys.stderr)
+        return 2
+    try:
+        report = Session(settings, credentials=credentials).run(request)
     except UnknownRequest as exc:
         print(f"Requête : {exc}", file=sys.stderr)
         return 2
+    finally:
+        logging.getLogger().removeHandler(journaux)
 
     print(report.summary())
     if report.acquisition.outcome != "success":
