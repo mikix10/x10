@@ -133,3 +133,38 @@ def test_deux_fichiers_au_meme_identifiant_l_un_est_ecarte(tmp_path: Path):
     assert [c.identifier for c in servies] == ["g"]
     [cause] = refus.values()
     assert "already taken" in cause
+
+
+def test_la_collection_publie_ses_liens_coverage_et_edr(serveur: tuple[TestClient, Assembly]):
+    """Un client Coverages ne retient une collection que par son lien `coverage`."""
+    client, _ = serveur
+    liens = client.get("/collections?f=json").json()["collections"][0]["links"]
+    coverage = "http://www.opengis.net/def/rel/ogc/1.0/coverage"
+    assert any(
+        lien["rel"] == coverage and lien["type"] == "application/prs.coverage+json"
+        for lien in liens
+    )
+    assert any(lien["rel"] == "data" and "/position" in lien["href"] for lien in liens)
+
+
+def test_une_echeance_unique_en_z_rend_une_grille_a_deux_dimensions(
+    serveur: tuple[TestClient, Assembly],
+):
+    """Une visionneuse exige une grille 2D : l'axe daté doit se réduire à une valeur."""
+    client, _ = serveur
+    rep = client.get(
+        "/collections/2t-6h__00/coverage?bbox=5.0,43.0,5.5,43.5"
+        "&datetime=2026-12-02T06:00:00Z&f=json"
+    )
+    assert rep.status_code == 200
+    axes = rep.json()["domain"]["axes"]
+    assert (axes["x"]["num"], axes["y"]["num"]) == (3, 3)
+    assert len(axes["t"]["values"]) == 1
+
+
+def test_le_titre_distingue_les_fichiers_d_une_meme_source(
+    serveur: tuple[TestClient, Assembly],
+):
+    client, _ = serveur
+    titre = client.get("/collections/2t-6h__00?f=json").json()["title"]
+    assert titre == "ecmwf-ifs-opendata (2t-6h__00)"

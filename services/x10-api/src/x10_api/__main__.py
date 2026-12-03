@@ -40,6 +40,9 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--metadata-license-url", required=True)
     serve.add_argument("--map-url", default="", help="fond de carte des pages HTML")
     serve.add_argument("--catalogue", action="store_true", help="expose le catalogue livré")
+    serve.add_argument(
+        "--cors", action="store_true", help="autorise une visionneuse servie sur une autre origine"
+    )
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=5000)
     serve.add_argument("--workdir", type=Path, default=None)
@@ -64,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         metadata_license_name=args.metadata_license_name,
         metadata_license_url=args.metadata_license_url,
         map_url=args.map_url,
+        cors=args.cors,
     )
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="x10-api-"))
     assembly = assemble(service, args.sources, workdir, _catalogue() if args.catalogue else None)

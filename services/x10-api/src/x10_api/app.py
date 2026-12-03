@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from x10_api.collection import Collection, UnservableFile, describe
-from x10_api.coverage_bbox import ASGIApp, CoverageBbox
+from x10_api.coverage_query import ASGIApp, Axes, CoverageQuery
 from x10_api.pygeoapi_config import Service, build, write_records
 
 
@@ -92,9 +92,9 @@ def assemble(
     generateur: Any = importlib.import_module("pygeoapi.openapi")
     openapi.write_text(generateur.generate_openapi_document(config, "yaml"), encoding="utf-8")
     module: Any = importlib.import_module(nom)
-    axes = {c.identifier: (c.latitude, c.longitude) for c in collections}
+    axes = {c.identifier: Axes(c.latitude, c.longitude, c.time) for c in collections}
     return Assembly(
-        app=CoverageBbox(module.APP, axes), config=config, collections=collections, refused=refus
+        app=CoverageQuery(module.APP, axes), config=config, collections=collections, refused=refus
     )
 
 

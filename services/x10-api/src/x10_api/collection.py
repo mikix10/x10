@@ -147,7 +147,9 @@ def describe(path: Path) -> Collection:
         return Collection(
             identifier=identifiant,
             path=path,
-            title=str(ds.attrs.get("title", path.stem)),
+            # Plusieurs fichiers d'une même source portent le même `title` :
+            # l'identifiant les distingue pour qui choisit dans une liste.
+            title=f"{ds.attrs.get('title', path.stem)} ({identifiant})",
             license=str(licence),
             license_id=_texte(ds.attrs.get("x10_license_id")),
             licensor=_texte(ds.attrs.get("creator_name")),

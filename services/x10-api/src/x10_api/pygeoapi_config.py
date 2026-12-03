@@ -44,6 +44,10 @@ class Service:
     #: requête vers un tiers sans que le déploiement l'ait décidé.
     map_url: str = ""
     map_attribution: str = ""
+    #: Autoriser les requêtes d'une autre origine (`Access-Control-Allow-Origin:
+    #: *`). Désactivé par défaut : c'est au déploiement de dire qu'une
+    #: visionneuse servie ailleurs doit pouvoir lire l'API.
+    cors: bool = False
 
 
 def _grille(native: Mapping[str, str]) -> str:
@@ -106,8 +110,11 @@ def _ressource(c: Collection) -> dict[str, Any]:
         "links": liens,
         "extents": {"spatial": {"bbox": list(c.bbox), "crs": CRS84}},
         "providers": [
+            # Le fournisseur par défaut fixe le type de la collection. Typée
+            # EDR, elle ne publie aucun lien `coverage`, et un client Coverages
+            # n'en voit aucune ; les liens EDR, eux, sont ajoutés dans tous les cas.
+            {"type": "coverage", "name": "xarray", "default": True, **fournisseur_commun},
             {"type": "edr", "name": "xarray-edr", **fournisseur_commun},
-            {"type": "coverage", "name": "xarray", **fournisseur_commun},
         ],
     }
 
@@ -157,6 +164,7 @@ def build(
             "languages": ["en-US"],
             "limits": {"default_items": 10, "max_items": 100},
             "map": {"url": service.map_url, "attribution": service.map_attribution},
+            "cors": service.cors,
         },
         "logging": {"level": "ERROR"},
         "metadata": {

@@ -30,7 +30,8 @@ def test_chaque_collection_porte_le_lien_de_sa_licence(grille: Path):
 def test_les_reglages_correctifs_sont_poses_sur_les_deux_fournisseurs(grille: Path):
     c = describe(grille)
     fournisseurs = build(SERVICE, [c])["resources"][c.identifier]["providers"]
-    assert [f["name"] for f in fournisseurs] == ["xarray-edr", "xarray"]
+    assert [f["name"] for f in fournisseurs] == ["xarray", "xarray-edr"]
+    assert fournisseurs[0]["default"] is True
     for f in fournisseurs:
         assert f["storage_crs"] == CRS84
         assert f["time_field"] == "valid_time"
@@ -46,6 +47,10 @@ def test_la_description_dit_la_grille_d_origine(grille: Path):
 
 def test_aucun_fond_de_carte_tiers_par_defaut():
     assert build(SERVICE, [])["server"]["map"]["url"] == ""
+
+
+def test_cors_n_est_ouvert_que_sur_demande():
+    assert build(SERVICE, [])["server"]["cors"] is False
 
 
 def test_deux_collections_au_meme_identifiant_sont_refusees(grille: Path):

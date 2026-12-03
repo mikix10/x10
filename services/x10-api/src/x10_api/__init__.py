@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from x10_api.app import Assembly, assemble, collect
 from x10_api.collection import CRS84, Collection, UnservableFile, describe, identifier_of
-from x10_api.coverage_bbox import BboxRefused, CoverageBbox, rewrite_query
+from x10_api.coverage_query import Axes, CoverageQuery, CoverageQueryRefused, rewrite_query
 from x10_api.pygeoapi_config import RECORDS_COLLECTION, Service, build, write_records
 
 
@@ -21,9 +21,10 @@ __all__ = [
     "CRS84",
     "RECORDS_COLLECTION",
     "Assembly",
-    "BboxRefused",
+    "Axes",
     "Collection",
-    "CoverageBbox",
+    "CoverageQuery",
+    "CoverageQueryRefused",
     "Service",
     "UnservableFile",
     "assemble",
