@@ -40,7 +40,7 @@ qui la distingue de la GPL-2.0 écartée dans
 | Sentinel-2 en UTM | **500**, à toutes les requêtes | **levée** « Only 1D coordinates are supported » |
 | Nœud retenu pour `POINT(5.37 43.30)` | (5,25 ; 43,25) | (5,25 ; 43,25) |
 
-## Six défauts, et ce que X10 en fait
+## Sept défauts, et ce que X10 en fait
 
 **1. `bbox` ignoré en silence sur Coverages.** pygeoapi 0.24 n'applique
 `bbox` que si un `subset` ou un `datetime` l'accompagne
@@ -132,6 +132,17 @@ coordonnées, CRS84, dans `referencing`.
 sorties AROME d'un même réseau portent le même attribut `title`. Le titre de
 la collection lui joint son identifiant.
 
+**7. Une variable sans `units` est écartée en silence.** pygeoapi la
+retire de la collection, qui paraît servie et reste vide, sans aucun
+paramètre. La suite de conformité EDR y a buté. X10 nomme ces variables dans
+la description de la collection, et refuse un fichier qui n'en a aucune
+autre.
+
+**Constat en amont, non traité ici.** Une sortie AROME `SP1` du 03/12/2026
+porte une variable nommée `unknown`, sans unités : le paramètre GRIB 237385,
+qu'ecCodes ne reconnaît pas. La chaîne de normalisation l'écrit telle
+quelle.
+
 ## Essai de bout en bout, le 03/12/2026
 
 Une visionneuse OGC API Coverages, GeoLibre 3.12.0 servie localement, a
@@ -148,6 +159,21 @@ Deux limites, mesurées au relevé réseau du navigateur :
 
 Le démonstrateur se lance par
 [`deploy/demonstrateur.compose.yaml`](../deploy/demonstrateur.compose.yaml).
+
+## Conformité EDR — suite OGC CITE `ets-ogcapi-edr10` 1.3, le 03/12/2026
+
+La suite a été lancée contre `x10-api` servant huit sorties réelles, classe
+`Core`. Résultat : 31 tests, **25 réussis, 1 échec, 5 ignorés**.
+- **Ignorés** : `area`, `corridor` et `trajectory`, que le fournisseur
+  xarray n'implémente pas, et les deux classes GeoJSON, non déclarées.
+- **Échec** : `position`. pygeoapi ne publie pas `output_formats` dans
+  `data_queries`, et la suite le lit sans tolérer son absence.
+
+Corriger cela chez X10 demanderait de réécrire les réponses de pygeoapi, ce
+que `x10-api` s'interdit. Il réécrit les requêtes, jamais les réponses.
+
+Le même passage avait d'abord révélé le défaut 7 : une collection sans
+aucun paramètre faisait échouer ce test autrement.
 
 ## Écarts de vocabulaire
 

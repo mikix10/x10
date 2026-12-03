@@ -39,7 +39,7 @@ def serveur(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[TestClie
     projetee = racine / "imagerie"
     projetee.mkdir()
     xr.Dataset(
-        {"red": (("y", "x"), np.zeros((2, 2), "float32"), {"grid_mapping": "crs"})},
+        {"red": (("y", "x"), np.zeros((2, 2), "float32"), {"grid_mapping": "crs", "units": "1"})},
         coords={"x": ("x", [0.0, 10.0], {"units": "m"}), "y": ("y", [0.0, 10.0], {"units": "m"})},
     ).assign(crs=((), 0, {"grid_mapping_name": "transverse_mercator"})).to_netcdf(
         projetee / "s2.nc"

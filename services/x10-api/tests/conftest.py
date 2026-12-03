@@ -103,7 +103,11 @@ def projetee(tmp_path: Path) -> Path:
     y = np.arange(4799995.0, 4799995.0 - 8 * 10, -10)
     ds = xr.Dataset(
         {
-            "red": (("y", "x"), np.zeros((y.size, x.size), "float32"), {"grid_mapping": "crs"}),
+            "red": (
+                ("y", "x"),
+                np.zeros((y.size, x.size), "float32"),
+                {"grid_mapping": "crs", "units": "1"},
+            ),
             "crs": ((), 0, {"grid_mapping_name": "transverse_mercator"}),
         },
         coords={

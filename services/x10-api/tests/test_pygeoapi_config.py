@@ -87,3 +87,12 @@ def test_la_description_porte_licence_attribution_et_conditions(grille: Path):
         description
     )
     assert "ECMWF Terms of Use" in description
+
+
+def test_la_description_nomme_les_variables_non_servies(grille: Path):
+    c = describe(grille)
+    c.unitless = ("unknown",)
+    assert (
+        "Not served, no units: unknown."
+        in build(SERVICE, [c])["resources"][c.identifier]["description"]
+    )

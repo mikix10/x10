@@ -90,3 +90,26 @@ def test_un_temps_scalaire_sans_axe_date_est_refuse(tmp_path: Path, grille: Path
         ds.isel(valid_time=0, drop=True).to_netcdf(tmp_path / "un-pas.nc")
     with pytest.raises(UnservableFile, match="scalar `time`"):
         describe(tmp_path / "un-pas.nc")
+
+
+def test_une_variable_sans_unites_est_ecartee_en_le_disant(tmp_path: Path, grille: Path):
+    """pygeoapi l'écarterait en silence, et la collection paraîtrait servie."""
+    import xarray as xr
+
+    with xr.open_dataset(grille) as ds:
+        ds["unknown"] = ds["t2m"].copy()
+        del ds["unknown"].attrs["units"]
+        ds.to_netcdf(tmp_path / "mixte.nc")
+    c = describe(tmp_path / "mixte.nc")
+    assert c.variables == ("t2m",)
+    assert c.unitless == ("unknown",)
+
+
+def test_un_fichier_sans_variable_a_unites_est_refuse(tmp_path: Path, grille: Path):
+    import xarray as xr
+
+    with xr.open_dataset(grille) as ds:
+        del ds["t2m"].attrs["units"]
+        ds.to_netcdf(tmp_path / "vide.nc")
+    with pytest.raises(UnservableFile, match="no variable declares units"):
+        describe(tmp_path / "vide.nc")

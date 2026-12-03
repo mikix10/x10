@@ -70,6 +70,8 @@ class Collection:
     #: La définition d'origine du système de coordonnées, telle que le
     #: fichier la porte. Le serveur annonce CRS84 ; ceci reste lisible à côté.
     native_crs: dict[str, str] = field(default_factory=dict)
+    #: Variables du fichier que le serveur ne sert pas, faute d'unités.
+    unitless: tuple[str, ...] = ()
 
     @property
     def license_url(self) -> str | None:
@@ -118,6 +120,15 @@ def describe(path: Path) -> Collection:
         )
         if not variables:
             raise UnservableFile(f"{path.name}: no data variable declares a grid_mapping.")
+        # pygeoapi écarte en silence une variable sans `units` : la collection
+        # paraîtrait servie, et serait vide. L'écart est dit ou refusé.
+        unitless = tuple(v for v in variables if not ds[v].attrs.get("units"))
+        variables = tuple(v for v in variables if v not in unitless)
+        if not variables:
+            raise UnservableFile(
+                f"{path.name}: no variable declares units ({', '.join(unitless)}); "
+                "the server would publish an empty collection."
+            )
         mappings = {ds[v].attrs["grid_mapping"] for v in variables}
         if len(mappings) > 1:
             raise UnservableFile(
@@ -171,6 +182,7 @@ def describe(path: Path) -> Collection:
             time=time_axis,
             bbox=(float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())),
             terms={k: str(ds.attrs[k]) for k in _LICENSE_TERMS if ds.attrs.get(k)},
+            unitless=unitless,
             native_crs={str(k): str(v) for k, v in ds[mapping].attrs.items()},
         )
 

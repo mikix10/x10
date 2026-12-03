@@ -73,8 +73,8 @@ def main(argv: list[str] | None = None) -> int:
     assembly = assemble(
         service, args.sources, workdir, _catalogue_records() if args.catalogue else None
     )
-    for chemin, cause in assembly.refused.items():
-        print(f"refused {chemin.name}: {cause}", file=sys.stderr)
+    for cause in assembly.refused.values():
+        print(f"refused: {cause}", file=sys.stderr)
     if not assembly.collections:
         print("No servable collection.", file=sys.stderr)
         return 1

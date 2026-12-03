@@ -51,14 +51,14 @@ class Service:
 
 
 def _grid_description(native: Mapping[str, str]) -> str:
-    nom = native.get("grid_mapping_name", "unknown")
+    grid_name = native.get("grid_mapping_name", "unknown")
     radius = native.get("earth_radius")
     if radius:
-        return f"{nom} on a sphere of radius {radius} m"
+        return f"{grid_name} on a sphere of radius {radius} m"
     semi_major = native.get("semi_major_axis")
     if semi_major:
-        return f"{nom}, semi-major axis {semi_major} m"
-    return nom
+        return f"{grid_name}, semi-major axis {semi_major} m"
+    return grid_name
 
 
 def _license_text(c: Collection) -> str:
@@ -91,6 +91,8 @@ def _resource(c: Collection) -> dict[str, Any]:
     if c.attribution:
         parts.append(f"Required attribution: {c.attribution}")
     parts.extend(c.terms.values())
+    if c.unitless:
+        parts.append(f"Not served, no units: {', '.join(c.unitless)}.")
     parts.append(
         f"Native grid: {_grid_description(c.native_crs)}; coordinates are served as CRS84."
     )
