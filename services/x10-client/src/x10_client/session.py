@@ -42,7 +42,6 @@ from x10_connectors import (
     noaa_goes,
 )
 from x10_connectors.contract import Divergence, Divergences, output_contract
-from x10_connectors.observability import redact
 from x10_connectors.stac import StacRequest
 from x10_models import Retrieval
 from x10_storage import StorageAdapter
@@ -202,6 +201,31 @@ class Session:
         """
         return self._connector(request).fetch()
 
+    # --- Ce qu'un compte rendu a le droit de porter ---------------------------
+
+    def _reportable_text(self, error: BaseException) -> str:
+        """Le texte d'une exception, **prêt à quitter le processus**.
+
+        **Point unique, et c'est tout l'objet de la méthode.** Un message
+        d'exception finit dans le document du journal, qui vit depuis le
+        30/11/2026 sur un magasin pouvant être partagé. Le rédiger à chaque
+        endroit où l'on en compose un, c'est en oublier un — mesuré le
+        03/12/2026 : l'échec d'acquisition était rédigé, l'échec de granule
+        ne l'était pas, et les deux partent dans le même document.
+
+        **Un seul appel suffit, et deux étaient trompeurs.** `scrub` applique
+        déjà `redact` — la chaîne de requête d'une URL — avant de remplacer
+        toute valeur d'identifiant que la session détient. Le second `redact`
+        qui figurait ici ne couvrait rien de plus et laissait croire à deux
+        passes distinctes.
+
+        > Ce que cela ne couvre pas, et c'est écrit dans le skill
+        > `security` : une trace d'appels rendue par un formateur tiers. Le
+        > message de l'exception, lui, est couvert — c'est le chemin par
+        > lequel un identifiant voyage réellement.
+        """
+        return str(self.credentials.redactor().scrub(f"{type(error).__name__}: {error}"))
+
     # --- Normalisation -------------------------------------------------------
 
     def normalise_granule(
@@ -235,7 +259,7 @@ class Session:
                 source=source,
                 verdict=Verdict.FAILED,
                 error_type=_classify(error),
-                reason=f"{type(error).__name__}: {error}",
+                reason=self._reportable_text(error),
             )
 
     def _normalise_granule(
@@ -445,14 +469,7 @@ class Session:
             acquisition = ConnectorResult(
                 source=connector.source_name,
                 outcome="failure",
-                # Rédigé deux fois, comme le journal : la chaîne de requête des URL,
-                # et toute valeur d'identifiant connue. Le message part au journal
-                # et au compte rendu, quel que soit le connecteur qui a levé.
-                message=str(
-                    self.credentials.redactor().scrub(
-                        f"{type(error).__name__}: {redact(str(error))}"
-                    )
-                ),
+                message=self._reportable_text(error),
                 run_id=str(uuid.uuid4()),
                 started_at=started,
                 duration_ns=time.perf_counter_ns() - start,
