@@ -39,6 +39,12 @@ dev = [
   # deux en Python pur. Pas de roue Linux ARM, sans effet sur notre
   # integration continue qui est en x86-64.
   "cf-units>=3.3",
+  # Serveur OGC API : `x10-api` le declare en extra `serve`, et l'integration
+  # continue doit exercer la configuration qu'il engendre.
+  "pygeoapi>=0.24,<0.25",
+  "fsspec>=2024.1",
+  "tinydb>=4.8",
+  "httpx>=0.27",
   # Pile d'imagerie : catalogue STAC et lecture de COG. Meme raisonnement que
   # la pile GRIB -- l'integration continue doit exercer le code metier, et
   # le paquet la declare en extra `stac`.

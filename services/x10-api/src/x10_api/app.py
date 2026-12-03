@@ -1,0 +1,86 @@
+"""Assembler le serveur : décrire les sorties, configurer pygeoapi, l'envelopper.
+
+pygeoapi lit sa configuration **au chargement de son module**, depuis deux
+variables d'environnement. Un processus sert donc une configuration ; la
+recharger impose de recharger le module, ce que `assemble` fait.
+
+pygeoapi est chargé par `importlib` et non par un `import` : il n'est pas
+typé, et un import direct exigerait une dérogation `mypy` sur ce module.
+Rien de son API Python n'est appelé hors de ces deux points — la génération
+du document OpenAPI et l'application ASGI —, ce qui borne ce que le typage
+ne voit pas.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import sys
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from x10_api.collection import Collection, UnservableFile, describe
+from x10_api.coverage_bbox import ASGIApp, CoverageBbox
+from x10_api.pygeoapi_config import Service, build, write_records
+
+
+@dataclass
+class Assembly:
+    """Le serveur assemblé, et ce qui a été écarté en disant pourquoi."""
+
+    app: ASGIApp
+    config: Path
+    collections: tuple[Collection, ...]
+    refused: dict[Path, str] = field(default_factory=dict)
+
+
+def collect(sources: Iterable[Path]) -> tuple[tuple[Collection, ...], dict[Path, str]]:
+    """Décrire chaque NetCDF trouvé ; un refus est gardé avec sa cause."""
+    servies: list[Collection] = []
+    refus: dict[Path, str] = {}
+    for source in sources:
+        fichiers = sorted(source.rglob("*.nc")) if source.is_dir() else [source]
+        for fichier in fichiers:
+            try:
+                servies.append(describe(fichier))
+            except UnservableFile as erreur:
+                refus[fichier] = str(erreur)
+    return tuple(servies), refus
+
+
+def assemble(
+    service: Service,
+    sources: Iterable[Path],
+    workdir: Path,
+    records: Iterable[dict[str, Any]] | None = None,
+) -> Assembly:
+    """Écrire la configuration dans `workdir` et rendre l'application ASGI."""
+    collections, refus = collect(sources)
+    workdir.mkdir(parents=True, exist_ok=True)
+    base = write_records(records, workdir / "records.tinydb") if records is not None else None
+    config = workdir / "pygeoapi-config.yml"
+    # Un document JSON est un document YAML valide : pas de dépendance à
+    # `yaml`, et l'écriture reste déterministe.
+    config.write_text(
+        json.dumps(build(service, collections, base), indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    openapi = workdir / "pygeoapi-openapi.yml"
+    os.environ["PYGEOAPI_CONFIG"] = str(config)
+    os.environ["PYGEOAPI_OPENAPI"] = str(openapi)
+    generateur: Any = importlib.import_module("pygeoapi.openapi")
+    openapi.write_text(generateur.generate_openapi_document(config, "yaml"), encoding="utf-8")
+    nom = "pygeoapi.starlette_app"
+    module: Any = (
+        importlib.reload(sys.modules[nom]) if nom in sys.modules else importlib.import_module(nom)
+    )
+    axes = {c.identifier: (c.latitude, c.longitude) for c in collections}
+    return Assembly(
+        app=CoverageBbox(module.APP, axes), config=config, collections=collections, refused=refus
+    )
+
+
+__all__ = ["Assembly", "assemble", "collect"]

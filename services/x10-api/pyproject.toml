@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "x10-api"
 version = "0.1.0"
-description = "API demo for X10"
+description = "OGC API exposure of X10 outputs (EDR, Coverages, Records) through pygeoapi"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{ name = "X10 Team" }]
-keywords = ["open-data", "api", "fastapi"]
+keywords = ["open-data", "api", "ogc-api", "edr", "pygeoapi"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
@@ -26,11 +26,33 @@ classifiers = [
 dependencies = [
   "fastapi>=0.111.0",
   "uvicorn>=0.30.0",
+  "x10-catalog",
 ]
+
+[project.optional-dependencies]
+# Le serveur OGC API et la lecture des NetCDF. Le noyau s'installe sans cette
+# pile, comme les connecteurs sans la leur. `pygeoapi` est borne a sa version
+# mineure : trois reglages de la configuration engendree corrigent des
+# defauts mesures sur 0.24 (`docs/exposition-ogc.md`).
+serve = [
+  "pygeoapi>=0.24,<0.25",
+  "xarray>=2025.1",
+  "netCDF4>=1.7",
+  # Importe sans etre declare par le fournisseur xarray de pygeoapi.
+  "fsspec>=2024.1",
+  # Le fournisseur Records sur fichier.
+  "tinydb>=4.8",
+]
+
+[project.scripts]
+x10-api = "x10_api.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/mikix10/x10"
 Repository = "https://github.com/mikix10/x10"
+
+[tool.uv.sources]
+x10-catalog = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/x10_api"]
