@@ -107,6 +107,7 @@ packages/x10-connectors/tests/test_crosscheck.py::test_la_terre_concorde_entre_l
 packages/x10-connectors/tests/test_crosscheck.py::test_la_tolerance_est_le_pas_de_quantification_declare
 packages/x10-connectors/tests/test_crosscheck.py::test_sans_pas_declare_ni_tolerance_la_comparaison_leve
 packages/x10-connectors/tests/test_crosscheck.py::test_un_masque_a_peine_different_se_signale_sans_rompre
+packages/x10-connectors/tests/test_crosscheck.py::test_un_pas_d_ecart_en_float32_reste_un_arrondi
 packages/x10-connectors/tests/test_crosscheck.py::test_une_grille_differente_est_une_rupture_sans_comparaison
 packages/x10-connectors/tests/test_crosscheck.py::test_une_origine_vide_est_une_rupture
 packages/x10-connectors/tests/test_ecmwf_ifs.py::test_l_echec_de_toutes_les_origines_est_propage
@@ -415,6 +416,7 @@ packages/x10-connectors/tests/test_stac.py::test_hls_envoie_le_jeton_a_son_origi
 packages/x10-connectors/tests/test_stac.py::test_l_environnement_gdal_s_ouvre_sans_reseau_et_sans_jeton
 packages/x10-connectors/tests/test_stac.py::test_l_erreur_finale_ne_porte_pas_d_url_signee
 packages/x10-connectors/tests/test_stac.py::test_l_item_le_moins_nuageux_est_retenu
+packages/x10-connectors/tests/test_stac.py::test_la_requete_de_controle_porte_le_jeton_sans_le_montrer
 packages/x10-connectors/tests/test_stac.py::test_la_source_sentinel2_declare_ses_deux_origines_dans_l_ordre
 packages/x10-connectors/tests/test_stac.py::test_le_granule_porte_les_deux_declarations
 packages/x10-connectors/tests/test_stac.py::test_le_jeton_est_retire_sur_un_passage_en_http_d_un_meme_hote
@@ -526,11 +528,14 @@ services/x10-client/tests/test_catalogue.py::test_le_registre_reel_se_charge_et_
 services/x10-client/tests/test_catalogue.py::test_une_origine_inconnue_du_connecteur_est_refusee_a_la_construction
 services/x10-client/tests/test_cli.py::test_constater_rend_une_ligne_par_source
 services/x10-client/tests/test_cli.py::test_constater_sans_historique_le_dit_au_lieu_de_se_taire
+services/x10-client/tests/test_cli.py::test_la_commande_transmet_les_identifiants_de_qui_execute
 services/x10-client/tests/test_cli.py::test_le_nom_que_run_accepte_est_celui_que_le_journal_porte
 services/x10-client/tests/test_cli.py::test_les_defauts_de_la_commande_sont_ceux_de_la_requete
 services/x10-client/tests/test_cli.py::test_run_sans_source_affiche_la_liste_et_sort_en_deux
 services/x10-client/tests/test_cli.py::test_sans_commande_l_aide_s_affiche_et_le_code_vaut_deux
 services/x10-client/tests/test_cli.py::test_toute_source_que_la_bibliotheque_resout_s_exprime_en_commande
+services/x10-client/tests/test_cli.py::test_un_identifiant_trop_court_est_une_erreur_de_configuration
+services/x10-client/tests/test_cli.py::test_un_message_de_gdal_n_ecrit_ni_url_signee_ni_jeton
 services/x10-client/tests/test_cli.py::test_un_paquet_en_double_sort_aussi_en_deux
 services/x10-client/tests/test_cli.py::test_une_acquisition_echouee_sort_en_un
 services/x10-client/tests/test_cli.py::test_une_configuration_absente_sort_en_deux
@@ -660,6 +665,7 @@ services/x10-client/tests/test_session.py::test_une_requete_sans_connecteur_leve
 services/x10-client/tests/test_session_raster.py::test_l_eau_ecretee_rend_un_granule_partiel_et_nomme_la_perte
 services/x10-client/tests/test_session_raster.py::test_la_comparaison_de_deux_origines_impose_une_origine_par_lecture
 services/x10-client/tests/test_session_raster.py::test_la_comparaison_refuse_plusieurs_prises_de_vue
+services/x10-client/tests/test_session_raster.py::test_la_comparaison_transmet_une_tolerance_par_bande
 services/x10-client/tests/test_session_raster.py::test_le_client_resout_le_jeton_de_l_utilisateur_et_le_transmet
 services/x10-client/tests/test_session_raster.py::test_le_message_d_echec_de_run_est_redige
 services/x10-client/tests/test_session_raster.py::test_un_compte_sans_echelle_declaree_est_partiel
