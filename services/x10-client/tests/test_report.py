@@ -108,6 +108,24 @@ def test_le_resume_nomme_ce_qui_manque():
     assert "partial" in summary
 
 
+def test_le_resume_nomme_la_cause_d_un_echec_d_acquisition():
+    """Un échec sans cause à l'écran renvoie chercher dans le compte rendu JSON."""
+    acquisition = _acquisition("failure", size_bytes=0).model_copy(
+        update={"message": "EcmwfIfsError: The official client is missing."}
+    )
+    report = PipelineReport(
+        source="s", run_id="r1", started_at=datetime.now(UTC), acquisition=acquisition
+    )
+    assert "cause : EcmwfIfsError: The official client is missing." in report.summary()
+
+
+def test_le_resume_d_un_succes_ne_porte_pas_de_cause():
+    report = PipelineReport(
+        source="s", run_id="r1", started_at=datetime.now(UTC), acquisition=_acquisition()
+    )
+    assert "cause" not in report.summary()
+
+
 # --- La sérialisation ---------------------------------------------------------
 
 
