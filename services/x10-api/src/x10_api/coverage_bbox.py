@@ -9,13 +9,17 @@ plus cher (C1).
 **La correction réécrit la requête, pas la réponse.** `bbox` devient un
 `subset` sur les axes de latitude et de longitude, que la norme définit avec
 le même sens. Rien n'est deviné : la réécriture n'a lieu que si `bbox` porte
-quatre nombres en CRS84, et si aucun `subset` ne vise déjà ces axes. Dans
-tous les autres cas, la requête passe telle quelle, et pygeoapi répond ce
-qu'il répond.
+quatre nombres ordonnés en CRS84.
+
+**Un `bbox` qu'on ne sait pas réécrire est refusé, pas transmis** : le
+transmettre reviendrait à laisser pygeoapi l'ignorer, donc à rendre le
+domaine entier sous un statut 200. Seule exception, un `subset` qui vise déjà
+les axes : pygeoapi refuse lui-même la combinaison.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Awaitable, Callable, Mapping, MutableMapping
 from typing import Any
@@ -32,25 +36,58 @@ _COVERAGE = re.compile(r"^/collections/(?P<collection>[^/]+)/coverage/?$")
 _CRS84 = {CRS84, "CRS84", "OGC:CRS84"}
 
 
+class BboxRefused(ValueError):
+    """`bbox` ne peut pas être réécrit ; le message dit pourquoi."""
+
+
 def rewrite_query(query: str, latitude: str, longitude: str) -> str:
-    """La chaîne de requête réécrite, ou inchangée si rien n'autorise à le faire."""
+    """La chaîne de requête réécrite, inchangée sans `bbox`, ou `BboxRefused`."""
     paires = parse_qsl(query, keep_blank_values=True)
-    cles = {k.lower(): v for k, v in paires}
-    if "bbox" not in cles:
+    valeurs: dict[str, list[str]] = {}
+    for k, v in paires:
+        valeurs.setdefault(k.lower(), []).append(v)
+    if "bbox" not in valeurs:
         return query
-    if cles.get("bbox-crs", CRS84) not in _CRS84:
+    subsets = valeurs.get("subset", [])
+    if any(re.search(rf"\b({re.escape(latitude)}|{re.escape(longitude)})\(", s) for s in subsets):
         return query
+    if len(valeurs["bbox"]) > 1:
+        raise BboxRefused("bbox is given more than once.")
+    crs = valeurs.get("bbox-crs", [CRS84])[-1]
+    if crs not in _CRS84:
+        raise BboxRefused(f"bbox-crs {crs!r} is not supported; give bbox in CRS84.")
     try:
-        ouest, sud, est, nord = (float(v) for v in cles["bbox"].split(","))
-    except ValueError:
-        return query
-    subset = cles.get("subset", "")
-    if re.search(rf"\b({re.escape(latitude)}|{re.escape(longitude)})\(", subset):
-        return query
+        nombres = [float(v) for v in valeurs["bbox"][0].split(",")]
+    except ValueError as erreur:
+        raise BboxRefused("bbox must be four numbers: west,south,east,north.") from erreur
+    if len(nombres) != 4:
+        raise BboxRefused("bbox must be four numbers: west,south,east,north.")
+    ouest, sud, est, nord = nombres
+    if sud > nord:
+        raise BboxRefused("bbox south is greater than north.")
+    if ouest > est:
+        raise BboxRefused("bbox crossing the antimeridian is not supported.")
     ajout = f"{latitude}({sud}:{nord}),{longitude}({ouest}:{est})"
     reste = [(k, v) for k, v in paires if k.lower() not in {"bbox", "bbox-crs", "subset"}]
-    reste.append(("subset", f"{subset},{ajout}" if subset else ajout))
+    reste.append(("subset", ",".join([*subsets, ajout])))
     return urlencode(reste)
+
+
+async def _refuser(send: Send, raison: str) -> None:
+    corps = json.dumps(
+        {"code": "InvalidParameterValue", "type": "InvalidParameterValue", "description": raison}
+    ).encode("utf-8")
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 400,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(corps)).encode("ascii")),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": corps})
 
 
 class CoverageBbox:
@@ -63,14 +100,24 @@ class CoverageBbox:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") == "http":
-            trouve = _COVERAGE.match(scope.get("path", ""))
+            chemin = scope.get("path", "")
+            # Monté sous un préfixe, le chemin le garde : sans ce retrait, la
+            # réécriture serait sautée en silence.
+            prefixe = scope.get("root_path", "")
+            if prefixe and chemin.startswith(prefixe):
+                chemin = chemin[len(prefixe) :]
+            trouve = _COVERAGE.match(chemin)
             if trouve and trouve["collection"] in self.axes:
                 latitude, longitude = self.axes[trouve["collection"]]
                 query = scope.get("query_string", b"").decode("latin-1")
-                nouvelle = rewrite_query(query, latitude, longitude)
+                try:
+                    nouvelle = rewrite_query(query, latitude, longitude)
+                except BboxRefused as refus:
+                    await _refuser(send, str(refus))
+                    return
                 if nouvelle != query:
                     scope = {**scope, "query_string": nouvelle.encode("latin-1")}
         await self.app(scope, receive, send)
 
 
-__all__ = ["CoverageBbox", "rewrite_query"]
+__all__ = ["BboxRefused", "CoverageBbox", "rewrite_query"]

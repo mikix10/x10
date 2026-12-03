@@ -8,8 +8,8 @@ d'assembler le serveur.
 from __future__ import annotations
 
 from x10_api.app import Assembly, assemble, collect
-from x10_api.collection import CRS84, Collection, UnservableFile, describe
-from x10_api.coverage_bbox import CoverageBbox, rewrite_query
+from x10_api.collection import CRS84, Collection, UnservableFile, describe, identifier_of
+from x10_api.coverage_bbox import BboxRefused, CoverageBbox, rewrite_query
 from x10_api.pygeoapi_config import RECORDS_COLLECTION, Service, build, write_records
 
 
@@ -21,6 +21,7 @@ __all__ = [
     "CRS84",
     "RECORDS_COLLECTION",
     "Assembly",
+    "BboxRefused",
     "Collection",
     "CoverageBbox",
     "Service",
@@ -30,6 +31,7 @@ __all__ = [
     "collect",
     "describe",
     "hello",
+    "identifier_of",
     "rewrite_query",
     "write_records",
 ]

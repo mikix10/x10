@@ -54,7 +54,15 @@ Pour AROME, cela dépasse un plafond de téléchargement courant de 128 Mo.
 **X10 réécrit `bbox` en `subset` sur les axes de latitude et de longitude,
 avant pygeoapi**, quand la requête ne porte pas de `subset` sur ces axes.
 Les deux formes ont le même sens dans la norme : la réécriture ne devine
-rien (C3).
+rien (C3). **Un `bbox` qu'elle ne sait pas réécrire est refusé en 400, en
+nommant la cause** : un autre `bbox-crs` que CRS84, un nombre de valeurs
+différent de quatre, un sud au-delà du nord, une traversée de l'antiméridien.
+Le transmettre laisserait pygeoapi l'ignorer, donc rendre tout le domaine.
+
+**Reste ouvert : `bbox` avec `datetime` rend toujours 500.** pygeoapi
+compare une date munie de son fuseau (`Z`) à un axe `valid_time` qui n'en a
+pas. Un client qui découpe le temps doit passer par
+`subset=valid_time(...)`.
 
 **2. Le système de coordonnées analysé depuis `crs` lève.** pygeoapi passe
 les attributs de la variable de projection à `pyproj.CRS.from_cf`, qui les
@@ -63,18 +71,34 @@ que JSON refuse. **La configuration déclare `storage_crs` explicitement**,
 ce qui évite l'analyse.
 
 **3. Une collection invalide empêche le serveur de démarrer.** C'est le cas
-par défaut de la génération du document OpenAPI. X10 ne déclare que des
-collections qui s'ouvrent, et un test l'éprouve.
+par défaut de la génération du document OpenAPI. X10 écarte avant la
+configuration, avec sa cause, tout fichier dont il sait que pygeoapi ne le
+servirait pas juste :
+- une grille sans axes latitude et longitude à une dimension ;
+- une grille en longitudes 0..360 ;
+- des variables sur plusieurs grilles ;
+- un fichier sans licence ;
+- un identifiant déjà pris.
+
+Cela ne garantit pas que pygeoapi ouvre tout le reste. Une collection qui
+lèverait encore empêcherait le démarrage, ce qui est visible.
 
 **4. Ni pygeoapi ni Xpublish ne portent la licence dans la donnée
 servie.** Le CoverageJSON ne garde que les attributs de la variable, pas
 les attributs globaux. Xpublish ne montre la licence que sur la page
 descriptive du jeu.
 
-**X10 porte donc la licence et l'attribution au niveau de la collection**,
-par un lien `rel=license` et par les métadonnées que lit tout client OGC
-API. Un test vérifie que chaque collection servie en porte une, et qu'elle
-est celle du fichier. Les enregistrements Records n'en portaient aucune
+**X10 porte donc la licence au niveau de la collection.** Sa description dit
+toujours en clair :
+- la licence ;
+- le concédant ;
+- le texte d'attribution exigé ;
+- les conditions annexes que la chaîne a écrites dans le fichier.
+
+S'y ajoute un lien `rel=license` **quand le fichier porte une URL**. Un
+identifiant `LicenseRef-` n'est jamais changé en lien supposé. Quand
+l'identifiant et l'attribut brut divergent, les deux sont dits. Les tests
+le vérifient. Les enregistrements Records n'en portaient aucune
 jusqu'ici. `to_records()` émet désormais `properties.license` : l'identifiant
 SPDX commun à toutes les origines, ou `other` quand elles diffèrent. Chaque
 lien `item` porte aussi la licence de son origine. Aucune URL de licence

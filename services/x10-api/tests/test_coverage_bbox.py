@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs
 
-from x10_api import rewrite_query
+import pytest
+
+from x10_api import BboxRefused, rewrite_query
 
 
 def _q(query: str) -> dict[str, list[str]]:
@@ -30,17 +32,27 @@ def test_rien_n_est_reecrit_si_un_subset_vise_deja_ces_axes():
     assert rewrite_query(query, "latitude", "longitude") == query
 
 
-def test_rien_n_est_reecrit_dans_un_autre_systeme_de_coordonnees():
-    query = (
-        "bbox=600000,4790000,700000,4800000&bbox-crs=http://www.opengis.net/def/crs/EPSG/0/32631"
-    )
+@pytest.mark.parametrize(
+    ("query", "cause"),
+    [
+        ("bbox=600000,4790000,700000,4800000&bbox-crs=EPSG:32631", "bbox-crs"),
+        ("bbox=5,43,6", "four numbers"),
+        ("bbox=a,b,c,d", "four numbers"),
+        ("bbox=5,43,0,6,44,10", "four numbers"),
+        ("bbox=5,43.5,5.5,43", "south is greater"),
+        ("bbox=170,40,-170,50", "antimeridian"),
+        ("bbox=5,43,6,44&bbox=1,2,3,4", "more than once"),
+    ],
+)
+def test_un_bbox_non_reecrivable_est_refuse_en_le_nommant(query: str, cause: str):
+    """Le transmettre laisserait pygeoapi l'ignorer, et rendre tout le domaine."""
+    with pytest.raises(BboxRefused, match=cause):
+        rewrite_query(query, "latitude", "longitude")
+
+
+def test_chaque_occurrence_de_subset_est_examinee():
+    query = "subset=latitude(43:44)&subset=valid_time(2026-12-02T00:00:00Z)&bbox=5,43,6,44"
     assert rewrite_query(query, "latitude", "longitude") == query
-
-
-def test_un_bbox_mal_forme_passe_tel_quel():
-    """Le serveur répond à une requête fausse ; la réécriture ne la corrige pas."""
-    for query in ("bbox=5,43,6", "bbox=a,b,c,d", "bbox=5,43,0,6,44,10"):
-        assert rewrite_query(query, "latitude", "longitude") == query
 
 
 def test_sans_bbox_la_requete_est_intacte():

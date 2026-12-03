@@ -9,9 +9,11 @@ import numpy as np
 import pytest
 import xarray as xr
 from conftest import _grille
+from starlette.applications import Starlette
+from starlette.routing import Mount
 from starlette.testclient import TestClient
 
-from x10_api import RECORDS_COLLECTION, Assembly, Service, assemble
+from x10_api import RECORDS_COLLECTION, Assembly, Service, assemble, collect
 
 SERVICE = Service(
     title="X10",
@@ -96,3 +98,38 @@ def test_records_sert_le_catalogue(serveur: tuple[TestClient, Assembly]):
     rep = client.get(f"/collections/{RECORDS_COLLECTION}/items/meteofrance-arome-0025?f=json")
     assert rep.status_code == 200
     assert rep.json()["id"] == "meteofrance-arome-0025"
+
+
+def test_bbox_est_respecte_sous_un_prefixe_de_montage(serveur: tuple[TestClient, Assembly]):
+    """Monté, le chemin garde son préfixe : la réécriture ne doit pas être sautée."""
+    _, assembly = serveur
+    with TestClient(Starlette(routes=[Mount("/ogc", app=assembly.app)])) as client:
+        rep = client.get("/ogc/collections/2t-6h__00/coverage?bbox=5.0,43.0,5.5,43.5&f=json")
+    assert rep.status_code == 200
+    assert rep.json()["domain"]["axes"]["x"]["num"] == 3
+
+
+def test_un_bbox_non_reecrivable_rend_400_et_sa_cause(serveur: tuple[TestClient, Assembly]):
+    client, _ = serveur
+    rep = client.get("/collections/2t-6h__00/coverage?bbox=5,43,6,44&bbox-crs=EPSG:4326&f=json")
+    assert rep.status_code == 400
+    assert "bbox-crs" in rep.json()["description"]
+
+
+def test_un_second_assemblage_dans_le_processus_leve(
+    serveur: tuple[TestClient, Assembly], tmp_path: Path
+):
+    """Recharger pygeoapi ferait servir la seconde configuration par la première."""
+    with pytest.raises(RuntimeError, match="one assembly per process"):
+        assemble(SERVICE, [tmp_path], tmp_path / "w")
+
+
+def test_deux_fichiers_au_meme_identifiant_l_un_est_ecarte(tmp_path: Path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    _grille(tmp_path / "a" / "g.nc")
+    _grille(tmp_path / "b" / "g.nc")
+    servies, refus = collect([tmp_path])
+    assert [c.identifier for c in servies] == ["g"]
+    [cause] = refus.values()
+    assert "already taken" in cause

@@ -1,8 +1,10 @@
 """Assembler le serveur : décrire les sorties, configurer pygeoapi, l'envelopper.
 
 pygeoapi lit sa configuration **au chargement de son module**, depuis deux
-variables d'environnement. Un processus sert donc une configuration ; la
-recharger impose de recharger le module, ce que `assemble` fait.
+variables d'environnement, et ses gestionnaires relisent l'état du module à
+chaque requête. **Un processus sert donc une seule configuration** : recharger
+le module ferait servir la seconde par la première application, en silence.
+Un second `assemble` dans le même processus lève.
 
 pygeoapi est chargé par `importlib` et non par un `import` : il n'est pas
 typé, et un import direct exigerait une dérogation `mypy` sur ce module.
@@ -41,13 +43,24 @@ def collect(sources: Iterable[Path]) -> tuple[tuple[Collection, ...], dict[Path,
     """Décrire chaque NetCDF trouvé ; un refus est gardé avec sa cause."""
     servies: list[Collection] = []
     refus: dict[Path, str] = {}
+    vus: dict[str, Path] = {}
     for source in sources:
         fichiers = sorted(source.rglob("*.nc")) if source.is_dir() else [source]
         for fichier in fichiers:
             try:
-                servies.append(describe(fichier))
+                c = describe(fichier)
             except UnservableFile as erreur:
                 refus[fichier] = str(erreur)
+                continue
+            deja = vus.get(c.identifier)
+            if deja is not None:
+                refus[fichier] = (
+                    f"{fichier.name}: collection identifier {c.identifier!r} is already "
+                    f"taken by {deja}."
+                )
+                continue
+            vus[c.identifier] = fichier
+            servies.append(c)
     return tuple(servies), refus
 
 
@@ -58,6 +71,11 @@ def assemble(
     records: Iterable[dict[str, Any]] | None = None,
 ) -> Assembly:
     """Écrire la configuration dans `workdir` et rendre l'application ASGI."""
+    nom = "pygeoapi.starlette_app"
+    if nom in sys.modules:
+        raise RuntimeError(
+            "pygeoapi is already configured in this process; one assembly per process."
+        )
     collections, refus = collect(sources)
     workdir.mkdir(parents=True, exist_ok=True)
     base = write_records(records, workdir / "records.tinydb") if records is not None else None
@@ -73,10 +91,7 @@ def assemble(
     os.environ["PYGEOAPI_OPENAPI"] = str(openapi)
     generateur: Any = importlib.import_module("pygeoapi.openapi")
     openapi.write_text(generateur.generate_openapi_document(config, "yaml"), encoding="utf-8")
-    nom = "pygeoapi.starlette_app"
-    module: Any = (
-        importlib.reload(sys.modules[nom]) if nom in sys.modules else importlib.import_module(nom)
-    )
+    module: Any = importlib.import_module(nom)
     axes = {c.identifier: (c.latitude, c.longitude) for c in collections}
     return Assembly(
         app=CoverageBbox(module.APP, axes), config=config, collections=collections, refused=refus

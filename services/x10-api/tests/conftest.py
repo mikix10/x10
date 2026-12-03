@@ -18,9 +18,15 @@ import xarray as xr
 LICENCE = "https://creativecommons.org/licenses/by/4.0/"
 
 
-def _grille(chemin: Path, *, licence: str | None = LICENCE) -> Path:
+def _grille(
+    chemin: Path,
+    *,
+    licence: str | None = LICENCE,
+    lon: np.ndarray | None = None,
+    unite_longitude: str = "degrees_east",
+) -> Path:
     lat = np.arange(45.0, 41.75, -0.25)
-    lon = np.arange(3.0, 8.25, 0.25)
+    lon = np.arange(3.0, 8.25, 0.25) if lon is None else lon
     temps = pd.date_range("2026-12-02T00:00", periods=3, freq="6h")
     valeurs = (
         280.0
@@ -61,7 +67,7 @@ def _grille(chemin: Path, *, licence: str | None = LICENCE) -> Path:
             "longitude": (
                 "longitude",
                 lon,
-                {"units": "degrees_east", "standard_name": "longitude"},
+                {"units": unite_longitude, "standard_name": "longitude"},
             ),
         },
         attrs={
@@ -69,6 +75,8 @@ def _grille(chemin: Path, *, licence: str | None = LICENCE) -> Path:
             "title": "ecmwf-ifs-opendata",
             "creator_name": "European Centre for Medium-Range Weather Forecasts (ECMWF)",
             "x10_license_id": "CC-BY-4.0",
+            "acknowledgement": "This data is based on data and products of the ECMWF.",
+            "x10_additional_terms": "ECMWF Terms of Use: https://apps.ecmwf.int/datasets/licences/general/",
             "history": "2026-12-03 : retrieved ecmwf-ifs-opendata by x10-connectors",
         },
     )

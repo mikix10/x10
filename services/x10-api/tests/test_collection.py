@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
+from conftest import _grille
 
 from x10_api import UnservableFile, describe
 
@@ -17,11 +19,10 @@ def test_l_axe_temporel_est_la_dimension_datee_et_non_time(grille: Path):
     assert c.variables == ("t2m",)
 
 
-def test_la_licence_et_l_attribution_viennent_du_fichier(grille: Path):
+def test_la_licence_vient_du_fichier(grille: Path):
     c = describe(grille)
     assert c.license_url == "https://creativecommons.org/licenses/by/4.0/"
     assert c.license_id == "CC-BY-4.0"
-    assert c.attribution is not None and "ECMWF" in c.attribution
 
 
 def test_l_emprise_suit_les_axes_meme_decroissants(grille: Path):
@@ -49,3 +50,33 @@ def test_l_identifiant_ne_garde_que_des_caracteres_d_url(tmp_path: Path, grille:
     cible = tmp_path / "arome__0025__SP1 (copie).nc"
     grille.rename(cible)
     assert describe(cible).identifier == "arome__0025__SP1-copie"
+
+
+def test_une_licence_en_identifiant_ne_devient_pas_un_lien(tmp_path: Path):
+    """Un `LicenseRef-` n'a pas de page canonique : aucune URL n'est supposée."""
+    c = describe(_grille(tmp_path / "g.nc", licence="LicenseRef-Copernicus-Sentinel-Data"))
+    assert c.license == "LicenseRef-Copernicus-Sentinel-Data"
+    assert c.license_url is None
+
+
+def test_les_conditions_de_la_licence_voyagent_avec_elle(grille: Path):
+    c = describe(grille)
+    assert c.attribution == "This data is based on data and products of the ECMWF."
+    assert c.licensor is not None and "ECMWF" in c.licensor
+    assert "ECMWF Terms of Use" in c.terms["x10_additional_terms"]
+
+
+def test_une_grille_en_0_360_est_refusee(tmp_path: Path):
+    """Sous CRS84, une emprise qui franchit le méridien d'origine serait coupée en deux."""
+    with pytest.raises(UnservableFile, match=r"0\.\.360"):
+        describe(_grille(tmp_path / "g.nc", lon=np.arange(0.0, 360.0, 30.0)))
+
+
+def test_les_orthographes_cf_de_l_unite_sont_admises(tmp_path: Path):
+    c = describe(_grille(tmp_path / "g.nc", unite_longitude="degree_east"))
+    assert c.longitude == "longitude"
+
+
+def test_un_nom_sans_caractere_utile_est_refuse(tmp_path: Path):
+    with pytest.raises(UnservableFile, match="no usable identifier"):
+        describe(_grille(tmp_path / "((( ))).nc"))

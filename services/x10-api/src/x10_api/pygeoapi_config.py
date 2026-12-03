@@ -57,6 +57,15 @@ def _grille(native: Mapping[str, str]) -> str:
     return nom
 
 
+def _licence(c: Collection) -> str:
+    """L'identifiant, et l'attribut brut à côté quand il dit autre chose (C5)."""
+    if c.license_id is None or c.license_id == c.license:
+        return c.license
+    if c.license_url is not None:
+        return f"{c.license_id} ({c.license_url})"
+    return f"{c.license_id}; license attribute: {c.license}"
+
+
 def _ressource(c: Collection) -> dict[str, Any]:
     fournisseur_commun: dict[str, Any] = {
         "data": str(c.path),
@@ -67,23 +76,34 @@ def _ressource(c: Collection) -> dict[str, Any]:
     }
     if c.time is not None:
         fournisseur_commun["time_field"] = c.time
-    description = (
-        f"{c.title}. Native grid: {_grille(c.native_crs)}; coordinates are served as CRS84."
-    )
+    # La licence est toujours dite en clair, lien ou non : un client qui ne
+    # suit pas les liens la lit quand même.
+    parties = [
+        f"{c.title}.",
+        f"License: {_licence(c)}.",
+    ]
+    if c.licensor:
+        parties.append(f"Licensor: {c.licensor}.")
     if c.attribution:
-        description += f" Attribution: {c.attribution}."
-    lien_licence = {
-        "type": "text/html",
-        "rel": "license",
-        "title": c.license_id or c.license_url,
-        "href": c.license_url,
-    }
+        parties.append(f"Required attribution: {c.attribution}")
+    parties.extend(c.terms.values())
+    parties.append(f"Native grid: {_grille(c.native_crs)}; coordinates are served as CRS84.")
+    liens = []
+    if c.license_url is not None:
+        liens.append(
+            {
+                "type": "text/html",
+                "rel": "license",
+                "title": c.license_id or c.license_url,
+                "href": c.license_url,
+            }
+        )
     return {
         "type": "collection",
         "title": c.title,
-        "description": description,
+        "description": " ".join(parties),
         "keywords": list(c.variables),
-        "links": [lien_licence],
+        "links": liens,
         "extents": {"spatial": {"bbox": list(c.bbox), "crs": CRS84}},
         "providers": [
             {"type": "edr", "name": "xarray-edr", **fournisseur_commun},
