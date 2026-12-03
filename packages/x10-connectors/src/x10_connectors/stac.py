@@ -383,7 +383,21 @@ class _Redirections(urllib.request.HTTPRedirectHandler):
         return suivante
 
 
-def tiff_magic(href: str, headers: Mapping[str, str]) -> str:
+def _requete_de_controle(href: str, token: SecretStr | None) -> urllib.request.Request:
+    """La requête de contrôle, en-tête compris — construite **ici seulement**.
+
+    Isolée pour qu'aucune variable de `tiff_magic` ne tienne l'en-tête en
+    clair : une trace qui afficherait ses variables locales le montrerait
+    sinon (relecture du 03/12/2026). Le `repr` d'une `Request` ne montre pas
+    ses en-têtes.
+    """
+    entetes = {"Range": "bytes=0-7"}
+    if token is not None:
+        entetes["Authorization"] = f"Bearer {token.get_secret_value()}"
+    return urllib.request.Request(href, headers=entetes)
+
+
+def tiff_magic(href: str, token: SecretStr | None) -> str:
     """Vérifie que l'adresse sert un TIFF, et rend l'adresse **finale**.
 
     GDAL rapporte un refus d'accès comme un « format non reconnu »
@@ -395,8 +409,12 @@ def tiff_magic(href: str, headers: Mapping[str, str]) -> str:
     exemple —, que GDAL lira **sans jeton** : il ne suit alors plus aucune
     redirection d'un hôte authentifié, et ne détient jamais l'identifiant
     (relecture de sécurité du 03/12/2026).
+
+    **Limite assumée et écrite** : GDAL relit l'adresse finale, et suivrait
+    une redirection qu'elle servirait à cette seconde lecture. Sans jeton
+    désormais ; mais la fenêtre entre les deux lectures demeure.
     """
-    requete = urllib.request.Request(href, headers={**headers, "Range": "bytes=0-7"})
+    requete = _requete_de_controle(href, token)
     ouvreur = urllib.request.build_opener(_Redirections)
     code_refus: int | None = None
     try:
@@ -439,11 +457,6 @@ class GdalReader:  # couvert par les tests reseau
         """Interdit la sérialisation binaire : ses octets porteraient le jeton."""
         raise TypeError(f"{type(self).__name__} must not be pickled: it holds a token.")
 
-    def headers(self, authenticated: bool) -> dict[str, str]:
-        if self._token is None or not authenticated:
-            return {}
-        return {"Authorization": f"Bearer {self._token.get_secret_value()}"}
-
     @contextmanager
     def _environnement(self) -> Iterator[None]:
         import rasterio
@@ -464,7 +477,7 @@ class GdalReader:  # couvert par les tests reseau
         from rasterio.warp import transform_bounds
         from rasterio.windows import Window, from_bounds
 
-        finale = tiff_magic(href, self.headers(authenticated))
+        finale = tiff_magic(href, self._token if authenticated else None)
         with self._environnement(), rasterio.open(finale, driver="GTiff") as src:
             if src.crs is None:
                 raise StacError(f"No CRS in {_sans_requete(href)!r}.")

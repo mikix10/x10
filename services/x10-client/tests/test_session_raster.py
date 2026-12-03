@@ -207,3 +207,53 @@ def test_le_message_d_echec_de_run_est_redige(
     assert rapport.acquisition.outcome == "failure"
     assert secret not in rapport.acquisition.message
     assert "Signature=abc" not in rapport.acquisition.message
+
+
+def test_la_comparaison_transmet_une_tolerance_par_bande(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Une bande sans pas déclaré se compare avec la tolérance de l'appelant."""
+    from datetime import UTC, datetime
+
+    from x10_connectors import ConnectorResult, Sentinel2Request, crosscheck
+    from x10_connectors.contract import Divergences
+    from x10_models import Retrieval
+
+    vues: list[object] = []
+
+    def comparer(a: object, b: object, *, share: float, tolerance: object) -> tuple:
+        vues.append((share, tolerance))
+        return (Divergences(), ())
+
+    sans = {"CATALOGUE_SCALE": "", "CATALOGUE_OFFSET": "", "REQUIRES_DECLARED_SCALE": "false"}
+    granules = {
+        o: _granule(tmp_path / f"{o}.tif", np.array([[1, 2], [3, 4]], dtype="uint16"), **sans)
+        for o in ("earth-search-c1", "earth-search-l2a")
+    }
+
+    def acquerir(requete: Sentinel2Request) -> ConnectorResult:
+        (origine,) = requete.origins
+        return ConnectorResult(
+            source="s",
+            outcome="success",
+            run_id="r",
+            started_at=datetime.now(UTC),
+            duration_ns=0,
+            retrieval=Retrieval(
+                artefacts=(granules[origine],),
+                retrieved_at=datetime.now(UTC),
+                dataset="d",
+                origin=origine,
+                agent="a",
+            ),
+        )
+
+    monkeypatch.setattr(Session, "acquire", lambda self, requete: acquerir(requete))
+    monkeypatch.setattr(crosscheck, "compare_fields", comparer)
+    session.cross_check(
+        Sentinel2Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",)),
+        ("earth-search-c1", "earth-search-l2a"),
+        share=0.05,
+        tolerance={"red": 0.5},
+    )
+    assert vues == [(0.05, 0.5)]

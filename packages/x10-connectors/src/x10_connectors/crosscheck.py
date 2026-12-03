@@ -152,8 +152,12 @@ def compare_fields(
             variable=nom,
             tolerance=seuil,
             common_pixels=int(communs.sum()),
-            # Strictement au-delà du pas : un écart d'un pas est un arrondi.
-            disagreeing=int((ecarts > seuil * (1 + 1e-6)).sum()),
+            # Un écart d'**un** pas est un arrondi, deux pas un désaccord. Les
+            # valeurs codées diffèrent par pas entiers, donc la marge d'un
+            # demi-pas est sûre — et nécessaire : en `float32`, un pas de 1e-4
+            # porte une erreur de l'ordre de 3e-8, qu'une marge relative de
+            # 1e-6 ne couvrait pas (relecture du 03/12/2026).
+            disagreeing=int((ecarts > 1.5 * seuil).sum()),
             median_difference=float(np.median(ecarts)) if ecarts.size else None,
             max_difference=float(ecarts.max()) if ecarts.size else None,
         )

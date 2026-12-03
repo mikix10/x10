@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -477,7 +477,12 @@ class Session:
     # --- La redondance comme contrôle ----------------------------------------
 
     def cross_check(
-        self, request: StacRequest, origins: tuple[str, str], *, share: float = 0.01
+        self,
+        request: StacRequest,
+        origins: tuple[str, str],
+        *,
+        share: float = 0.01,
+        tolerance: float | Mapping[str, float] | None = None,
     ) -> dict[str, tuple[Divergences, tuple[crosscheck.FieldComparison, ...]]]:
         """Lit la même requête chez deux origines, et compare bande par bande.
 
@@ -496,7 +501,9 @@ class Session:
         tolérance d'un pas de quantification, il sépare la terre (176 pixels sur
         306 304, 0,06 %) de la côte écrêtée (100 %), sans prétendre être un
         seuil universel. La tolérance par pixel, elle,
-        se déduit du pas de quantification que chaque fichier déclare.
+        se déduit du pas de quantification que chaque fichier déclare ;
+        `tolerance` la fournit pour une bande qui n'en déclare pas — une
+        valeur pour toutes, ou une par bande.
         """
         import dataclasses
 
@@ -516,7 +523,12 @@ class Session:
             jeux.append(par_bande)
         reference, observe = jeux
         comparaisons = {
-            nom: crosscheck.compare_fields(reference[nom], observe[nom], share=share)
+            nom: crosscheck.compare_fields(
+                reference[nom],
+                observe[nom],
+                share=share,
+                tolerance=tolerance.get(nom) if isinstance(tolerance, Mapping) else tolerance,
+            )
             for nom in sorted(set(reference) & set(observe))
         }
         # Une bande servie par une seule origine est une rupture, pas un oubli.

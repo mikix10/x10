@@ -280,12 +280,12 @@ def test_une_page_de_connexion_en_200_n_est_pas_un_tiff(monkeypatch: pytest.Monk
     """X10-DIV-0023 : le statut seul ne dit pas qu'une image est arrivée."""
     _servir(monkeypatch, b"<!DOCTYPE html>", "text/html; charset=UTF-8")
     with pytest.raises(stac.NotATiffError, match="not a TIFF"):
-        stac.tiff_magic("https://hote.example/a.tif", {})
+        stac.tiff_magic("https://hote.example/a.tif", None)
 
 
 def test_un_tiff_passe_le_controle(monkeypatch: pytest.MonkeyPatch) -> None:
     _servir(monkeypatch, b"II*\x00\x08\x00\x00\x00", "image/tiff")
-    stac.tiff_magic("https://hote.example/a.tif", {})
+    stac.tiff_magic("https://hote.example/a.tif", None)
 
 
 # --- Les redirections (relecture du 01/12/2026) -----------------------------------
@@ -403,7 +403,7 @@ def test_gdal_lit_l_adresse_finale_sans_jamais_recevoir_le_jeton(
 
     vu: dict[str, object] = {}
     monkeypatch.setattr(
-        stac, "tiff_magic", lambda href, entetes: "https://signee.example/final.tif?Signature=x"
+        stac, "tiff_magic", lambda href, jeton: "https://signee.example/final.tif?Signature=x"
     )
 
     def ouvrir(chemin: str, **_: object) -> None:
@@ -443,7 +443,7 @@ def test_un_refus_http_ne_garde_pas_l_url_signee_en_contexte(
 
     monkeypatch.setattr(stac.urllib.request, "build_opener", lambda *a: Refus())
     with pytest.raises(stac.NotATiffError) as erreur:
-        stac.tiff_magic("https://depart.example/a.tif", {})
+        stac.tiff_magic("https://depart.example/a.tif", None)
     assert erreur.value.__context__ is None
     assert "A-userid" not in str(erreur.value)
 
@@ -561,3 +561,15 @@ def test_le_jeton_reste_sur_une_redirection_vers_la_meme_origine(
     suivante = _rediriger("https://depart.example/autre.tif")
     assert suivante is not None
     assert suivante.has_header("Authorization")
+
+
+def test_la_requete_de_controle_porte_le_jeton_sans_le_montrer() -> None:
+    from pydantic import SecretStr
+
+    requete = stac._requete_de_controle("https://h.example/a.tif", SecretStr("jeton-factice"))
+    assert requete.get_header("Authorization") == "Bearer jeton-factice"
+    assert "jeton-factice" not in repr(requete)
+    assert (
+        stac._requete_de_controle("https://h.example/a.tif", None).get_header("Authorization")
+        is None
+    )

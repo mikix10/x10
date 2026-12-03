@@ -124,3 +124,16 @@ def test_sans_pas_declare_ni_tolerance_la_comparaison_leve(tmp_path: Path) -> No
     ecarts, (chiffres,) = crosscheck.compare_fields(a, b, share=0.01, tolerance=0.5)
     assert not ecarts
     assert chiffres.tolerance == 0.5
+
+
+def test_un_pas_d_ecart_en_float32_reste_un_arrondi(tmp_path: Path) -> None:
+    """Relecture du 03/12/2026 : à 1e-6 de marge relative, 65 % de ces pixels
+    étaient comptés en désaccord."""
+    rng = np.random.default_rng(0)
+    base = rng.integers(500, 6000, size=(100, 100)).astype("uint16")
+    ref = _ouvrir(granule(tmp_path / "ref.tif", base, scale=0.0001, offset=-0.1))
+    obs = _ouvrir(granule(tmp_path / "obs.tif", base + 1, scale=0.0001, offset=-0.1))
+    assert ref["red"].dtype == np.float32
+    ecarts, (chiffres,) = crosscheck.compare_fields(ref, obs, share=0.01)
+    assert chiffres.disagreeing == 0
+    assert not ecarts
