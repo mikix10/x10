@@ -1,0 +1,97 @@
+# Exposition OGC — quel serveur, et ce qu'il faut corriger autour
+
+**Mesuré le 03/12/2026** sur trois sorties réelles de X10 : IFS `2t`, AROME
+0,025° `SP1` (vent à 10 m) et une fenêtre Sentinel-2 L2A en UTM 31N.
+Candidats : pygeoapi 0.24.0 et Xpublish 0.5.2 avec xpublish-edr 0.12.1, sous
+Python 3.12. Chaque requête est faite en processus, par le client de test
+du cadriciel.
+
+## Ce qui est arrêté
+
+**pygeoapi est retenu.** Lui seul sert les deux publics d'une même
+configuration :
+- **les systèmes clients**, de machine à machine, par OGC API EDR ;
+- **une visionneuse**, par OGC API Coverages ;
+- **le catalogue**, par OGC API Records.
+
+Xpublish ne fournit aucune voie Coverages ni Records : ses extensions
+déclarées se limitent à `cf_edr` et à des points d'introspection. Ce
+critère suffit, et il ne dépend pas de la performance.
+
+**Licences, relevées sur les métadonnées des paquets installés.** pygeoapi
+est sous MIT. Ses dépendances sont sous MIT, BSD ou Apache-2.0, **sauf
+`pygeoif`, sous LGPL**, tiré par `pygeofilter`. La LGPL autorise l'usage
+comme bibliothèque importée sans étendre ses termes à notre code. C'est ce
+qui la distingue de la GPL-2.0 écartée dans
+[socle-et-paquetage](socle-et-paquetage.md). Elle n'entre que par l'extra
+`serve` de `x10-api`.
+
+## Les mesures
+
+| Requête | pygeoapi | Xpublish |
+|---|---|---|
+| EDR `position`, IFS et AROME | 200, 200 à 250 ms | 200, 70 à 80 ms |
+| EDR `area` | **400** « Unsupported query type » : le fournisseur xarray ne l'implémente pas | 200 |
+| EDR `cube` | 200 | — (non exposé) |
+| Coverages, `bbox` seul | **200, mais `bbox` ignoré** : 18,8 Mo pour l'IFS, 192 Mo en 14,6 s pour AROME, sur une emprise de 0,8° × 0,6° | — |
+| Coverages, `subset=latitude(…),longitude(…)` | 200, 958 o (IFS) et 212 Ko (AROME) | — |
+| Coverages, `bbox` + `datetime` | **500** | — |
+| Records, catalogue livré | 200 | — |
+| Sentinel-2 en UTM | **500**, à toutes les requêtes | **levée** « Only 1D coordinates are supported » |
+| Nœud retenu pour `POINT(5.37 43.30)` | (5,25 ; 43,25) | (5,25 ; 43,25) |
+
+## Quatre défauts, et ce que X10 en fait
+
+**1. `bbox` ignoré en silence sur Coverages.** pygeoapi 0.24 n'applique
+`bbox` que si un `subset` ou un `datetime` l'accompagne
+(`provider/xarray_.py`, `query`). Sans eux, il renvoie le domaine entier,
+avec un statut 200. C'est le défaut le plus cher selon C1 : la réponse a
+l'air juste.
+
+Un client Coverages qui n'envoie que `bbox` reçoit donc tout le domaine.
+Pour AROME, cela dépasse un plafond de téléchargement courant de 128 Mo.
+
+**X10 réécrit `bbox` en `subset` sur les axes de latitude et de longitude,
+avant pygeoapi**, quand la requête ne porte pas de `subset` sur ces axes.
+Les deux formes ont le même sens dans la norme : la réécriture ne devine
+rien (C3).
+
+**2. Le système de coordonnées analysé depuis `crs` lève.** pygeoapi passe
+les attributs de la variable de projection à `pyproj.CRS.from_cf`, qui les
+sérialise en JSON. Chez X10, `GRIB_shapeOfTheEarth` y est un entier NumPy,
+que JSON refuse. **La configuration déclare `storage_crs` explicitement**,
+ce qui évite l'analyse.
+
+**3. Une collection invalide empêche le serveur de démarrer.** C'est le cas
+par défaut de la génération du document OpenAPI. X10 ne déclare que des
+collections qui s'ouvrent, et un test l'éprouve.
+
+**4. Ni pygeoapi ni Xpublish ne portent la licence dans la donnée
+servie.** Le CoverageJSON ne garde que les attributs de la variable, pas
+les attributs globaux. Xpublish ne montre la licence que sur la page
+descriptive du jeu.
+
+**X10 porte donc la licence et l'attribution au niveau de la collection**,
+par un lien `rel=license` et par les métadonnées que lit tout client OGC
+API. Un test vérifie que chaque collection servie en porte une, et qu'elle
+est celle du fichier. Les enregistrements Records n'en portaient aucune
+jusqu'ici. `to_records()` émet désormais `properties.license` : l'identifiant
+SPDX commun à toutes les origines, ou `other` quand elles diffèrent. Chaque
+lien `item` porte aussi la licence de son origine. Aucune URL de licence
+n'est fabriquée : un identifiant `LicenseRef-` n'a pas de page canonique
+qu'on puisse supposer.
+
+## Écarts de vocabulaire
+
+Les correspondances sont reportées dans [vocabulaire](vocabulaire.md) :
+- pygeoapi identifie un paramètre EDR par le **nom de la variable**
+  (`t2m`), et perd le `standard_name` CF ;
+- Xpublish le garde dans `observedProperty`, mais émet un `referencing`
+  vide, c'est-à-dire sans système de coordonnées.
+
+## Ce qui n'est pas tranché ici
+
+- **L'imagerie projetée** : aucun des deux candidats ne la sert. Elle reste
+  hors de l'exposition, et se sert en fichier.
+- **Le stockage** : le serveur lit les NetCDF-CF tels qu'écrits. La
+  décision sur Zarr reste ouverte au plan.

@@ -161,6 +161,24 @@ Trois notions, que notre premier modèle confondait en un champ.
 
 **Nous sommes plus structurés qu'INSPIRE sur ce point.** GeoDCAT-AP ramène `LI_Lineage` à `dct:provenance`, c'est-à-dire un **énoncé en texte libre**. Produire cet énoncé depuis notre structure est trivial ; l'inverse serait impossible.
 
+## Exposition — OGC API EDR, Coverages et Records
+
+Ajouté le 03/12/2026, avec [exposition-ogc](exposition-ogc.md). Le serveur
+est pygeoapi 0.24 ; la colonne « tel que servi » dit ce qu'il émet
+réellement, mesuré, et non ce que la norme permet.
+
+| X10 | OGC API | Tel que servi | Écart |
+|---|---|---|---|
+| sortie NetCDF-CF (un fichier) | `collection` (EDR et Coverages) | identifiant = nom du fichier sans extension | une collection par fichier, pas par `Dataset` : le regroupement attend la décision de stockage |
+| `Variable`, par son nom NetCDF | `parameter` EDR | `id` = nom de la variable (`t2m`), `observedProperty.label` = `long_name` | **le `standard_name` CF est perdu** ; il reste lisible dans le fichier natif |
+| axe `valid_time` | axe `t` du domaine CoverageJSON | `t` | aucun ; `time`, heure du réseau, n'est pas servi |
+| `crs`, sphère de 6 371 229 m | `storage_crs` | CRS84 | **approximation déclarée** : la description de la collection nomme la sphère d'origine |
+| licence de la sortie (`license`, `x10_license_id`) | lien `rel=license` de la collection | `href` = l'URL du fichier, `title` = l'identifiant SPDX ou `LicenseRef-` | absente du CoverageJSON lui-même |
+| attribution (`creator_name`) | description de la collection | texte | pas de champ dédié dans pygeoapi |
+| emprise demandée | `bbox` (Coverages) | réécrite en `subset` par `x10-api` | `bbox` seul est ignoré par pygeoapi 0.24 |
+| `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
+| `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
+
 ## Extensions X10, sans équivalent
 
 | Champ | Pourquoi |
