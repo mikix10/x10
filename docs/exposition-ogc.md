@@ -40,7 +40,7 @@ qui la distingue de la GPL-2.0 écartée dans
 | Sentinel-2 en UTM | **500**, à toutes les requêtes | **levée** « Only 1D coordinates are supported » |
 | Nœud retenu pour `POINT(5.37 43.30)` | (5,25 ; 43,25) | (5,25 ; 43,25) |
 
-## Quatre défauts, et ce que X10 en fait
+## Six défauts, et ce que X10 en fait
 
 **1. `bbox` ignoré en silence sur Coverages.** pygeoapi 0.24 n'applique
 `bbox` que si un `subset` ou un `datetime` l'accompagne
@@ -59,10 +59,17 @@ nommant la cause** : un autre `bbox-crs` que CRS84, un nombre de valeurs
 différent de quatre, un sud au-delà du nord, une traversée de l'antiméridien.
 Le transmettre laisserait pygeoapi l'ignorer, donc rendre tout le domaine.
 
-**Reste ouvert : `bbox` avec `datetime` rend toujours 500.** pygeoapi
-compare une date munie de son fuseau (`Z`) à un axe `valid_time` qui n'en a
-pas. Un client qui découpe le temps doit passer par
-`subset=valid_time(...)`.
+**Le temps suit la même règle.** pygeoapi lève en 500 sur un `subset`
+temporel à valeur unique, et sur une date suffixée par `Z` face à un axe
+sans fuseau, sous `subset` comme sous `datetime`. X10 réécrit :
+- une valeur unique en intervalle dégénéré ;
+- `datetime`, instant ou intervalle fermé, en `subset` sur l'axe daté ;
+- `Z` ou `+00:00` retiré, parce que CF définit l'axe en UTC quand ses
+  unités ne nomment pas de fuseau.
+
+Un autre décalage horaire, ou un intervalle ouvert, est refusé en 400. Une
+visionneuse exige une grille à deux dimensions : sans cette réécriture,
+aucune échéance AROME ne s'y affichait.
 
 **2. Le système de coordonnées analysé depuis `crs` lève.** pygeoapi passe
 les attributs de la variable de projection à `pyproj.CRS.from_cf`, qui les
@@ -104,6 +111,33 @@ SPDX commun à toutes les origines, ou `other` quand elles diffèrent. Chaque
 lien `item` porte aussi la licence de son origine. Aucune URL de licence
 n'est fabriquée : un identifiant `LicenseRef-` n'a pas de page canonique
 qu'on puisse supposer.
+
+**5. Le premier fournisseur fixe le type de la collection.** Une collection
+déclarée EDR d'abord ne publie aucun lien `coverage`. Un client Coverages
+n'en voit alors aucune : mesuré avec une visionneuse, qui listait zéro
+collection. Le fournisseur Coverages est déclaré `default`. Les liens EDR
+sont publiés dans tous les cas.
+
+**6. Le titre ne distingue pas les fichiers d'une même source.** Six
+sorties AROME d'un même réseau portent le même attribut `title`. Le titre de
+la collection lui joint son identifiant.
+
+## Essai de bout en bout, le 03/12/2026
+
+Une visionneuse OGC API Coverages, GeoLibre 3.12.0 servie localement, a
+affiché le vent à 10 m d'AROME, `u10` sur une échéance, sur une emprise de
+2° sur 1,2° autour de Marseille, depuis `x10-api`. Elle a envoyé `bbox` et
+`datetime=…Z`, que `x10-api` a réécrits.
+
+Deux limites, mesurées au relevé réseau du navigateur :
+- la visionneuse appelle l'API en `http://`, ce que sa politique de contenu
+  n'admet que sur la boucle locale. Hors du poste, il faut HTTPS et une même
+  origine ;
+- son fond de carte vient d'un hôte tiers, et sa politique de déploiement
+  ne le règle pas.
+
+Le démonstrateur se lance par
+[`deploy/demonstrateur.compose.yaml`](../deploy/demonstrateur.compose.yaml).
 
 ## Écarts de vocabulaire
 

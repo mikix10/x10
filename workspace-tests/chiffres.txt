@@ -5,11 +5,11 @@ src.x10-catalog	389
 src.x10-connectors	6944
 src.x10-models	600
 src.x10-storage	372
-src.x10-api	693
+src.x10-api	781
 src.x10-client	2676
-src.total	11674
+src.total	11762
 tests.fichiers	59
-tests.fonctions	777
+tests.fonctions	782
 lexique.termes	736
 typage.derogations	17
 ecarts.entrees	28

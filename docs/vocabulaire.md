@@ -169,9 +169,9 @@ réellement, mesuré, et non ce que la norme permet.
 
 | X10 | OGC API | Tel que servi | Écart |
 |---|---|---|---|
-| sortie NetCDF-CF (un fichier) | `collection` (EDR et Coverages) | identifiant = nom du fichier sans extension | une collection par fichier, pas par `Dataset` : le regroupement attend la décision de stockage |
+| sortie NetCDF-CF (un fichier) | `collection` (EDR et Coverages) | identifiant = nom du fichier sans extension ; titre = attribut `title` suivi de l'identifiant | une collection par fichier, pas par `Dataset` : le regroupement attend la décision de stockage |
 | `Variable`, par son nom NetCDF | `parameter` EDR | `id` = nom de la variable (`t2m`), `observedProperty.label` = `long_name` | **le `standard_name` CF est perdu** ; il reste lisible dans le fichier natif |
-| axe `valid_time` | axe `t` du domaine CoverageJSON | `t` | aucun ; `time`, heure du réseau, n'est pas servi |
+| axe `valid_time` | axe `t` du domaine CoverageJSON ; `datetime`, ou `subset=valid_time(…)` | `t`, en UTC sans fuseau | `time`, heure du réseau, n'est pas servi ; une date en `Z` est ramenée à l'axe sans fuseau |
 | `crs`, sphère de 6 371 229 m | `storage_crs` | CRS84 | **approximation déclarée** : la description de la collection nomme la sphère d'origine |
 | licence de la sortie (`license`, `x10_license_id`) | lien `rel=license` de la collection, et sa description | le lien n'existe que si `license` est une URL ; la description dit toujours la licence, le concédant (`creator_name`), l'attribution (`acknowledgement`) et les conditions annexes | absente du CoverageJSON lui-même |
 | emprise demandée | `bbox` (Coverages) | réécrite en `subset` par `x10-api`, ou refusée en 400 quand elle ne peut pas l'être | `bbox` seul est ignoré par pygeoapi 0.24 |
