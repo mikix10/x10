@@ -94,3 +94,29 @@ def test_ce_qui_ne_se_reecrit_pas_est_refuse_en_le_nommant(query: str, cause: st
 
 def test_sans_parametre_a_corriger_la_requete_est_intacte():
     assert rewrite_query("f=json", AXES) == "f=json"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # La requête exacte du pilote OGCAPI de GDAL, mesurée le 04/12/2026.
+        "subset=Lon(-180.125:-116.125),Lat(26.125:90.125)&scaleSize=Lon(256),Lat(256)",
+        "scale-size=longitude(256),latitude(256)",
+        "scaleFactor=2",
+        "scale-axes=longitude(2)",
+        "subset-crs=EPSG:4326",
+        "crs=EPSG:4326",
+        "BBOX=5,43,6,44",
+        "f=json&inconnu=1",
+    ],
+)
+def test_un_parametre_que_pygeoapi_ignorerait_est_refuse(query: str):
+    """Ignoré, il rendrait la grille entière avec un statut 200 (C1)."""
+    with pytest.raises(CoverageQueryRefused, match="not supported by this server"):
+        rewrite_query(query, AXES)
+
+
+def test_les_parametres_de_geolibre_restent_admis():
+    """GeoLibre n'envoie que f, bbox et datetime (relevé réseau du 03/12/2026)."""
+    query = "f=json&bbox=5,43,6,44&datetime=2026-12-03T15:00:00Z&properties=u10&lang=fr"
+    assert _q(query)["f"] == ["json"]

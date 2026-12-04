@@ -26,7 +26,13 @@ couvre :
 - un `bbox` accompagné d'un `subset` sur la latitude ou la longitude.
   pygeoapi remplacerait en silence le `subset` d'un seul axe par l'emprise ;
 - un `subset` illisible ;
-- un `datetime` sur une collection sans axe daté.
+- un `datetime` sur une collection sans axe daté ;
+- **tout paramètre hors de la liste admise.** pygeoapi 0.24 ne lit que
+  `bbox`, `bbox-crs`, `datetime`, `subset`, `properties`, `f` et `lang`, et
+  ignore le reste sans le dire : `scaleSize`, envoyé par le pilote `OGCAPI` de
+  GDAL, ramenait la grille entière, 1440 sur 721 pour 256 sur 256 demandés
+  (mesuré le 04/12/2026). La liste est fermée plutôt que les cas : le
+  prochain paramètre ignoré est refusé sans qu'on ait à le connaître (C4).
 """
 
 from __future__ import annotations
@@ -53,6 +59,10 @@ _SUBSET_PART = re.compile(r'(?P<axis>[A-Za-z_][\w.-]*)\((?P<values>(?:"[^"]*"|[^
 #: `+` non encodé arrive en espace : ` 00:00` est le `+00:00` d'un client.
 _UTC_SUFFIX = re.compile(r"([Zz]|[+ ]00:00)$")
 _OFFSET = re.compile(r"[+ -]\d{2}:\d{2}$")
+#: Les paramètres que pygeoapi 0.24 lit sur `/coverage` (`api/coverages.py`),
+#: plus `f` et `lang`, lus pour toute requête. Les noms sont sensibles à la
+#: casse : `BBOX` serait ignoré par pygeoapi comme un inconnu.
+_ADMITTED = frozenset({"bbox", "bbox-crs", "datetime", "subset", "properties", "f", "lang"})
 
 
 class CoverageQueryRefused(ValueError):
@@ -131,6 +141,15 @@ def _bbox_subset(values: Mapping[str, list[str]], axes: Axes) -> str:
 def rewrite_query(query: str, axes: Axes) -> str:
     """La chaîne de requête réécrite, inchangée si rien n'est à corriger."""
     pairs = parse_qsl(query, keep_blank_values=True)
+    unknown = sorted({key for key, _ in pairs} - _ADMITTED)
+    if unknown:
+        # Les noms viennent du client : bornés, pour que le refus ne renvoie
+        # pas une requête arbitrairement longue.
+        named = ", ".join(name[:40] for name in unknown[:5]) + (", …" if len(unknown) > 5 else "")
+        raise CoverageQueryRefused(
+            f"parameter(s) {named} not supported by this server; "
+            f"supported: {', '.join(sorted(_ADMITTED))}."
+        )
     values: dict[str, list[str]] = {}
     for key, value in pairs:
         values.setdefault(key.lower(), []).append(value)
