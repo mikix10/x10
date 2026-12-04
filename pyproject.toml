@@ -74,7 +74,13 @@ members = [
 testpaths = ["packages", "services", "workspace-tests"]
 # Les tests reseau sont exclus par defaut : l'integration continue n'a pas a
 # dependre d'un service tiers. Les lancer par `uv run pytest -m network`.
-addopts = "-q -m 'not network'"
+# `-p pyproj` charge PROJ avant tout le reste. La roue `eckitlib`, qu'`eccodes`
+# tire, embarque sa propre PROJ : chargee la premiere, elle partage ses objets
+# statiques avec celle de `pyproj`, et le processus abandonne a sa sortie sur
+# une double liberation, tous les tests passes. Mesure sous Linux le
+# 04/12/2026 avec `valgrind`. L'ordre inverse est propre ; le defaut est en
+# amont, et `test_app.py` eprouve l'ordre reel de `x10-api serve`.
+addopts = "-q -m 'not network' -p pyproj"
 markers = [
   "network: atteint un service distant reel, desactive par defaut",
 ]

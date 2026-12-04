@@ -517,6 +517,7 @@ services/x10-api/tests/test_app.py::test_deux_fichiers_au_meme_identifiant_l_un_
 services/x10-api/tests/test_app.py::test_edr_position_rend_la_valeur_du_noeud_le_plus_proche
 services/x10-api/tests/test_app.py::test_la_collection_annonce_sa_licence
 services/x10-api/tests/test_app.py::test_la_collection_publie_ses_liens_coverage_et_edr
+services/x10-api/tests/test_app.py::test_le_chemin_serve_sort_proprement_d_un_interpreteur_neuf
 services/x10-api/tests/test_app.py::test_le_fichier_projete_est_ecarte_avec_sa_cause
 services/x10-api/tests/test_app.py::test_le_titre_distingue_les_fichiers_d_une_meme_source
 services/x10-api/tests/test_app.py::test_records_sert_le_catalogue

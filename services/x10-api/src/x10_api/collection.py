@@ -114,7 +114,11 @@ def describe(path: Path) -> Collection:
     identifier = identifier_of(path)
     if not identifier:
         raise UnservableFile(f"{path.name}: the file name leaves no usable identifier.")
-    with xr.open_dataset(path, decode_timedelta=True) as ds:
+    # Le moteur est nommé : sans lui, xarray réveille chaque moteur installé,
+    # dont `cfgrib`, qui charge la PROJ embarquée par `eckitlib`. Chargée avant
+    # celle de `pyproj`, elle fait détruire deux fois les objets de PROJ à la
+    # sortie du processus. Mesuré sous Linux le 04/12/2026.
+    with xr.open_dataset(path, engine="netcdf4", decode_timedelta=True) as ds:
         variables = tuple(
             str(name) for name, var in ds.data_vars.items() if "grid_mapping" in var.attrs
         )
