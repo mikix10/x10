@@ -249,10 +249,16 @@ class PipelineReport(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def selection(self) -> dict[str, Any]:
-        """Ce qui avait été demandé, remonté du lignage.
+        """La sélection retenue pour la demande, remontée du lignage.
 
         Sans elle, un compte rendu dit ce qu'on a obtenu sans dire par rapport
         à quoi.
+
+        **Ni la demande verbatim, ni une résolution garantie** : chaque
+        connecteur y inscrit ce qu'il choisit d'en dire. Météo-France y met le
+        réseau et les tranches retenus ; STAC, les prises de vue retenues, en
+        nombre au plus `max_items` ; ECMWF IFS, une partie de la demande telle
+        quelle, sans le réseau effectivement pris quand `date` est relative.
         """
         return self.acquisition.retrieval.selection if self.acquisition.retrieval else {}
 
