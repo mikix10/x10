@@ -9,7 +9,14 @@ from __future__ import annotations
 
 from x10_api.app import Assembly, assemble, collect
 from x10_api.collection import CRS84, Collection, UnservableFile, describe, identifier_of
-from x10_api.coverage_query import Axes, CoverageQuery, CoverageQueryRefused, rewrite_query
+from x10_api.coverage_query import (
+    PROFILES,
+    Axes,
+    CoverageQuery,
+    CoverageQueryRefused,
+    check_edr_query,
+    rewrite_query,
+)
 from x10_api.pygeoapi_config import RECORDS_COLLECTION, Service, build, write_records
 
 
@@ -19,6 +26,7 @@ def hello() -> str:
 
 __all__ = [
     "CRS84",
+    "PROFILES",
     "RECORDS_COLLECTION",
     "Assembly",
     "Axes",
@@ -29,6 +37,7 @@ __all__ = [
     "UnservableFile",
     "assemble",
     "build",
+    "check_edr_query",
     "collect",
     "describe",
     "hello",

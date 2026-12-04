@@ -4,11 +4,13 @@ x10_api.__all__: CRS84
 x10_api.__all__: Collection
 x10_api.__all__: CoverageQuery
 x10_api.__all__: CoverageQueryRefused
+x10_api.__all__: PROFILES
 x10_api.__all__: RECORDS_COLLECTION
 x10_api.__all__: Service
 x10_api.__all__: UnservableFile
 x10_api.__all__: assemble
 x10_api.__all__: build
+x10_api.__all__: check_edr_query
 x10_api.__all__: collect
 x10_api.__all__: describe
 x10_api.__all__: hello
@@ -49,6 +51,8 @@ x10_api.coverage_query.Axes.time
 x10_api.coverage_query.__all__: Axes
 x10_api.coverage_query.__all__: CoverageQuery
 x10_api.coverage_query.__all__: CoverageQueryRefused
+x10_api.coverage_query.__all__: PROFILES
+x10_api.coverage_query.__all__: check_edr_query
 x10_api.coverage_query.__all__: rewrite_query
 x10_api.pygeoapi_config.Service.contact
 x10_api.pygeoapi_config.Service.cors
