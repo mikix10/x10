@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from x10_client.probes import Handling, Mode, Nature, Probe, Side, Status
+from x10_client.probes import Handling, Nature, Probe, Side, Status
 
 PROBE = Probe(
     identifier="X10-DIV-0010",
@@ -36,7 +36,6 @@ PROBE = Probe(
     artefact="codes.wmo.int, table 4.2",
     workaround="Les tables lisibles par machine sont prises dans `wmo-im/GRIB2`.",
     handling=Handling.WORKED_AROUND,
-    mode=Mode.UNTESTED,
     replay_note="Demander `https://codes.wmo.int/grib2/codeflag/4.2` avec plusieurs "
     "en-têtes `Accept`, à plusieurs jours d'intervalle, avant de "
     "conclure à autre chose qu'une indisponibilité.",

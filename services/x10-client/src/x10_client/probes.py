@@ -131,15 +131,20 @@ class Replay(StrEnum):
 
 
 class Mode(StrEnum):
-    """Comment le constat est vérifié, au sens d'EARL.
+    """Comment le constat est vérifié, au sens d'`earl:TestMode`.
 
-    `UNTESTED` n'est pas un aveu gênant : un invariant qu'on sait non outillé
-    vaut mieux qu'un invariant qu'on ignore.
+    **Une entrée sans sonde ni procédure n'a pas de mode** : `Probe.mode`
+    vaut alors `None`, et son rejeu rend le **résultat** `untested`. EARL
+    range `untested` parmi les résultats (`earl:OutcomeValue`), pas parmi
+    les modes ; ce vocabulaire l'y rangeait jusqu'au 04/12/2026.
     """
 
     AUTOMATIC = "automatic"
     MANUAL = "manual"
-    UNTESTED = "untested"
+
+
+def _mode(mode: Mode | None) -> str:
+    return mode.value if mode is not None else "none"
 
 
 class Outcome(StrEnum):
@@ -192,7 +197,8 @@ class Probe(BaseModel):
     handling: Handling
     #: La version de X10 où la parade est entrée, quand il y en a une.
     handled_in: str | None = None
-    mode: Mode
+    #: Comment l'écart se revérifie ; `None` quand rien ne le revérifie.
+    mode: Mode | None = None
     replay: Replay = Replay.OPEN
     #: Le motif d'une restriction, ou la commande à rejouer à la main.
     replay_note: str | None = None
@@ -326,7 +332,7 @@ def load(folder: Path) -> tuple[Registered, ...]:
             )
         if probe.mode is not Mode.AUTOMATIC and check is not None:
             raise InvalidCatalogue(
-                f"{probe.identifier}: {path.name} has a check() but mode is {probe.mode.value}."
+                f"{probe.identifier}: {path.name} has a check() but mode is {_mode(probe.mode)}."
             )
         if probe.identifier in seen:
             raise InvalidCatalogue(f"Duplicate identifier {probe.identifier}.")
@@ -358,7 +364,7 @@ def run(registered: Iterable[Registered], *, only: Iterable[str] | None = None) 
                 Assertion(
                     identifier=identifier,
                     outcome=Outcome.UNTESTED,
-                    detail=f"No probe; mode is {entry.probe.mode.value}.",
+                    detail=f"No probe; mode is {_mode(entry.probe.mode)}.",
                     observed_at=datetime.now(UTC),
                 )
             )

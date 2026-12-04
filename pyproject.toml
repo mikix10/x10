@@ -39,6 +39,10 @@ dev = [
   # deux en Python pur. Pas de roue Linux ARM, sans effet sur notre
   # integration continue qui est en x86-64.
   "cf-units>=3.3",
+  # Lecture du schema LinkML `docs/standards-et-outillage.yaml` par les
+  # controles de `workspace-tests`. Deja present par transitivite ; declare
+  # pour ne pas en dependre. MIT, Python pur avec extension C facultative.
+  "pyyaml>=6.0",
   # Serveur OGC API : `x10-api` le declare en extra `serve`, et l'integration
   # continue doit exercer la configuration qu'il engendre.
   "pygeoapi>=0.24,<0.25",
