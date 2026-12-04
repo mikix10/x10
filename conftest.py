@@ -56,7 +56,27 @@ def pytest_unconfigure(config: object) -> None:
     for a, b in itertools.combinations(NATIFS[:5], 2):
         print(_essai(f"import {a}; import {b}"), flush=True)
     print(_essai("import pygeoapi.starlette_app"), flush=True)
-    for d in ["services/x10-api", "packages/x10-connectors", "packages/x10-catalog"]:
+    nc = (
+        "import numpy as np, xarray as xr; "
+        "xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); "
+    )
+    print(_essai(nc + "xr.open_dataset('/tmp/d.nc').load()"), flush=True)
+    print(_essai(nc + "import pyproj; pyproj.CRS('OGC:CRS84')"), flush=True)
+    print(_essai(nc + "import pyproj; pyproj.CRS('OGC:CRS84').to_proj4()"), flush=True)
+    print(_essai("import pyproj; pyproj.CRS('OGC:CRS84'); import netCDF4"), flush=True)
+    print(_essai("import netCDF4; import pyproj; pyproj.CRS('OGC:CRS84')"), flush=True)
+    print(_essai("import rasterio; import pyproj; pyproj.CRS('OGC:CRS84')"), flush=True)
+    print(_essai("import pyproj; pyproj.CRS('OGC:CRS84'); import rasterio"), flush=True)
+    print(_essai("import shapely; import pyproj; pyproj.CRS('OGC:CRS84')"), flush=True)
+    t = "services/x10-api/tests/"
+    for d in [
+        t + "test_collection.py",
+        t + "test_coverage_query.py",
+        t + "test_pygeoapi_config.py",
+        t + "test_api.py",
+        t + "test_app.py",
+        t + "test_app.py -k assemblage",
+    ]:
         r = subprocess.run(
             [
                 sys.executable,
