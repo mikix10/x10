@@ -528,6 +528,13 @@ services/x10-api/tests/test_app.py::test_records_sert_le_catalogue
 services/x10-api/tests/test_app.py::test_un_bbox_non_reecrivable_rend_400_et_sa_cause
 services/x10-api/tests/test_app.py::test_un_second_assemblage_dans_le_processus_leve
 services/x10-api/tests/test_app.py::test_une_echeance_unique_en_z_rend_une_grille_a_deux_dimensions
+services/x10-api/tests/test_cog.py::test_ce_qui_ne_peut_devenir_un_cog_juste_est_refuse_en_le_nommant
+services/x10-api/tests/test_cog.py::test_l_index_dit_type_licence_et_referentiel
+services/x10-api/tests/test_cog.py::test_le_cog_egale_au_bit_la_fenetre_brute_geotransformation_comprise
+services/x10-api/tests/test_cog.py::test_le_cog_est_tuile_et_ses_apercus_ne_lissent_pas
+services/x10-api/tests/test_cog.py::test_le_cog_porte_licence_attribution_unite_et_date
+services/x10-api/tests/test_cog.py::test_un_nom_hors_de_la_liste_n_est_jamais_joint_a_un_chemin
+services/x10-api/tests/test_cog.py::test_une_plage_d_octets_est_servie_seule
 services/x10-api/tests/test_collection.py::test_l_axe_temporel_est_la_dimension_datee_et_non_time
 services/x10-api/tests/test_collection.py::test_l_emprise_suit_les_axes_meme_decroissants
 services/x10-api/tests/test_collection.py::test_l_identifiant_ne_garde_que_des_caracteres_d_url

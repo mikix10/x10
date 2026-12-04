@@ -1,0 +1,180 @@
+"""COG (GeoTIFF optimisé pour le web) du relief et de l'imagerie : conversion et service.
+
+Le témoin est la voie B : la même grille écrite directement en GeoTIFF. Le COG
+converti depuis le NetCDF-CF doit lui être égal au bit, géotransformation
+comprise — ce qui attrape un décalage d'un demi-pixel entre centres de
+cellule (CF) et coins (GeoTIFF).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import rasterio
+import xarray as xr
+from rasterio.crs import CRS
+from rasterio.transform import from_origin
+from starlette.testclient import TestClient
+
+from x10_api.cog import COG_MEDIA_TYPE, FileRoutes, UnconvertibleFile, convert
+
+X0, Y0, RES = 686400.0, 4800000.0, 10.0
+LICENCE = "https://creativecommons.org/publicdomain/zero/1.0/"
+
+
+def _valeurs() -> np.ndarray:
+    v = (np.arange(7 * 9, dtype="float32").reshape(7, 9) * 0.25) - 3.0
+    v[2, 3] = np.nan
+    return v
+
+
+def _netcdf(chemin: Path, *, wkt: bool = True, licence: bool = True, pas: int = 1) -> Path:
+    v = _valeurs()
+    x = X0 + RES * (np.arange(9) + 0.5)
+    y = Y0 - RES * (np.arange(7) + 0.5)
+    crs_attrs: dict[str, object] = {"grid_mapping_name": "transverse_mercator"}
+    if wkt:
+        crs_attrs["crs_wkt"] = CRS.from_epsg(32631).to_wkt()
+    donnees = np.stack([v] * pas) if pas > 1 else v
+    dims = ("time", "y", "x") if pas > 1 else ("y", "x")
+    coords: dict[str, object] = {
+        "x": ("x", x, {"standard_name": "projection_x_coordinate", "units": "m"}),
+        "y": ("y", y, {"standard_name": "projection_y_coordinate", "units": "m"}),
+    }
+    if pas > 1:
+        coords["time"] = ("time", pd.date_range("2026-07-24", periods=pas, freq="D"))
+    else:
+        coords["time"] = ((), np.datetime64("2026-07-24T10:39:26"))
+    ds = xr.Dataset(
+        {
+            "red": (dims, donnees, {"units": "1", "grid_mapping": "crs"}),
+            "crs": ((), 0, crs_attrs),
+        },
+        coords=coords,
+        attrs={
+            "title": "essai",
+            "acknowledgement": "Contains modified test data 2026",
+            **({"license": LICENCE} if licence else {}),
+        },
+    )
+    ds.to_netcdf(chemin, encoding={"red": {"_FillValue": np.float32(np.nan)}})
+    return chemin
+
+
+def _geotiff(chemin: Path) -> Path:
+    v = _valeurs()
+    with rasterio.open(
+        chemin,
+        "w",
+        driver="GTiff",
+        width=9,
+        height=7,
+        count=1,
+        dtype="float32",
+        crs=CRS.from_epsg(32631),
+        transform=from_origin(X0, Y0, RES, RES),
+        nodata=np.nan,
+    ) as ds:
+        ds.write(v, 1)
+    return chemin
+
+
+def test_le_cog_egale_au_bit_la_fenetre_brute_geotransformation_comprise(tmp_path: Path):
+    (cog,) = convert(_netcdf(tmp_path / "s2__x10.nc"), tmp_path / "files")
+    temoin = _geotiff(tmp_path / "s2.tif")
+    with rasterio.open(cog.path) as a, rasterio.open(temoin) as b:
+        assert a.transform == b.transform
+        assert a.crs == b.crs
+        va, vb = a.read(1), b.read(1)
+        assert np.array_equal(np.isnan(va), np.isnan(vb))
+        assert np.array_equal(va[~np.isnan(va)], vb[~np.isnan(vb)])
+        assert a.dtypes == ("float32",)
+
+
+def test_le_cog_porte_licence_attribution_unite_et_date(tmp_path: Path):
+    (cog,) = convert(_netcdf(tmp_path / "s2__x10.nc"), tmp_path / "files")
+    with rasterio.open(cog.path) as ds:
+        tags = ds.tags()
+        assert tags["license"] == LICENCE
+        assert tags["TIFFTAG_COPYRIGHT"] == "Contains modified test data 2026"
+        assert tags["TIFFTAG_DATETIME"] == "2026:07:24 10:39:26"
+        assert tags["x10_source"] == "s2__x10.nc"
+        assert ds.units == ("1",)
+        assert ds.descriptions == ("red",)
+    assert cog.crs == "EPSG:32631"
+
+
+def test_le_cog_est_tuile_et_ses_apercus_ne_lissent_pas(tmp_path: Path):
+    """Un aperçu au plus proche voisin ne contient que des valeurs du fichier."""
+    v = np.arange(1024 * 1024, dtype="float32").reshape(1024, 1024)
+    x = 0.5 + np.arange(1024)
+    y = 1023.5 - np.arange(1024)
+    ds = xr.Dataset(
+        {
+            "h": (("y", "x"), v, {"units": "m", "grid_mapping": "crs"}),
+            "crs": ((), 0, {"crs_wkt": CRS.from_epsg(32631).to_wkt()}),
+        },
+        coords={"x": ("x", x), "y": ("y", y)},
+        attrs={"license": LICENCE},
+    )
+    ds.to_netcdf(tmp_path / "grand__x10.nc")
+    (cog,) = convert(tmp_path / "grand__x10.nc", tmp_path / "files")
+    with rasterio.open(cog.path) as src:
+        assert src.profile["tiled"]
+        assert src.overviews(1)
+        apercu = src.read(1, out_shape=(256, 256))
+    assert set(np.unique(apercu)) <= set(np.unique(v))
+
+
+@pytest.mark.parametrize(
+    ("options", "cause"),
+    [
+        ({"wkt": False}, "no crs_wkt"),
+        ({"licence": False}, "no license"),
+        ({"pas": 2}, "a COG holds one field"),
+    ],
+)
+def test_ce_qui_ne_peut_devenir_un_cog_juste_est_refuse_en_le_nommant(
+    tmp_path: Path, options: dict[str, object], cause: str
+):
+    with pytest.raises(UnconvertibleFile, match=cause):
+        convert(_netcdf(tmp_path / "x__x10.nc", **options), tmp_path / "files")  # type: ignore[arg-type]
+
+
+def _client(tmp_path: Path) -> TestClient:
+    fichiers = convert(_netcdf(tmp_path / "s2__x10.nc"), tmp_path / "files")
+
+    async def application(scope, receive, send):  # type: ignore[no-untyped-def]
+        raise AssertionError("une requête /files ne doit pas atteindre pygeoapi")
+
+    return TestClient(FileRoutes(application, fichiers, "http://localhost:5000", cors=True))
+
+
+def test_l_index_dit_type_licence_et_referentiel(tmp_path: Path):
+    rep = _client(tmp_path).get("/files")
+    assert rep.status_code == 200
+    (entree,) = rep.json()["files"]
+    assert entree["href"] == "http://localhost:5000/files/s2__x10.tif"
+    assert entree["type"] == COG_MEDIA_TYPE
+    assert entree["license"] == LICENCE
+    assert entree["crs"] == "EPSG:32631"
+    assert rep.headers["access-control-allow-origin"] == "*"
+
+
+def test_une_plage_d_octets_est_servie_seule(tmp_path: Path):
+    """C'est ce qui permet à QGIS de ne lire que ce qu'il affiche."""
+    client = _client(tmp_path)
+    entier = client.get("/files/s2__x10.tif")
+    assert entier.status_code == 200
+    assert entier.headers["content-type"].startswith("image/tiff")
+    partiel = client.get("/files/s2__x10.tif", headers={"Range": "bytes=0-15"})
+    assert partiel.status_code == 206
+    assert partiel.content == entier.content[:16]
+
+
+@pytest.mark.parametrize("nom", ["inconnu.tif", "..%2Fs2__x10.nc", "s2__x10.nc"])
+def test_un_nom_hors_de_la_liste_n_est_jamais_joint_a_un_chemin(tmp_path: Path, nom: str):
+    assert _client(tmp_path).get(f"/files/{nom}").status_code == 404

@@ -2474,6 +2474,7 @@ serve = [
     { name = "fsspec" },
     { name = "netcdf4" },
     { name = "pygeoapi" },
+    { name = "rasterio" },
     { name = "tinydb" },
     { name = "xarray" },
 ]
@@ -2484,6 +2485,7 @@ requires-dist = [
     { name = "fsspec", marker = "extra == 'serve'", specifier = ">=2024.1" },
     { name = "netcdf4", marker = "extra == 'serve'", specifier = ">=1.7" },
     { name = "pygeoapi", marker = "extra == 'serve'", specifier = ">=0.24,<0.25" },
+    { name = "rasterio", marker = "extra == 'serve'", specifier = ">=1.4" },
     { name = "tinydb", marker = "extra == 'serve'", specifier = ">=4.8" },
     { name = "uvicorn", specifier = ">=0.30.0" },
     { name = "x10-catalog", editable = "packages/x10-catalog" },

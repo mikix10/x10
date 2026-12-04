@@ -177,6 +177,7 @@ réellement, mesuré, et non ce que la norme permet.
 | emprise demandée | `bbox` (Coverages) | réécrite en `subset` par `x10-api`, ou refusée en 400 quand elle ne peut pas l'être | `bbox` seul est ignoré par pygeoapi 0.24 |
 | forme de réponse attendue par une famille de clients | `profile` (OGC API ; W3C *Content Negotiation by Profile*) | réservé : seule la valeur `default` existe, consommée par `x10-api` ; toute autre est refusée en 400 | stipulé, sans équivalent servi tant qu'aucun client n'en demande un autre |
 | format de réponse | `f` | liste fermée par point d'accès : `json`, `html`, `netcdf` sur Coverages ; `json`, `html` sur EDR | un `f` inconnu est pris par pygeoapi pour le format natif |
+| sortie X10 projetée ou datée sans axe (relief, imagerie) | — (fichier lié, comme un *asset* STAC) | COG sur `/files/{id}.tif`, type `image/tiff; application=geotiff; profile=cloud-optimized`, index `/files` | hors OGC API : ni EDR ni Coverages ne la servent avec pygeoapi 0.24 |
 | paramètre que le serveur n'honore pas (`scaleSize`, `z`, `limit`…) | — | refusé en 400 en le nommant, sur Coverages et sur EDR `position` et `cube` | pygeoapi 0.24 l'ignore sans le dire |
 | `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
 | `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
