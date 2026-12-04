@@ -83,31 +83,40 @@ def pytest_unconfigure(config: object) -> None:
         + "import pyproj; pyproj.network.set_network_enabled(False); "
         + epsg,
     }
-    for nom, code in variantes.items():
-        print(_essai(code).replace(repr(code), nom), flush=True)
     subprocess.run(
-        ["sudo", "apt-get", "install", "-y", "-q", "gdb"], capture_output=True, timeout=300
+        ["sudo", "apt-get", "install", "-y", "-q", "valgrind"], capture_output=True, timeout=600
     )
-    r = subprocess.run(
-        [
-            "gdb",
-            "-q",
-            "-batch",
-            "-ex",
-            "run",
-            "-ex",
-            "bt 40",
-            "--args",
-            sys.executable,
-            "-c",
-            variantes["repro"],
-        ],
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    garde = [x for x in r.stdout.splitlines() if x.startswith("#") or "SIG" in x]
-    print(chr(10).join(garde[:60]), flush=True)
-    print(r.stderr[-400:], flush=True)
+    env = {**os.environ, "PYTHONMALLOC": "malloc"}
+    for nom in ["repro", "pyproj importe avant"]:
+        r = subprocess.run(
+            [
+                "valgrind",
+                "--error-limit=no",
+                "--num-callers=14",
+                "--suppressions=/dev/null",
+                sys.executable,
+                "-c",
+                variantes[nom],
+            ],
+            capture_output=True,
+            text=True,
+            timeout=1500,
+            env=env,
+        )
+        lignes = r.stderr.splitlines()
+        print(f"--- valgrind {nom} rc={r.returncode}", flush=True)
+        blocs, courant = [], []
+        for x in lignes:
+            x = x.split("== ", 1)[-1]
+            if x.startswith(("Invalid write", "Invalid free", "Invalid read")):
+                courant = [x]
+                blocs.append(courant)
+            elif courant and x.strip().startswith(("at ", "by ", "Address")):
+                courant.append(x)
+            else:
+                courant = []
+        for b in blocs[:6]:
+            print(chr(10).join(b), flush=True)
+        print(chr(10).join(x for x in lignes if "ERROR SUMMARY" in x), flush=True)
     print("=== DIAG fin ===", flush=True)
     faulthandler.enable(all_threads=True)
