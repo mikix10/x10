@@ -193,9 +193,34 @@ Les correspondances sont reportées dans [vocabulaire](vocabulaire.md) :
 - Xpublish le garde dans `observedProperty`, mais émet un `referencing`
   vide, c'est-à-dire sans système de coordonnées.
 
+## Relief et imagerie : des COG servis par URL — 04/12/2026
+
+pygeoapi refuse les grilles projetées et les fichiers datés sans axe : le
+relief et l'imagerie n'avaient aucune voie d'API. **`x10-api` les convertit à
+l'assemblage en COG** (`x10_api.cog`), depuis le NetCDF X10 — donc avec les
+valeurs normalisées des autres canaux —, et les sert sur `/files/{id}.tif`,
+plages d'octets comprises ; `/files` en donne l'index (type, licence,
+référentiel, source). Un client SIG les lit par URL sans tout télécharger.
+
+- **Le témoin est la fenêtre brute** du producteur : mesuré le 04/12/2026, le
+  COG du relief GLO-30 lui est égal au bit (519 120 cellules), celui de
+  Sentinel-2 égal au bit à brut × 0,0001 − 0,1 (1 106 614 cellules), même
+  géotransformation, même masque.
+- **Refusés en le nommant** : un fichier sans `crs_wkt` (dont GOES, choix de
+  `docs/formats-de-sortie.md`), sans licence, ou une variable à plusieurs pas
+  ou niveaux — un COG est un seul champ.
+- **Aperçus au plus proche voisin** : une valeur d'aperçu est toujours une
+  valeur du fichier.
+- **Licence et attribution** sont dans les métadonnées GDAL et
+  `TIFFTAG_COPYRIGHT` ; la date dans `TIFFTAG_DATETIME`.
+- Un nom demandé n'est jamais joint à un chemin : il est cherché dans la
+  liste des fichiers convertis.
+
 ## Ce qui n'est pas tranché ici
 
-- **L'imagerie projetée** : aucun des deux candidats ne la sert. Elle reste
-  hors de l'exposition, et se sert en fichier.
+- ~~**L'imagerie projetée** : aucun des deux candidats ne la sert. Elle reste
+  hors de l'exposition, et se sert en fichier.~~ **Révisé le 04/12/2026
+  (C11)** : elle reste hors d'OGC API, mais elle est servie en COG sur
+  `/files` (section précédente).
 - **Le stockage** : le serveur lit les NetCDF-CF tels qu'écrits. La
   décision sur Zarr reste ouverte au plan.

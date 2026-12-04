@@ -75,10 +75,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     for cause in assembly.refused.values():
         print(f"refused: {cause}", file=sys.stderr)
-    if not assembly.collections:
-        print("No servable collection.", file=sys.stderr)
+    if not assembly.collections and not assembly.files:
+        print("No servable collection nor file.", file=sys.stderr)
         return 1
     print(f"{len(assembly.collections)} collection(s), configuration {assembly.config}")
+    for cause in assembly.files_refused.values():
+        print(f"no COG: {cause}", file=sys.stderr)
+    print(f"{len(assembly.files)} COG file(s) under /files")
     uvicorn.run(assembly.app, host=args.host, port=args.port)
     return 0
 

@@ -42,6 +42,10 @@ serve = [
   "fsspec>=2024.1",
   # Le fournisseur Records sur fichier.
   "tinydb>=4.8",
+  # Les COG du relief et de l'imagerie (`x10_api.cog`). BSD-3 ; la roue
+  # embarque GDAL et PROJ (MIT) et GEOS (LGPL-2.1) en bibliotheques
+  # partagees : aucune obligation sur notre code, aucune citation exigee.
+  "rasterio>=1.4",
 ]
 
 [project.scripts]

@@ -108,7 +108,8 @@ Six membres autonomes, versionnés, typés et publiables :
       pygeoapi, sur l'application ASGI déjà servie par `uvicorn`
       ([exposition-ogc](docs/exposition-ogc.md))
 - [~] Accès cohérent aux données exposées : une collection par fichier, en
-      attendant la décision de stockage ; l'imagerie projetée reste hors API
+      attendant la décision de stockage ; le relief et l'imagerie projetée sont
+      servis en COG sur `/files`, hors OGC API
 - [x] Démonstrateur local avec une visionneuse SIG
       (`deploy/demonstrateur.compose.yaml`)
 - [ ] Décider **où vivent les modèles que l'API expose**. `ConnectorResult` et

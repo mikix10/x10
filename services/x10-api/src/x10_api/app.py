@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from x10_api.cog import CogFile, FileRoutes, convert_all
 from x10_api.collection import Collection, UnservableFile, describe
 from x10_api.coverage_query import ASGIApp, Axes, CoverageQuery
 from x10_api.pygeoapi_config import Service, build, write_records
@@ -34,6 +35,8 @@ class Assembly:
     config: Path
     collections: tuple[Collection, ...]
     refused: dict[Path, str] = field(default_factory=dict)
+    files: tuple[CogFile, ...] = ()
+    files_refused: dict[Path, str] = field(default_factory=dict)
 
 
 def collect(sources: Iterable[Path]) -> tuple[tuple[Collection, ...], dict[Path, str]]:
@@ -73,8 +76,10 @@ def assemble(
         raise RuntimeError(
             "pygeoapi is already configured in this process; one assembly per process."
         )
+    sources = list(sources)
     collections, refused = collect(sources)
     workdir.mkdir(parents=True, exist_ok=True)
+    files, files_refused = convert_all(sources, workdir / "files")
     base = write_records(records, workdir / "records.tinydb") if records is not None else None
     config = workdir / "pygeoapi-config.yml"
     # Un document JSON est un document YAML valide : pas de dépendance à
@@ -92,11 +97,14 @@ def assemble(
     import pygeoapi.starlette_app as module
 
     axes = {c.identifier: Axes(c.latitude, c.longitude, c.time) for c in collections}
+    served = CoverageQuery(module.APP, axes, cors=service.cors)
     return Assembly(
-        app=CoverageQuery(module.APP, axes, cors=service.cors),
+        app=FileRoutes(served, files, service.url, cors=service.cors),
         config=config,
         collections=collections,
         refused=refused,
+        files=files,
+        files_refused=files_refused,
     )
 
 
