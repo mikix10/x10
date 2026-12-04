@@ -67,12 +67,26 @@ def pytest_unconfigure(config: object) -> None:
     print(_essai("import rasterio; import pyproj; pyproj.CRS('OGC:CRS84')"), flush=True)
     print(_essai("import pyproj; pyproj.CRS('OGC:CRS84'); import rasterio"), flush=True)
     print(_essai("import shapely; import pyproj; pyproj.CRS('OGC:CRS84')"), flush=True)
-    repro = (
+    nc = (
         "import numpy as np, xarray as xr; "
         "xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); "
         "xr.open_dataset('/tmp/d.nc').load(); "
-        "import pyproj; c = pyproj.CRS.from_authority('OGC', 'CRS84'); "
-        "pyproj.CRS(c.to_proj4()).to_epsg()"
+    )
+    epsg = "c = pyproj.CRS.from_authority('OGC', 'CRS84'); pyproj.CRS(c.to_proj4()).to_epsg()"
+    nc4 = "import netCDF4; d = netCDF4.Dataset('/tmp/e.nc', 'w'); d.close(); "
+    variantes = {
+        "repro": nc + "import pyproj; " + epsg,
+        "pyproj importe avant": "import pyproj; " + nc + epsg,
+        "base PROJ seule": nc + "import pyproj; pyproj.CRS.from_epsg(4326)",
+        "netCDF4 direct": nc4 + "import pyproj; " + epsg,
+        "reseau PROJ coupe": nc
+        + "import pyproj; pyproj.network.set_network_enabled(False); "
+        + epsg,
+    }
+    for nom, code in variantes.items():
+        print(_essai(code).replace(repr(code), nom), flush=True)
+    subprocess.run(
+        ["sudo", "apt-get", "install", "-y", "-q", "gdb"], capture_output=True, timeout=300
     )
     r = subprocess.run(
         [
@@ -83,19 +97,17 @@ def pytest_unconfigure(config: object) -> None:
             "run",
             "-ex",
             "bt 40",
-            "-ex",
-            "info sharedlibrary",
             "--args",
             sys.executable,
             "-c",
-            repro,
+            variantes["repro"],
         ],
         capture_output=True,
         text=True,
         timeout=600,
     )
-    garde = [x for x in r.stdout.splitlines() if x.startswith("#") or "libs/" in x or "SIG" in x]
-    print(chr(10).join(garde[:120]), flush=True)
-    print(r.stderr[-600:], flush=True)
+    garde = [x for x in r.stdout.splitlines() if x.startswith("#") or "SIG" in x]
+    print(chr(10).join(garde[:60]), flush=True)
+    print(r.stderr[-400:], flush=True)
     print("=== DIAG fin ===", flush=True)
     faulthandler.enable(all_threads=True)
