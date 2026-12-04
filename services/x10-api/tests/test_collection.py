@@ -1,0 +1,115 @@
+"""NetCDF-CF de sortie X10, décrit comme collection : axes, licence, refus nommés."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from conftest import _grille
+
+from x10_api import UnservableFile, describe
+
+
+def test_l_axe_temporel_est_la_dimension_datee_et_non_time(grille: Path):
+    """`time` est l'heure du réseau, scalaire ; la découpe porte sur `valid_time`."""
+    c = describe(grille)
+    assert c.time == "valid_time"
+    assert (c.latitude, c.longitude) == ("latitude", "longitude")
+    assert c.variables == ("t2m",)
+
+
+def test_la_licence_vient_du_fichier(grille: Path):
+    c = describe(grille)
+    assert c.license_url == "https://creativecommons.org/licenses/by/4.0/"
+    assert c.license_id == "CC-BY-4.0"
+
+
+def test_l_emprise_suit_les_axes_meme_decroissants(grille: Path):
+    assert describe(grille).bbox == (3.0, 42.0, 8.0, 45.0)
+
+
+def test_la_sphere_d_origine_reste_lisible(grille: Path):
+    """Le serveur annonce CRS84 ; la définition du fichier est gardée à côté."""
+    native = describe(grille).native_crs
+    assert native["grid_mapping_name"] == "latitude_longitude"
+    assert native["earth_radius"] == "6371229.0"
+
+
+def test_une_grille_projetee_est_refusee_en_le_disant(projetee: Path):
+    with pytest.raises(UnservableFile, match="transverse_mercator"):
+        describe(projetee)
+
+
+def test_un_fichier_sans_licence_n_est_pas_expose(sans_licence: Path):
+    with pytest.raises(UnservableFile, match="no license"):
+        describe(sans_licence)
+
+
+def test_l_identifiant_ne_garde_que_des_caracteres_d_url(tmp_path: Path, grille: Path):
+    cible = tmp_path / "arome__0025__SP1 (copie).nc"
+    grille.rename(cible)
+    assert describe(cible).identifier == "arome__0025__SP1-copie"
+
+
+def test_une_licence_en_identifiant_ne_devient_pas_un_lien(tmp_path: Path):
+    """Un `LicenseRef-` n'a pas de page canonique : aucune URL n'est supposée."""
+    c = describe(_grille(tmp_path / "g.nc", licence="LicenseRef-Copernicus-Sentinel-Data"))
+    assert c.license == "LicenseRef-Copernicus-Sentinel-Data"
+    assert c.license_url is None
+
+
+def test_les_conditions_de_la_licence_voyagent_avec_elle(grille: Path):
+    c = describe(grille)
+    assert c.attribution == "This data is based on data and products of the ECMWF."
+    assert c.licensor is not None and "ECMWF" in c.licensor
+    assert "ECMWF Terms of Use" in c.terms["x10_additional_terms"]
+
+
+def test_une_grille_en_0_360_est_refusee(tmp_path: Path):
+    """Sous CRS84, une emprise qui franchit le méridien d'origine serait coupée en deux."""
+    with pytest.raises(UnservableFile, match=r"0\.\.360"):
+        describe(_grille(tmp_path / "g.nc", lon=np.arange(0.0, 360.0, 30.0)))
+
+
+def test_les_orthographes_cf_de_l_unite_sont_admises(tmp_path: Path):
+    c = describe(_grille(tmp_path / "g.nc", unite_longitude="degree_east"))
+    assert c.longitude == "longitude"
+
+
+def test_un_nom_sans_caractere_utile_est_refuse(tmp_path: Path):
+    with pytest.raises(UnservableFile, match="no usable identifier"):
+        describe(_grille(tmp_path / "((( ))).nc"))
+
+
+def test_un_temps_scalaire_sans_axe_date_est_refuse(tmp_path: Path, grille: Path):
+    """pygeoapi le prendrait pour l'axe daté et lèverait au démarrage du serveur."""
+    import xarray as xr
+
+    with xr.open_dataset(grille) as ds:
+        ds.isel(valid_time=0, drop=True).to_netcdf(tmp_path / "un-pas.nc")
+    with pytest.raises(UnservableFile, match="scalar `time`"):
+        describe(tmp_path / "un-pas.nc")
+
+
+def test_une_variable_sans_unites_est_ecartee_en_le_disant(tmp_path: Path, grille: Path):
+    """pygeoapi l'écarterait en silence, et la collection paraîtrait servie."""
+    import xarray as xr
+
+    with xr.open_dataset(grille) as ds:
+        ds["unknown"] = ds["t2m"].copy()
+        del ds["unknown"].attrs["units"]
+        ds.to_netcdf(tmp_path / "mixte.nc")
+    c = describe(tmp_path / "mixte.nc")
+    assert c.variables == ("t2m",)
+    assert c.unitless == ("unknown",)
+
+
+def test_un_fichier_sans_variable_a_unites_est_refuse(tmp_path: Path, grille: Path):
+    import xarray as xr
+
+    with xr.open_dataset(grille) as ds:
+        del ds["t2m"].attrs["units"]
+        ds.to_netcdf(tmp_path / "vide.nc")
+    with pytest.raises(UnservableFile, match="no variable declares units"):
+        describe(tmp_path / "vide.nc")

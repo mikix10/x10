@@ -1,6 +1,7 @@
 mypy.override [boto3.*, botocore.*] -> ignore_missing_imports=True
 mypy.override [cfgrib.*, eccodes.*, gribapi.*] -> ignore_missing_imports=True
 mypy.override [ecmwf.opendata.*, multiurl.*] -> ignore_missing_imports=True
+mypy.override [pygeoapi.*] -> ignore_missing_imports=True
 mypy.override [rasterio.*] -> ignore_missing_imports=True
 mypy.strict = True
 noqa packages/x10-connectors/src/x10_connectors/netcdf_cf.py -> F401

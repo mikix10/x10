@@ -39,6 +39,12 @@ dev = [
   # deux en Python pur. Pas de roue Linux ARM, sans effet sur notre
   # integration continue qui est en x86-64.
   "cf-units>=3.3",
+  # Serveur OGC API : `x10-api` le declare en extra `serve`, et l'integration
+  # continue doit exercer la configuration qu'il engendre.
+  "pygeoapi>=0.24,<0.25",
+  "fsspec>=2024.1",
+  "tinydb>=4.8",
+  "httpx>=0.27",
   # Pile d'imagerie : catalogue STAC et lecture de COG. Meme raisonnement que
   # la pile GRIB -- l'integration continue doit exercer le code metier, et
   # le paquet la declare en extra `stac`.
@@ -68,7 +74,13 @@ members = [
 testpaths = ["packages", "services", "workspace-tests"]
 # Les tests reseau sont exclus par defaut : l'integration continue n'a pas a
 # dependre d'un service tiers. Les lancer par `uv run pytest -m network`.
-addopts = "-q -m 'not network'"
+# `-p pyproj` charge PROJ avant tout le reste. La roue `eckitlib`, qu'`eccodes`
+# tire, embarque sa propre PROJ : chargee la premiere, elle partage ses objets
+# statiques avec celle de `pyproj`, et le processus abandonne a sa sortie sur
+# une double liberation, tous les tests passes. Mesure sous Linux le
+# 04/12/2026 avec `valgrind`. L'ordre inverse est propre ; le defaut est en
+# amont, et `test_app.py` eprouve l'ordre reel de `x10-api serve`.
+addopts = "-q -m 'not network' -p pyproj"
 markers = [
   "network: atteint un service distant reel, desactive par defaut",
 ]
@@ -167,4 +179,10 @@ ignore_missing_imports = true
 # `pystac-client`, lui, est type et n'a pas besoin de derogation.
 [[tool.mypy.overrides]]
 module = ["rasterio.*"]
+ignore_missing_imports = true
+
+# Serveur OGC API. Verifie le 03/12/2026 : `pygeoapi` 0.24 ne publie pas de
+# marqueur `py.typed`, et aucune distribution de stubs n'existe.
+[[tool.mypy.overrides]]
+module = ["pygeoapi.*"]
 ignore_missing_imports = true

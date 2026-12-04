@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "plugins": {
+    "registryUrl": "plugins-registry.json",
+    "allowed": [],
+    "sideload": false
+  },
+  "services": { "builtins": false },
+  "basemaps": { "regional": false },
+  "sharing": { "shareUrl": "off" },
+  "geolens": { "url": "off" },
+  "branding": { "appName": "X10 demo", "welcome": false }
+}

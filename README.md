@@ -50,7 +50,7 @@ Les volumes à jour sont engendrés dans
 | `x10-catalog` | registre des sources — producteurs, formats, licences, modalités d'accès — et recherche à facettes | **écrit et peuplé** |
 | `x10-connectors` | découverte, téléchargement, décodage GRIB2 et imagerie, normalisation NetCDF-CF | **écrit**, six sources réelles |
 | `x10-storage` | persistance : un objet par enregistrement, écrit en entier ou pas du tout | **écrit**, trois adaptateurs, un appelant |
-| `x10-api` | démonstrateur d'exposition | enveloppe seule |
+| `x10-api` | exposition OGC API | EDR, Coverages et Records par pygeoapi |
 | `x10-client` | l'appelant de la chaîne, son compte rendu et ses sondes | **écrit** |
 
 ## Positionnement technique

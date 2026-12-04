@@ -161,6 +161,23 @@ Trois notions, que notre premier modèle confondait en un champ.
 
 **Nous sommes plus structurés qu'INSPIRE sur ce point.** GeoDCAT-AP ramène `LI_Lineage` à `dct:provenance`, c'est-à-dire un **énoncé en texte libre**. Produire cet énoncé depuis notre structure est trivial ; l'inverse serait impossible.
 
+## Exposition — OGC API EDR, Coverages et Records
+
+Ajouté le 03/12/2026, avec [exposition-ogc](exposition-ogc.md). Le serveur
+est pygeoapi 0.24 ; la colonne « tel que servi » dit ce qu'il émet
+réellement, mesuré, et non ce que la norme permet.
+
+| X10 | OGC API | Tel que servi | Écart |
+|---|---|---|---|
+| sortie NetCDF-CF (un fichier) | `collection` (EDR et Coverages) | identifiant = nom du fichier sans extension ; titre = attribut `title` suivi de l'identifiant | une collection par fichier, pas par `Dataset` : le regroupement attend la décision de stockage |
+| `Variable`, par son nom NetCDF | `parameter` EDR | `id` = nom de la variable (`t2m`), `observedProperty.label` = `long_name` | **le `standard_name` CF est perdu** ; il reste lisible dans le fichier natif |
+| axe `valid_time` | axe `t` du domaine CoverageJSON ; `datetime`, ou `subset=valid_time(…)` | `t`, en UTC sans fuseau | `time`, heure du réseau, n'est pas servi ; une date en `Z` est ramenée à l'axe sans fuseau |
+| `crs`, sphère de 6 371 229 m | `storage_crs` de la configuration ; `referencing` du CoverageJSON | CRS84 dans `referencing` ; la collection n'annonce pas `storageCrs`, que pygeoapi réserve aux collections EDR ou Features | **approximation déclarée** : la description de la collection nomme la sphère d'origine |
+| licence de la sortie (`license`, `x10_license_id`) | lien `rel=license` de la collection, et sa description | le lien n'existe que si `license` est une URL ; la description dit toujours la licence, le concédant (`creator_name`), l'attribution (`acknowledgement`) et les conditions annexes | absente du CoverageJSON lui-même |
+| emprise demandée | `bbox` (Coverages) | réécrite en `subset` par `x10-api`, ou refusée en 400 quand elle ne peut pas l'être | `bbox` seul est ignoré par pygeoapi 0.24 |
+| `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
+| `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
+
 ## Extensions X10, sans équivalent
 
 | Champ | Pourquoi |

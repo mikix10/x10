@@ -296,6 +296,10 @@ class PipelineReport(BaseModel):
             f"{self.source} — {self.verdict} — {self.granule_count} granule(s), "
             f"{self.acquisition.bytes_downloaded / 1024 / 1024:.1f} Mio acquis"
         ]
+        # Le journal sur la sortie d'erreur ne porte que le message, sans ses
+        # champs : la cause n'est ailleurs qu'au compte rendu JSON.
+        if self.acquisition.outcome != "success" and self.acquisition.message:
+            lignes.append(f"  cause : {self.acquisition.message}")
         for g in self.granules:
             detail = f" dropped={', '.join(g.dropped)}" if g.dropped else ""
             cause = f" [{g.error_type}]" if g.error_type else ""

@@ -1,0 +1,58 @@
+# Démonstrateur local : les sorties X10 servies en OGC API, et une
+# visionneuse SIG pour les regarder.
+#
+#   X10_DESTINATION=<dossier des sorties> \
+#   X10_METADATA_LICENSE_NAME=<identifiant> X10_METADATA_LICENSE_URL=<url> \
+#   docker compose -f deploy/demonstrateur.compose.yaml up --build
+#
+# Puis http://localhost:8081, « Add data », « OGC API - Coverages », service
+# http://localhost:5000/.
+#
+# **Local seulement, et c'est délibéré.** Les deux ports sont liés à la
+# boucle locale. La visionneuse appelle l'API en `http://`, ce que sa
+# politique de contenu n'admet que sur `localhost` ; hors du poste, il faut
+# HTTPS et une même origine, devant les deux services.
+#
+# **Ce qui sort encore du poste** : le fond de carte de la visionneuse
+# (`tiles.openfreemap.org`). Sa politique de déploiement ne le règle pas ;
+# seul un fond servi sur place, ou le fond vide choisi dans l'interface,
+# l'évite. Mesuré le 03/12/2026.
+name: x10-demonstrateur
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    command:
+      - serve
+      - /data
+      - --url
+      - http://localhost:5000
+      - --title
+      - X10 demo
+      - --contact
+      - X10 Team
+      - --metadata-license-name
+      - ${X10_METADATA_LICENSE_NAME:?the licence of the service metadata is a deployment decision}
+      - --metadata-license-url
+      - ${X10_METADATA_LICENSE_URL:?the licence of the service metadata is a deployment decision}
+      - --catalogue
+      - --cors
+      - --host
+      - 0.0.0.0
+    volumes:
+      - ${X10_DESTINATION:?the outputs to serve}:/data:ro
+    ports:
+      - 127.0.0.1:5000:5000
+
+  viewer:
+    # GeoLibre 3.12.0, index multi-architecture, relevé le 03/12/2026.
+    image: ghcr.io/opengeos/geolibre@sha256:ff65f2f93fb7cf502b18977e6ac3c00545ed5057524d5ad846c00640488fe04d
+    environment:
+      GEOLIBRE_DEPLOYMENT_FILE: /etc/geolibre/deployment.json
+      GEOLIBRE_DISABLE_SIDECAR: "1"
+    volumes:
+      - ./geolibre-deployment.json:/etc/geolibre/deployment.json:ro
+    ports:
+      - 127.0.0.1:8081:80

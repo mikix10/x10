@@ -43,7 +43,7 @@ s3 = [
   "x10-storage[s3]",
 ]
 
-# Le seul point d'entrée exécutable du dépôt, et il est ici parce que c'est
+# Le point d'entrée de la chaîne d'acquisition, et il est ici parce que c'est
 # ici qu'est l'appelant : `services/` consomme, `packages/` ne s'invoque pas.
 # Ce que cela change concrètement — un ordonnanceur écrit `x10 run …` au lieu
 # de `python -m x10_client run …`, donc sans dépendre ni de l'interpréteur
