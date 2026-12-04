@@ -35,6 +35,11 @@ LECTEURS_ADMIS = {
 #: doivent toutes être en TLS.
 URL_LITTERALE = re.compile(r"""["'](http://[^"'\s]+)["']""")
 
+#: Les identifiants OGC de systèmes de coordonnées sont des URI en `http://`
+#: **par définition**, et ne se requêtent jamais : un client les compare, il
+#: ne les suit pas. L'espace est nommé exactement, et rien d'autre n'en sort.
+IDENTIFIANTS_OGC = "http://www.opengis.net/def/"
+
 
 def _sources() -> list[Path]:
     """Tout ce qui peut émettre une requête — `probes/` compris.
@@ -85,6 +90,7 @@ def test_aucune_url_en_clair_n_est_requetee():
         f"{c.relative_to(RACINE).as_posix()} -> {m.group(1)}"
         for c in _sources()
         for m in URL_LITTERALE.finditer(c.read_text(encoding="utf-8"))
+        if not m.group(1).startswith(IDENTIFIANTS_OGC)
     ]
     assert fautifs == [], f"URL non chiffrée(s) dans les sources : {fautifs}"
 
