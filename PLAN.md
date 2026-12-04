@@ -99,18 +99,24 @@ Six membres autonomes, versionnés, typés et publiables :
       emprises géographiques faits ; restent séries temporelles, qualité
 - [ ] Décision sur Zarr, et sur ce que `x10-storage` doit réellement porter
 
-## Phase 4 — API et démonstrateur — **non commencée**
+## Phase 4 — API et démonstrateur — **commencée le 03/12/2026**
 
 **L'API sert, le client consomme** — la phrase qui sépare `x10-api` de
 `x10-client` et décide de ce qui a sa place dans chacun.
 
-- [ ] Service API de démonstration, et couche FastAPI
-- [ ] Accès cohérent aux données exposées
+- [x] Service API de démonstration : OGC API EDR, Coverages et Records par
+      pygeoapi, sur l'application ASGI déjà servie par `uvicorn`
+      ([exposition-ogc](docs/exposition-ogc.md))
+- [~] Accès cohérent aux données exposées : une collection par fichier, en
+      attendant la décision de stockage ; l'imagerie projetée reste hors API
+- [x] Démonstrateur local avec une visionneuse SIG
+      (`deploy/demonstrateur.compose.yaml`)
 - [ ] Décider **où vivent les modèles que l'API expose**. `ConnectorResult` et
       `Contract` vivent dans `x10-connectors` ; les servir obligerait l'API à
       en dépendre. Le coût est aujourd'hui **nominal et non physique** —
       vérifié, le noyau s'importe sans la pile scientifique — mais la question
-      se tranche avant d'écrire l'API, pas après.
+      se tranche avant d'écrire l'API, pas après. **Contournée le 03/12/2026,
+      non tranchée** : l'API n'expose que le catalogue et des fichiers.
 
 ## Phase 5 — CI/CD et publication — **partiellement faite**
 

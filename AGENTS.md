@@ -50,8 +50,9 @@ NASA HLS et GOES-19 viennent en **raster**, cherchés dans un catalogue STAC
 et lus par plages d'octets dans des COG.
 
 Le catalogue est peuplé depuis le 19/10/2026. Le journal des exécutions est
-persisté, et lui seul : la donnée acquise n'a pas de stockage durable, et
-l'API n'expose aucun point d'entrée.
+persisté, et lui seul : la donnée acquise n'a pas de stockage durable.
+L'API sert les sorties d'un dossier en OGC API — EDR, Coverages,
+Records — par pygeoapi : voir [exposition-ogc](docs/exposition-ogc.md).
 
 **Un relevé par source**, établi par la mesure et non par le descriptif du
 producteur : voir [docs/README.md](docs/README.md).
@@ -67,7 +68,7 @@ Monorepo `uv` workspace ([pyproject.toml](pyproject.toml), membres
 | [x10-catalog](packages/x10-catalog/) | **registre** et politique de résolution | `Registry`, `CatalogEntry`, `Query`, facettes, inventaire dérivé des fichiers |
 | [x10-connectors](packages/x10-connectors/) | chaîne ETL : télécharger, décoder, normaliser, écrire | `BaseConnector` et `StacCogConnector`, les six sources, les lecteurs `grib2` et `geotiff`, la recherche `stac`, la confrontation `crosscheck`, l'écriture `netcdf_cf`, journalisation ECS |
 | [x10-storage](packages/x10-storage/) | **persistance** : un objet par enregistrement, écrit en entier ou pas du tout | `StorageAdapter` et trois adaptateurs — mémoire, disque, `s3` en extra |
-| [x10-api](services/x10-api/) | démonstrateur API (FastAPI) | fonction `hello()` |
+| [x10-api](services/x10-api/) | **exposition** OGC API des sorties, par pygeoapi | `describe`, `build`, `assemble`, `CoverageQuery`, commande `x10-api` |
 | [x10-client](services/x10-client/) | **appelant** de la chaîne, et compte rendu | `Session`, `PipelineReport`, `journal`, `observe`, sondes, commande `x10` |
 
 **Chaque membre suit le même moule**, à reproduire pour tout nouveau
@@ -243,7 +244,7 @@ changerait concrètement — et non en termes abstraits.
 
 Ne pas introduire de dépendances lourdes du domaine — `xarray`, `cfgrib`,
 `eccodes`, `ecmwf-opendata`, `rasterio`, `pystac-client` — hors de
-`x10-connectors`, et en extras optionnels **par ce qu'ils servent** :
+`x10-connectors` et de l'extra `serve` de `x10-api`, et en extras optionnels **par ce qu'ils servent** :
 `grib` pour le décodage GRIB2, `ecmwf` pour le client ECMWF, `stac` pour la
 recherche de catalogue et la lecture de raster. **Le noyau doit rester léger
 et installable sans pile scientifique.** Les deux piles figurent en revanche
@@ -254,4 +255,5 @@ l'intégration continue doit l'exercer.
 son adaptateur de magasin d'objets est derrière l'extra `s3`, dans un module
 chargé seulement quand une adresse `s3://` se présente. Même partage —
 noyau sans dépendance, extra pour l'accès, groupe de développement pour que
-la CI l'exerce.
+la CI l'exerce. **`x10-api` en est le troisième** : `pygeoapi` et `xarray`
+derrière l'extra `serve`, importés seulement à l'assemblage du serveur.
