@@ -455,6 +455,62 @@ def test_un_ellipsoide_est_decrit_par_ses_deux_axes(tmp_path):
     assert "earth_radius" not in mapping
 
 
+def test_le_wkt_decrit_la_sphere_sans_lui_preter_d_autorite(tmp_path):
+    """Aucun code EPSG ne désigne la sphère de 6 371 229 m : en citer un,
+    4326 par exemple, déclarerait un référentiel faux. pyproj et GDAL, qui
+    servent QGIS, doivent relire la même figure."""
+    import pyproj
+
+    wkt = grid_mapping(_jeu(tmp_path))["crs_wkt"]  # type: ignore[index]
+    crs = pyproj.CRS.from_wkt(str(wkt))
+    assert crs.is_geographic
+    assert crs.to_epsg() is None
+    assert crs.ellipsoid.semi_major_metre == 6371229.0
+    assert crs.ellipsoid.semi_minor_metre == 6371229.0
+    assert crs.datum.name.startswith("Unspecified datum")
+    assert "value 6" in crs.remarks
+
+
+def test_le_wkt_d_un_ellipsoide_garde_ses_axes(tmp_path):
+    import pyproj
+
+    jeu = _jeu(tmp_path)
+    for var in jeu.data_vars.values():
+        var.attrs.update(
+            GRIB_shapeOfTheEarth=4,
+            GRIB_earthIsOblate=1,
+            GRIB_earthMajorAxis=6378137.0,
+            GRIB_earthMinorAxis=6356752.314,
+        )
+        var.attrs.pop("GRIB_radius", None)
+    crs = pyproj.CRS.from_wkt(str(grid_mapping(jeu)["crs_wkt"]))  # type: ignore[index]
+    assert crs.ellipsoid.semi_major_metre == 6378137.0
+    assert abs(crs.ellipsoid.semi_minor_metre - 6356752.314) < 1e-3
+    assert crs.to_epsg() is None
+
+
+def test_la_valeur_8_n_a_pas_de_wkt_faute_de_forme_juste(tmp_path):
+    """Une sphère dans le cadre WGS-84 : aucune forme WKT ne le dit sans rien
+    ajouter, donc rien n'est écrit plutôt qu'un référentiel approché."""
+    jeu = _jeu(tmp_path)
+    for var in jeu.data_vars.values():
+        var.attrs.update(GRIB_shapeOfTheEarth=8, GRIB_radius=6371200.0)
+    mapping = grid_mapping(jeu)
+    assert mapping is not None
+    assert mapping["horizontal_datum_name"] == "WGS84"
+    assert "crs_wkt" not in mapping
+
+
+def test_le_wkt_voyage_avec_le_fichier_et_gdal_le_relit(tmp_path):
+    import rasterio
+
+    cible = write_netcdf(_jeu(tmp_path), tmp_path / "wkt.nc")
+    with rasterio.open(f"netcdf:{cible}:u") as ds:
+        assert ds.crs is not None
+        assert "Unspecified datum based upon a sphere of radius 6371229 m" in ds.crs.to_wkt()
+        assert ds.crs.to_epsg() is None
+
+
 def test_le_marqueur_d_absence_d_eccodes_n_est_pas_pris_pour_un_rayon(tmp_path):
     """`INT32_MAX` signale une clé absente. Lu sans précaution il donnerait
     une Terre de 2 147 483 647 mètres, qu'aucun contrôle ne rattraperait."""

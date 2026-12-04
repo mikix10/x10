@@ -678,6 +678,65 @@ def _datum(attrs: Mapping[str, object]) -> dict[str, str]:
     return {"horizontal_datum_name": nom} if nom else {}
 
 
+#: Unité angulaire de WKT, à la précision qu'emploient PROJ et GDAL.
+_DEGREE = 'ANGLEUNIT["degree",0.0174532925199433]'
+
+
+def _number(value: float) -> str:
+    return f"{value:.12g}"
+
+
+def crs_wkt(mapping: Mapping[str, object]) -> str | None:
+    """Le référentiel d'un `grid_mapping` GRIB en WKT2:2019, **sans rien y ajouter**.
+
+    Ce que la table 3.2 du GRIB2 déclare est une **figure de la Terre** : une
+    sphère ou un ellipsoïde, jamais un datum — sauf la valeur 8 (OMM,
+    `GRIB2_CodeFlag_3_2_CodeTable_en.csv`, relu le 04/12/2026 ; la valeur 6
+    se lit « Earth assumed spherical with radius of 6 371 229.0 m »). Le WKT
+    dit donc « datum non spécifié, fondé sur » cette figure, suivant la
+    convention de nommage d'EPSG pour les mêmes cas, et **ne porte aucune
+    autorité** : aucun code EPSG ne désigne ces sphères, et en citer un
+    proche, comme 4326, déclarerait un référentiel faux (C1).
+
+    Renvoie `None` quand la figure seule ne suffit pas à l'écrire juste :
+    la valeur 8, qui associe une sphère au cadre WGS-84, et tout ce qui n'est
+    pas une grille en latitude et longitude.
+    """
+    if mapping.get("grid_mapping_name") != "latitude_longitude":
+        return None
+    if "horizontal_datum_name" in mapping:
+        return None
+    radius = mapping.get("earth_radius")
+    major, minor = mapping.get("semi_major_axis"), mapping.get("semi_minor_axis")
+    if isinstance(radius, (int, float)):
+        figure = f"a sphere of radius {_number(radius)} m"
+        ellipsoid = (
+            f'ELLIPSOID["Sphere of radius {_number(radius)} m",'
+            f'{_number(radius)},0,LENGTHUNIT["metre",1]]'
+        )
+    elif isinstance(major, (int, float)) and isinstance(minor, (int, float)) and major > minor:
+        inverse = major / (major - minor)
+        figure = f"an ellipsoid of axes {_number(major)} m and {_number(minor)} m"
+        ellipsoid = (
+            f'ELLIPSOID["Ellipsoid {_number(major)} m, {_number(minor)} m",'
+            f'{_number(major)},{_number(inverse)},LENGTHUNIT["metre",1]]'
+        )
+    else:
+        return None
+    shape = mapping.get("GRIB_shapeOfTheEarth")
+    name = f"Unspecified datum based upon {figure}"
+    return (
+        f'GEOGCRS["{name}",'
+        f'DATUM["{name}",{ellipsoid}],'
+        f'PRIMEM["Greenwich",0,{_DEGREE}],'
+        "CS[ellipsoidal,2],"
+        f'AXIS["geodetic latitude (Lat)",north,ORDER[1],{_DEGREE}],'
+        f'AXIS["geodetic longitude (Lon)",east,ORDER[2],{_DEGREE}],'
+        f'REMARK["GRIB2 code table 3.2, value {shape}: the producer declares the '
+        'figure of the Earth, not a horizontal datum."]]'
+    )
+
+
 def grid_mapping(dataset: xr.Dataset) -> dict[str, object] | None:
     """Décrit le référentiel géodésique, au sens de l'annexe F de CF.
 
@@ -714,6 +773,8 @@ def grid_mapping(dataset: xr.Dataset) -> dict[str, object] | None:
             if rayon is None:
                 return None
             mapping["earth_radius"] = rayon
+        if (wkt := crs_wkt(mapping)) is not None:
+            mapping["crs_wkt"] = wkt
         return mapping
     return None
 
@@ -1132,6 +1193,7 @@ __all__ = [
     "cell_methods",
     "cf_shape",
     "convert_units",
+    "crs_wkt",
     "global_attributes",
     "grid_mapping",
     "is_circular",
