@@ -74,7 +74,17 @@ Sont refusés en 400, toujours en nommant la cause :
 - un `datetime` sur une collection sans axe daté ;
 - un `bbox` accompagné d'un `subset` sur la latitude ou la longitude. Sur
   un seul axe, pygeoapi remplacerait ce `subset` par l'emprise sans le
-  dire ; sur les deux, il lève en 500. Une
+  dire ; sur les deux, il lève en 500.
+- **tout paramètre que pygeoapi n'honorerait pas**, sur Coverages comme sur
+  EDR `position` et `cube` : chaque point d'accès a sa **liste admise**,
+  mesurée le 04/12/2026. pygeoapi 0.24 ignorait en silence `scaleSize`
+  (envoyé par le pilote `OGCAPI` de GDAL), `z`, `limit`, `within`, `bbox` sur
+  `position`, `coords` sur `cube` ; et un `f` inconnu prenait le chemin du
+  format natif. La liste est fermée plutôt que les cas (C4) ;
+- un `profile` autre que `default`. Le paramètre est **réservé** pour qu'une
+  forme de réponse propre à une famille de clients puisse venir sans rompre
+  l'existant ; il n'en existe qu'une tant qu'aucun client n'en demande
+  d'autre (C8), et il n'est jamais transmis à pygeoapi. Une
 visionneuse exige une grille à deux dimensions : sans cette réécriture,
 aucune échéance AROME ne s'y affichait.
 
