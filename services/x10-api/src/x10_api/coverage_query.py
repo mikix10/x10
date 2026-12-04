@@ -33,6 +33,19 @@ couvre :
   GDAL, ramenait la grille entière, 1440 sur 721 pour 256 sur 256 demandés
   (mesuré le 04/12/2026). La liste est fermée plutôt que les cas : le
   prochain paramètre ignoré est refusé sans qu'on ait à le connaître (C4).
+- **un format hors de ceux que pygeoapi sert réellement.** Sur `/coverage`, un
+  `f` inconnu (`geotiff`, `zarr`, `jsonld`) prend le chemin du format natif :
+  500 sous Windows, le NetCDF natif sous un autre nom ailleurs.
+
+**Les requêtes EDR `position` et `cube` suivent la même règle**, sans
+réécriture : pygeoapi ignore en silence `bbox`, `z`, `limit`, `within` sur
+`position`, `coords` et `z` sur `cube`, et `f=jsonld` rend du CoverageJSON
+(mesuré le 04/12/2026). Chaque point d'accès a sa liste admise.
+
+**`profile` est réservé**, pour que la forme d'une réponse puisse un jour
+s'adapter à une famille de clients sans rompre l'existant. Seule la valeur
+`default` existe ; elle est consommée ici, jamais transmise, et toute autre
+est refusée en nommant celles qui existent.
 """
 
 from __future__ import annotations
@@ -54,6 +67,7 @@ Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 _COVERAGE_PATH = re.compile(r"^/collections/(?P<collection>[^/]+)/coverage/?$")
+_EDR_PATH = re.compile(r"^/collections/(?P<collection>[^/]+)/(?P<query>position|cube)/?$")
 _CRS84 = {CRS84, "CRS84", "OGC:CRS84"}
 _SUBSET_PART = re.compile(r'(?P<axis>[A-Za-z_][\w.-]*)\((?P<values>(?:"[^"]*"|[^)"])*)\)')
 #: `+` non encodé arrive en espace : ` 00:00` est le `+00:00` d'un client.
@@ -62,7 +76,21 @@ _OFFSET = re.compile(r"[+ -]\d{2}:\d{2}$")
 #: Les paramètres que pygeoapi 0.24 lit sur `/coverage` (`api/coverages.py`),
 #: plus `f` et `lang`, lus pour toute requête. Les noms sont sensibles à la
 #: casse : `BBOX` serait ignoré par pygeoapi comme un inconnu.
-_ADMITTED = frozenset({"bbox", "bbox-crs", "datetime", "subset", "properties", "f", "lang"})
+_ADMITTED = frozenset(
+    {"bbox", "bbox-crs", "datetime", "subset", "properties", "f", "lang", "profile"}
+)
+#: Ce que pygeoapi 0.24 lit et honore sur EDR (`api/environmental_data_retrieval.py`,
+#: `provider/xarray_edr.py`) : `crs` est vérifié par lui contre CRS84 seul.
+_EDR_ADMITTED = {
+    "position": frozenset({"coords", "datetime", "parameter-name", "crs", "f", "lang", "profile"}),
+    "cube": frozenset({"bbox", "datetime", "parameter-name", "crs", "f", "lang", "profile"}),
+}
+#: Les valeurs de `f` que pygeoapi sert réellement, mesurées par point d'accès.
+_COVERAGE_FORMATS = frozenset({"json", "html", "netcdf"})
+_EDR_FORMATS = frozenset({"json", "html"})
+#: Les profils de réponse ; un seul tant qu'aucune famille de clients n'en
+#: demande un autre (C8).
+PROFILES = frozenset({"default"})
 
 
 class CoverageQueryRefused(ValueError):
@@ -138,18 +166,47 @@ def _bbox_subset(values: Mapping[str, list[str]], axes: Axes) -> str:
     return f"{axes.latitude}({south}:{north}),{axes.longitude}({west}:{east})"
 
 
+def _bounded(names: list[str]) -> str:
+    # Les noms viennent du client : bornés, pour que le refus ne renvoie pas
+    # une requête arbitrairement longue.
+    return ", ".join(name[:40] for name in names[:5]) + (", …" if len(names) > 5 else "")
+
+
+def _closed(
+    pairs: list[tuple[str, str]], admitted: frozenset[str], formats: frozenset[str]
+) -> bool:
+    """Refuser ce que le serveur ignorerait ; vrai si un `profile` est à retirer."""
+    unknown = sorted({key for key, _ in pairs} - admitted)
+    if unknown:
+        raise CoverageQueryRefused(
+            f"parameter(s) {_bounded(unknown)} not supported by this server; "
+            f"supported: {', '.join(sorted(admitted))}."
+        )
+    for key, value in pairs:
+        if key == "f" and value not in formats:
+            raise CoverageQueryRefused(
+                f"format {_bounded([value])} not served here; served: {', '.join(sorted(formats))}."
+            )
+        if key == "profile" and value not in PROFILES:
+            raise CoverageQueryRefused(
+                f"profile {_bounded([value])} does not exist; "
+                f"profiles: {', '.join(sorted(PROFILES))}."
+            )
+    return any(key == "profile" for key, _ in pairs)
+
+
+def check_edr_query(query: str, query_type: str) -> str:
+    """La requête EDR sans son `profile`, ou le refus de ce que pygeoapi ignorerait."""
+    pairs = parse_qsl(query, keep_blank_values=True)
+    if not _closed(pairs, _EDR_ADMITTED[query_type], _EDR_FORMATS):
+        return query
+    return urlencode([(k, v) for k, v in pairs if k != "profile"])
+
+
 def rewrite_query(query: str, axes: Axes) -> str:
     """La chaîne de requête réécrite, inchangée si rien n'est à corriger."""
     pairs = parse_qsl(query, keep_blank_values=True)
-    unknown = sorted({key for key, _ in pairs} - _ADMITTED)
-    if unknown:
-        # Les noms viennent du client : bornés, pour que le refus ne renvoie
-        # pas une requête arbitrairement longue.
-        named = ", ".join(name[:40] for name in unknown[:5]) + (", …" if len(unknown) > 5 else "")
-        raise CoverageQueryRefused(
-            f"parameter(s) {named} not supported by this server; "
-            f"supported: {', '.join(sorted(_ADMITTED))}."
-        )
+    profiled = _closed(pairs, _ADMITTED, _COVERAGE_FORMATS)
     values: dict[str, list[str]] = {}
     for key, value in pairs:
         values.setdefault(key.lower(), []).append(value)
@@ -169,7 +226,8 @@ def rewrite_query(query: str, axes: Axes) -> str:
             rewritten.append(new)
         else:
             rewritten.append(part.group(0))
-    dropped = {"subset"}
+    dropped = {"subset", "profile"}
+    changed = changed or profiled
     if "datetime" in values:
         if axes.time is None:
             raise CoverageQueryRefused("this collection has no time axis; drop datetime.")
@@ -189,7 +247,8 @@ def rewrite_query(query: str, axes: Axes) -> str:
     if not changed:
         return query
     kept = [(k, v) for k, v in pairs if k.lower() not in dropped]
-    kept.append(("subset", ",".join(rewritten)))
+    if rewritten:
+        kept.append(("subset", ",".join(rewritten)))
     return urlencode(kept)
 
 
@@ -211,7 +270,7 @@ async def _refuse(send: Send, reason: str, cors: bool) -> None:
 
 
 class CoverageQuery:
-    """Intergiciel ASGI : réécrit les requêtes Coverages des collections connues."""
+    """Intergiciel ASGI : réécrit les requêtes Coverages et ferme les requêtes EDR."""
 
     def __init__(self, app: ASGIApp, axes: Mapping[str, Axes], *, cors: bool = False) -> None:
         self.app = app
@@ -226,11 +285,16 @@ class CoverageQuery:
             prefix = scope.get("root_path", "")
             if prefix and path.startswith(prefix):
                 path = path[len(prefix) :]
-            match = _COVERAGE_PATH.match(path)
+            coverage = _COVERAGE_PATH.match(path)
+            edr = _EDR_PATH.match(path)
+            match = coverage or edr
             if match and match["collection"] in self.axes:
                 query = scope.get("query_string", b"").decode("latin-1")
                 try:
-                    new = rewrite_query(query, self.axes[match["collection"]])
+                    if coverage:
+                        new = rewrite_query(query, self.axes[match["collection"]])
+                    else:
+                        new = check_edr_query(query, match["query"])
                 except CoverageQueryRefused as refusal:
                     await _refuse(send, str(refusal), self.cors)
                     return
@@ -239,4 +303,11 @@ class CoverageQuery:
         await self.app(scope, receive, send)
 
 
-__all__ = ["Axes", "CoverageQuery", "CoverageQueryRefused", "rewrite_query"]
+__all__ = [
+    "PROFILES",
+    "Axes",
+    "CoverageQuery",
+    "CoverageQueryRefused",
+    "check_edr_query",
+    "rewrite_query",
+]

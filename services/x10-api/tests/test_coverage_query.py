@@ -7,7 +7,7 @@ from urllib.parse import parse_qs
 import pytest
 from starlette.testclient import TestClient
 
-from x10_api import Axes, CoverageQuery, CoverageQueryRefused, rewrite_query
+from x10_api import Axes, CoverageQuery, CoverageQueryRefused, check_edr_query, rewrite_query
 
 AXES = Axes("latitude", "longitude", "valid_time")
 
@@ -120,3 +120,67 @@ def test_les_parametres_de_geolibre_restent_admis():
     """GeoLibre n'envoie que f, bbox et datetime (relevé réseau du 03/12/2026)."""
     query = "f=json&bbox=5,43,6,44&datetime=2026-12-03T15:00:00Z&properties=u10&lang=fr"
     assert _q(query)["f"] == ["json"]
+
+
+@pytest.mark.parametrize("fmt", ["geotiff", "GTiff", "zarr", "jsonld"])
+def test_un_format_que_coverages_ne_sert_pas_est_refuse(fmt: str):
+    """pygeoapi le prendrait pour le format natif : 500, ou du NetCDF sous un autre nom."""
+    with pytest.raises(CoverageQueryRefused, match="not served here"):
+        rewrite_query(f"f={fmt}", AXES)
+
+
+def test_le_profil_par_defaut_est_consomme_et_jamais_transmis():
+    """Réservé pour l'avenir : pygeoapi l'ignorerait, donc il ne lui parvient pas."""
+    assert rewrite_query("profile=default", AXES) == ""
+    q = _q("f=json&profile=default&bbox=5,43,6,44")
+    assert "profile" not in q
+    assert q["subset"] == ["latitude(43.0:44.0),longitude(5.0:6.0)"]
+
+
+def test_un_profil_inconnu_est_refuse_en_nommant_ceux_qui_existent():
+    with pytest.raises(CoverageQueryRefused, match="profiles: default"):
+        rewrite_query("profile=qgis", AXES)
+
+
+@pytest.mark.parametrize(
+    ("query_type", "query"),
+    [
+        # Ignorés en silence par pygeoapi 0.24 (mesuré le 04/12/2026).
+        ("position", "coords=POINT(5 43)&bbox=0,0,1,1"),
+        ("position", "coords=POINT(5 43)&z=2"),
+        ("position", "coords=POINT(5 43)&limit=1"),
+        ("position", "coords=POINT(5 43)&within=10&within-units=km"),
+        ("position", "coords=POINT(5 43)&resolution-x=10"),
+        ("cube", "bbox=4,42,6,44&coords=POINT(0 0)"),
+        ("cube", "bbox=4,42,6,44&z=2"),
+    ],
+)
+def test_un_parametre_edr_que_pygeoapi_ignorerait_est_refuse(query_type: str, query: str):
+    with pytest.raises(CoverageQueryRefused, match="not supported by this server"):
+        check_edr_query(query, query_type)
+
+
+def test_edr_jsonld_est_refuse_parce_qu_il_rendrait_du_coveragejson():
+    with pytest.raises(CoverageQueryRefused, match="not served here"):
+        check_edr_query("coords=POINT(5 43)&f=jsonld", "position")
+
+
+def test_les_requetes_de_l_extension_qgis_edr_restent_admises():
+    """L'extension Met Office envoie crs, f, parameter-name, datetime, et bbox ou coords."""
+    crs = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+    cube = f"bbox=4,42,6,44&crs={crs}&f=json&parameter-name=t2m&datetime=2026-12-02T00:00:00Z"
+    assert check_edr_query(cube, "cube") == cube
+    assert (
+        check_edr_query("coords=POINT(5 43)&profile=default", "position")
+        == "coords=POINT%285+43%29"
+    )
+
+
+def test_l_intergiciel_ferme_aussi_edr():
+    async def application(scope, receive, send):  # type: ignore[no-untyped-def]
+        raise AssertionError("une requête refusée ne doit pas atteindre le serveur")
+
+    client = TestClient(CoverageQuery(application, {"c": AXES}))
+    rep = client.get("/collections/c/position?coords=POINT(5 43)&z=2")
+    assert rep.status_code == 400
+    assert "z" in rep.json()["description"]

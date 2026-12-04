@@ -175,6 +175,9 @@ réellement, mesuré, et non ce que la norme permet.
 | `crs`, sphère de 6 371 229 m | `storage_crs` de la configuration ; `referencing` du CoverageJSON | CRS84 dans `referencing` ; la collection n'annonce pas `storageCrs`, que pygeoapi réserve aux collections EDR ou Features | **approximation déclarée** : la description de la collection nomme la sphère d'origine |
 | licence de la sortie (`license`, `x10_license_id`) | lien `rel=license` de la collection, et sa description | le lien n'existe que si `license` est une URL ; la description dit toujours la licence, le concédant (`creator_name`), l'attribution (`acknowledgement`) et les conditions annexes | absente du CoverageJSON lui-même |
 | emprise demandée | `bbox` (Coverages) | réécrite en `subset` par `x10-api`, ou refusée en 400 quand elle ne peut pas l'être | `bbox` seul est ignoré par pygeoapi 0.24 |
+| forme de réponse attendue par une famille de clients | `profile` (OGC API ; W3C *Content Negotiation by Profile*) | réservé : seule la valeur `default` existe, consommée par `x10-api` ; toute autre est refusée en 400 | stipulé, sans équivalent servi tant qu'aucun client n'en demande un autre |
+| format de réponse | `f` | liste fermée par point d'accès : `json`, `html`, `netcdf` sur Coverages ; `json`, `html` sur EDR | un `f` inconnu est pris par pygeoapi pour le format natif |
+| paramètre que le serveur n'honore pas (`scaleSize`, `z`, `limit`…) | — | refusé en 400 en le nommant, sur Coverages et sur EDR `position` et `cube` | pygeoapi 0.24 l'ignore sans le dire |
 | `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
 | `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
 
