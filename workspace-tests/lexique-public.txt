@@ -20,10 +20,27 @@ x10_api.__all__: write_records
 x10_api.app.Assembly.app
 x10_api.app.Assembly.collections
 x10_api.app.Assembly.config
+x10_api.app.Assembly.files
+x10_api.app.Assembly.files_refused
 x10_api.app.Assembly.refused
 x10_api.app.__all__: Assembly
 x10_api.app.__all__: assemble
 x10_api.app.__all__: collect
+x10_api.cog.CogFile.crs
+x10_api.cog.CogFile.identifier
+x10_api.cog.CogFile.license
+x10_api.cog.CogFile.path
+x10_api.cog.CogFile.source
+x10_api.cog.CogFile.title
+x10_api.cog.CogFile.units
+x10_api.cog.CogFile.variable
+x10_api.cog.__all__: COG_MEDIA_TYPE
+x10_api.cog.__all__: CogFile
+x10_api.cog.__all__: FileRoutes
+x10_api.cog.__all__: MAX_CELLS
+x10_api.cog.__all__: UnconvertibleFile
+x10_api.cog.__all__: convert
+x10_api.cog.__all__: convert_all
 x10_api.collection.Collection.attribution
 x10_api.collection.Collection.bbox
 x10_api.collection.Collection.history
@@ -587,6 +604,7 @@ x10_connectors.netcdf_cf.__all__: cell_method
 x10_connectors.netcdf_cf.__all__: cell_methods
 x10_connectors.netcdf_cf.__all__: cf_shape
 x10_connectors.netcdf_cf.__all__: convert_units
+x10_connectors.netcdf_cf.__all__: crs_wkt
 x10_connectors.netcdf_cf.__all__: global_attributes
 x10_connectors.netcdf_cf.__all__: grid_mapping
 x10_connectors.netcdf_cf.__all__: is_circular

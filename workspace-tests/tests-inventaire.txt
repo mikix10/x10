@@ -324,6 +324,7 @@ packages/x10-connectors/tests/test_netcdf_cf.py::test_la_sortie_est_compressee_p
 packages/x10-connectors/tests/test_netcdf_cf.py::test_la_sortie_ne_contient_aucun_groupe
 packages/x10-connectors/tests/test_netcdf_cf.py::test_la_sortie_porte_la_version_de_notre_outillage
 packages/x10-connectors/tests/test_netcdf_cf.py::test_la_source_decrit_la_production_telle_que_declaree
+packages/x10-connectors/tests/test_netcdf_cf.py::test_la_valeur_8_n_a_pas_de_wkt_faute_de_forme_juste
 packages/x10-connectors/tests/test_netcdf_cf.py::test_la_variable_de_referentiel_voyage_avec_le_fichier
 packages/x10-connectors/tests/test_netcdf_cf.py::test_le_code_de_processus_local_est_cite_jamais_traduit
 packages/x10-connectors/tests/test_netcdf_cf.py::test_le_datum_n_est_emis_que_s_il_est_declare
@@ -333,6 +334,9 @@ packages/x10-connectors/tests/test_netcdf_cf.py::test_le_marqueur_d_absence_d_ec
 packages/x10-connectors/tests/test_netcdf_cf.py::test_le_metre_geopotentiel_leve_toujours
 packages/x10-connectors/tests/test_netcdf_cf.py::test_le_mode_est_traduit_et_la_mediane_ne_l_est_pas
 packages/x10-connectors/tests/test_netcdf_cf.py::test_le_referentiel_est_decrit_et_non_suppose
+packages/x10-connectors/tests/test_netcdf_cf.py::test_le_wkt_d_un_ellipsoide_garde_ses_axes
+packages/x10-connectors/tests/test_netcdf_cf.py::test_le_wkt_decrit_la_sphere_sans_lui_preter_d_autorite
+packages/x10-connectors/tests/test_netcdf_cf.py::test_le_wkt_voyage_avec_le_fichier_et_gdal_le_relit
 packages/x10-connectors/tests/test_netcdf_cf.py::test_les_attributs_cf_attendus_sont_poses
 packages/x10-connectors/tests/test_netcdf_cf.py::test_les_bornes_n_ont_pas_d_unite_propre
 packages/x10-connectors/tests/test_netcdf_cf.py::test_les_coordonnees_survivent_a_l_aller_retour
@@ -524,6 +528,13 @@ services/x10-api/tests/test_app.py::test_records_sert_le_catalogue
 services/x10-api/tests/test_app.py::test_un_bbox_non_reecrivable_rend_400_et_sa_cause
 services/x10-api/tests/test_app.py::test_un_second_assemblage_dans_le_processus_leve
 services/x10-api/tests/test_app.py::test_une_echeance_unique_en_z_rend_une_grille_a_deux_dimensions
+services/x10-api/tests/test_cog.py::test_ce_qui_ne_peut_devenir_un_cog_juste_est_refuse_en_le_nommant
+services/x10-api/tests/test_cog.py::test_l_index_dit_type_licence_et_referentiel
+services/x10-api/tests/test_cog.py::test_le_cog_egale_au_bit_la_fenetre_brute_geotransformation_comprise
+services/x10-api/tests/test_cog.py::test_le_cog_est_tuile_et_ses_apercus_ne_lissent_pas
+services/x10-api/tests/test_cog.py::test_le_cog_porte_licence_attribution_unite_et_date
+services/x10-api/tests/test_cog.py::test_un_nom_hors_de_la_liste_n_est_jamais_joint_a_un_chemin
+services/x10-api/tests/test_cog.py::test_une_plage_d_octets_est_servie_seule
 services/x10-api/tests/test_collection.py::test_l_axe_temporel_est_la_dimension_datee_et_non_time
 services/x10-api/tests/test_collection.py::test_l_emprise_suit_les_axes_meme_decroissants
 services/x10-api/tests/test_collection.py::test_l_identifiant_ne_garde_que_des_caracteres_d_url

@@ -288,7 +288,9 @@ def output_contract(datasets: tuple[xr.Dataset, ...], *, strict_units: bool = Tr
 
     for dataset in datasets:
         if crs is None and (gm := grid_mapping(dataset)) is not None:
-            crs = {key: str(value) for key, value in sorted(gm.items())}
+            # Le WKT y est déduit des paramètres CF : il dit notre écriture,
+            # pas le producteur, et ne doit pas faire bouger le contrat.
+            crs = {key: str(value) for key, value in sorted(gm.items()) if key != "crs_wkt"}
         # Un référentiel **déjà posé** par la normalisation — celle d'un raster
         # le pose, celle du GRIB le déduit à l'écriture — fait foi de la même
         # façon, et sa variable n'est pas une grandeur du contrat.
