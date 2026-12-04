@@ -146,17 +146,39 @@ enums:
 
   VerdictMode:
     description: >-
-      Comment un invariant est vérifié. Le vocabulaire vient d'EARL, et
-      `untested` est la valeur qui justifie à elle seule le registre : un
-      invariant qu'on sait non outillé vaut mieux qu'un invariant qu'on ignore.
+      Comment un invariant est vérifié, au sens d'`earl:TestMode`. Un
+      invariant que rien ne vérifie n'a pas de mode : c'est son **résultat**
+      qui vaut `untested` (`VerdictOutcome`).
+
+      Révision du 04/12/2026 : ce vocabulaire portait aussi `untested`, que
+      EARL 1.0 range parmi les résultats et non parmi les modes.
     permissible_values:
       automatic:
+        meaning: earl:automatic
         description: Vérifié par un test de la suite.
       manual:
+        meaning: earl:manual
         description: >-
           Vérifié par une relecture, ou figé dans une constante tenue à la
           main.
+
+  VerdictOutcome:
+    description: >-
+      Ce que le verdict rend, au sens d'`earl:OutcomeValue`. `untested` est
+      la valeur qui justifie à elle seule le registre : un invariant qu'on
+      sait non outillé vaut mieux qu'un invariant qu'on ignore.
+    permissible_values:
+      passed:
+        meaning: earl:passed
+      failed:
+        meaning: earl:failed
+      cantTell:
+        meaning: earl:cantTell
+        description: Vérifié sans pouvoir conclure. Ce n'est pas un succès.
+      inapplicable:
+        meaning: earl:inapplicable
       untested:
+        meaning: earl:untested
         description: Énoncé, non vérifié. L'absence est ainsi visible.
 
 # --------------------------------------------------------------------------
@@ -527,8 +549,8 @@ classes:
   Verdict:
     class_uri: earl:Assertion
     description: >-
-      L'état d'un invariant à une date. La valeur `untested` du mode est celle
-      qui porte le modèle : elle rend visible ce qui n'est pas vérifié.
+      L'état d'un invariant à une date. Le résultat `untested` est celui qui
+      porte le modèle : il rend visible ce qui n'est pas vérifié.
     attributes:
       criterion:
         slot_uri: earl:test
@@ -537,13 +559,21 @@ classes:
         required: true
       mode:
         slot_uri: earl:mode
-        description: Comment il est vérifié — ou qu'il ne l'est pas.
+        description: >-
+          Comment il est vérifié. Absent quand rien ne le vérifie.
         range: VerdictMode
+      outcome:
+        slot_uri: earl:outcome
+        description: >-
+          Ce que la vérification rend. EARL porte ce résultat sur un
+          `earl:TestResult` relié par `earl:result` ; il est aplati ici, un
+          verdict n'ayant qu'un résultat.
+        range: VerdictOutcome
         required: true
       enforced_by:
         description: >-
           Le test qui le fait respecter, en chemin et nom de fonction. Vide
-          quand le mode est `untested`.
+          quand le résultat est `untested`.
       asserted_at:
         range: date
         description: Date du verdict. Un invariant non outillé le reste jusqu'à preuve du contraire.

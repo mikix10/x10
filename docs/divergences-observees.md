@@ -87,7 +87,7 @@ mélanger abîmerait un signalement.
 | `side` | `source`, `x10` | Certains manques sont les nôtres. Transmis à un producteur, ils seraient du bruit : la colonne permet de filtrer avant d'envoyer. |
 | `handling` | `worked_around`, `documented`, `endured`, `not_applicable` | Une date seule ne dirait pas, dans un an, si l'écart a été neutralisé par du code, seulement écrit, ou subi faute de parade. |
 | `handled_in` | une version | Depuis quelle version la parade existe. |
-| `mode` | `automatic`, `manual`, `untested` | Vocabulaire d'EARL. `untested` n'est pas un aveu gênant : un écart qu'on sait non outillé vaut mieux qu'un écart qu'on ignore. |
+| `mode` | `automatic`, `manual`, ou vide | Vocabulaire d'EARL, `earl:TestMode`. Une entrée sans sonde ni procédure n'a pas de mode, et son rejeu rend le **résultat** `untested` : un écart qu'on sait non outillé vaut mieux qu'un écart qu'on ignore. *Révision du 04/12/2026 : la colonne portait aussi `untested`, qu'EARL range parmi les résultats et non parmi les modes.* |
 | `replay` | `open`, `restricted` | **Libre par défaut** : les identifiants que nos sources demandent s'obtiennent en s'inscrivant. Aucune entrée n'est restreinte à ce jour. |
 | `fixed_on` | une date | Remplie **sur un rejeu**, jamais à la main. |
 

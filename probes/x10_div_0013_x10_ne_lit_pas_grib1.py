@@ -88,7 +88,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from x10_client.probes import Handling, Mode, Nature, Probe, Side, Status
+from x10_client.probes import Handling, Nature, Probe, Side, Status
 
 PROBE = Probe(
     identifier="X10-DIV-0013",
@@ -106,7 +106,6 @@ PROBE = Probe(
     ),
     handling=Handling.WORKED_AROUND,
     handled_in="0.1.0",
-    mode=Mode.UNTESTED,
     replay_note=(
         "Appeler `grib2.open_granule` sur un granule d'édition 1 ; attendu "
         "`KeyValueNotFoundError` levée par `file_triplets`. Deviendra un test "

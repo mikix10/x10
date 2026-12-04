@@ -120,7 +120,10 @@ def _chiffres() -> list[str]:
     lignes.append(f"ecarts.entrees\t{len(ecarts)}")
     for colonne in ("status", "mode"):
         if ecarts and colonne in ecarts[0]:
-            for valeur, compte in sorted(Counter(e[colonne] for e in ecarts).items()):
+            # Une cellule vide se compte sous `none` : une clé au suffixe vide
+            # ne se lit pas dans un diff.
+            valeurs = Counter(e[colonne] or "none" for e in ecarts)
+            for valeur, compte in sorted(valeurs.items()):
                 lignes.append(f"ecarts.{colonne}.{valeur}\t{compte}")
     lignes.append(f"sondes\t{len(list((RACINE / 'probes').glob('x10_div_*.py')))}")
 

@@ -124,6 +124,42 @@ def test_executer_sans_sonde_rend_untested_et_jamais_passed(registered) -> None:
     assert rapport.newly_fixed == ()
 
 
+#: Les deux vocabulaires fermés d'EARL 1.0, W3C Working Group Note du
+#: 02/02/2017, <https://www.w3.org/TR/EARL10-Schema/>. Recopiés ici plutôt
+#: que lus : le contrôle doit tourner hors ligne, et la Note est figée.
+EARL_TEST_MODES = frozenset({"automatic", "manual", "semiAuto", "undisclosed", "unknownMode"})
+EARL_OUTCOME_VALUES = frozenset({"passed", "failed", "cantTell", "inapplicable", "untested"})
+
+
+def test_les_vocabulaires_dits_earl_ne_prennent_que_des_valeurs_earl() -> None:
+    """Un mode n'est pas un résultat, et réciproquement.
+
+    `Mode` a porté `untested`, qui est un **résultat** d'EARL : la confusion
+    se lisait dans le registre sans que rien ne la signale. Ce contrôle ferme
+    la classe : une valeur ajoutée à l'un des deux vocabulaires doit exister
+    dans le vocabulaire EARL correspondant.
+    """
+    assert {m.value for m in Mode} <= EARL_TEST_MODES
+    assert {o.value for o in Outcome} <= EARL_OUTCOME_VALUES
+
+
+def test_le_schema_rattache_mode_et_resultat_au_bon_vocabulaire_earl() -> None:
+    """La même confusion pouvait revenir dans le schéma LinkML, qui la portait.
+
+    Chaque valeur de `VerdictMode` et de `VerdictOutcome` déclare un
+    `meaning` EARL : on vérifie qu'il pointe vers le bon des deux vocabulaires.
+    """
+    import yaml
+
+    schema = yaml.safe_load((RACINE / "docs" / "standards-et-outillage.yaml").read_text("utf-8"))
+    attendus = {"VerdictMode": EARL_TEST_MODES, "VerdictOutcome": EARL_OUTCOME_VALUES}
+    for enum, vocabulaire in attendus.items():
+        valeurs = schema["enums"][enum]["permissible_values"]
+        for valeur, definition in valeurs.items():
+            assert valeur in vocabulaire, (enum, valeur)
+            assert definition["meaning"] == f"earl:{valeur}", (enum, valeur)
+
+
 def test_une_sonde_qui_leve_rend_canttell(registered) -> None:
     """Ne pas pouvoir conclure n'est pas une bonne nouvelle.
 
@@ -159,6 +195,6 @@ def test_le_rejeu_restreint_doit_se_justifier() -> None:
             artefact="a",
             workaround="w",
             handling="endured",
-            mode=Mode.UNTESTED,
+            mode=None,
             replay=Replay.RESTRICTED,
         )
