@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """Diagnostic jetable : le plantage a la sortie de pytest sous Linux."""
 
 from __future__ import annotations
@@ -68,18 +67,35 @@ def pytest_unconfigure(config: object) -> None:
     print(_essai("import rasterio; import pyproj; pyproj.CRS('OGC:CRS84')"), flush=True)
     print(_essai("import pyproj; pyproj.CRS('OGC:CRS84'); import rasterio"), flush=True)
     print(_essai("import shapely; import pyproj; pyproj.CRS('OGC:CRS84')"), flush=True)
-    for code in [
-        "import pyproj; c = pyproj.CRS.from_authority('OGC', 'CRS84'); pyproj.CRS(c.to_proj4()).to_epsg(); ",
-        "import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); import pyproj; c = pyproj.CRS.from_authority('OGC', 'CRS84'); pyproj.CRS(c.to_proj4()).to_epsg(); ",
-        "import netCDF4; import pyproj; c = pyproj.CRS.from_authority('OGC', 'CRS84'); pyproj.CRS(c.to_proj4()).to_epsg(); ",
-        "import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); import shapely",
-        "import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); import pygeofilter",
-        "import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); import pygeoapi.provider.xarray_",
-        "import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); import pygeoapi.provider.base",
-        "import pygeoapi.provider.xarray_; import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); ",
-        "import shapely; import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); ",
-        "import pygeofilter; import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); ",
-    ]:
-        print(_essai(code), flush=True)
+    repro = (
+        "import numpy as np, xarray as xr; "
+        "xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); "
+        "xr.open_dataset('/tmp/d.nc').load(); "
+        "import pyproj; c = pyproj.CRS.from_authority('OGC', 'CRS84'); "
+        "pyproj.CRS(c.to_proj4()).to_epsg()"
+    )
+    r = subprocess.run(
+        [
+            "gdb",
+            "-q",
+            "-batch",
+            "-ex",
+            "run",
+            "-ex",
+            "bt 40",
+            "-ex",
+            "info sharedlibrary",
+            "--args",
+            sys.executable,
+            "-c",
+            repro,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    garde = [x for x in r.stdout.splitlines() if x.startswith("#") or "libs/" in x or "SIG" in x]
+    print(chr(10).join(garde[:120]), flush=True)
+    print(r.stderr[-600:], flush=True)
     print("=== DIAG fin ===", flush=True)
     faulthandler.enable(all_threads=True)
