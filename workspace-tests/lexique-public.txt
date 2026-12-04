@@ -1,4 +1,68 @@
+x10_api.__all__: Assembly
+x10_api.__all__: Axes
+x10_api.__all__: CRS84
+x10_api.__all__: Collection
+x10_api.__all__: CoverageQuery
+x10_api.__all__: CoverageQueryRefused
+x10_api.__all__: RECORDS_COLLECTION
+x10_api.__all__: Service
+x10_api.__all__: UnservableFile
+x10_api.__all__: assemble
+x10_api.__all__: build
+x10_api.__all__: collect
+x10_api.__all__: describe
 x10_api.__all__: hello
+x10_api.__all__: identifier_of
+x10_api.__all__: rewrite_query
+x10_api.__all__: write_records
+x10_api.app.Assembly.app
+x10_api.app.Assembly.collections
+x10_api.app.Assembly.config
+x10_api.app.Assembly.refused
+x10_api.app.__all__: Assembly
+x10_api.app.__all__: assemble
+x10_api.app.__all__: collect
+x10_api.collection.Collection.attribution
+x10_api.collection.Collection.bbox
+x10_api.collection.Collection.history
+x10_api.collection.Collection.identifier
+x10_api.collection.Collection.latitude
+x10_api.collection.Collection.license
+x10_api.collection.Collection.license_id
+x10_api.collection.Collection.licensor
+x10_api.collection.Collection.longitude
+x10_api.collection.Collection.native_crs
+x10_api.collection.Collection.path
+x10_api.collection.Collection.terms
+x10_api.collection.Collection.time
+x10_api.collection.Collection.title
+x10_api.collection.Collection.unitless
+x10_api.collection.Collection.variables
+x10_api.collection.__all__: CRS84
+x10_api.collection.__all__: Collection
+x10_api.collection.__all__: UnservableFile
+x10_api.collection.__all__: describe
+x10_api.collection.__all__: identifier_of
+x10_api.coverage_query.Axes.latitude
+x10_api.coverage_query.Axes.longitude
+x10_api.coverage_query.Axes.time
+x10_api.coverage_query.__all__: Axes
+x10_api.coverage_query.__all__: CoverageQuery
+x10_api.coverage_query.__all__: CoverageQueryRefused
+x10_api.coverage_query.__all__: rewrite_query
+x10_api.pygeoapi_config.Service.contact
+x10_api.pygeoapi_config.Service.cors
+x10_api.pygeoapi_config.Service.description
+x10_api.pygeoapi_config.Service.map_attribution
+x10_api.pygeoapi_config.Service.map_url
+x10_api.pygeoapi_config.Service.metadata_license_name
+x10_api.pygeoapi_config.Service.metadata_license_url
+x10_api.pygeoapi_config.Service.title
+x10_api.pygeoapi_config.Service.url
+x10_api.pygeoapi_config.__all__: RECORDS_COLLECTION
+x10_api.pygeoapi_config.__all__: Service
+x10_api.pygeoapi_config.__all__: build
+x10_api.pygeoapi_config.__all__: write_records
 x10_catalog.CatalogEntry.dataset
 x10_catalog.CatalogEntry.distributions
 x10_catalog.CatalogEntry.tags
