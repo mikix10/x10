@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import faulthandler
 import itertools
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -45,8 +46,9 @@ def _doublons() -> str:
 
 
 def pytest_unconfigure(config: object) -> None:
-    if not sys.platform.startswith("linux"):
+    if not sys.platform.startswith("linux") or os.environ.get("X10_DIAG"):
         return
+    os.environ["X10_DIAG"] = "1"
     print("\n=== DIAG teardown ===", flush=True)
     print(_doublons(), flush=True)
     for a in NATIFS:
