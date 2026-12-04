@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Diagnostic jetable : le plantage a la sortie de pytest sous Linux."""
 
 from __future__ import annotations
@@ -74,7 +75,7 @@ def pytest_unconfigure(config: object) -> None:
     )
     epsg = "c = pyproj.CRS.from_authority('OGC', 'CRS84'); pyproj.CRS(c.to_proj4()).to_epsg()"
     nc4 = "import netCDF4; d = netCDF4.Dataset('/tmp/e.nc', 'w'); d.close(); "
-    variantes = {
+    _variantes = {
         "repro": nc + "import pyproj; " + epsg,
         "pyproj importe avant": "import pyproj; " + nc + epsg,
         "base PROJ seule": nc + "import pyproj; pyproj.CRS.from_epsg(4326)",
@@ -83,40 +84,19 @@ def pytest_unconfigure(config: object) -> None:
         + "import pyproj; pyproj.network.set_network_enabled(False); "
         + epsg,
     }
-    subprocess.run(
-        ["sudo", "apt-get", "install", "-y", "-q", "valgrind"], capture_output=True, timeout=600
-    )
-    env = {**os.environ, "PYTHONMALLOC": "malloc"}
-    for nom in ["repro", "pyproj importe avant"]:
+    for nom, code in {
+        "eccodes puis pyproj": "import eccodes; import pyproj; pyproj.CRS.from_epsg(4326)",
+        "cfgrib puis pyproj": "import cfgrib; import pyproj; pyproj.CRS.from_epsg(4326)",
+        "gribapi puis pyproj": "import gribapi; import pyproj; pyproj.CRS.from_epsg(4326)",
+        "list_engines puis pyproj": "import xarray as xr; xr.backends.list_engines(); import pyproj; pyproj.CRS.from_epsg(4326)",
+        "repro, cartes": "import numpy as np, xarray as xr; xr.Dataset({'a': (('y','x'), np.zeros((2,2)))}).to_netcdf('/tmp/d.nc'); xr.open_dataset('/tmp/d.nc').load(); import pyproj; pyproj.CRS.from_epsg(4326); import re; print(sorted({re.sub(r'.*/', '', l.split()[-1]) + ' <- ' + l.split()[-1].split('site-packages/')[-1].split('/')[0] for l in open('/proc/self/maps') if re.search(r'lib(proj|stdc[+][+]|eccodes|sqlite)', l)}))",
+    }.items():
         r = subprocess.run(
-            [
-                "valgrind",
-                "--error-limit=no",
-                "--num-callers=14",
-                "--suppressions=/dev/null",
-                sys.executable,
-                "-c",
-                variantes[nom],
-            ],
-            capture_output=True,
-            text=True,
-            timeout=1500,
-            env=env,
+            [sys.executable, "-c", code], capture_output=True, text=True, timeout=300
         )
-        lignes = r.stderr.splitlines()
-        print(f"--- valgrind {nom} rc={r.returncode}", flush=True)
-        blocs, courant = [], []
-        for x in lignes:
-            x = x.split("== ", 1)[-1]
-            if x.startswith(("Invalid write", "Invalid free", "Invalid read")):
-                courant = [x]
-                blocs.append(courant)
-            elif courant and x.strip().startswith(("at ", "by ", "Address")):
-                courant.append(x)
-            else:
-                courant = []
-        for b in blocs[:6]:
-            print(chr(10).join(b), flush=True)
-        print(chr(10).join(x for x in lignes if "ERROR SUMMARY" in x), flush=True)
+        print(
+            f"rc={r.returncode} {nom} :: {r.stdout.strip()[:900]} {r.stderr.strip().splitlines()[-1:]}",
+            flush=True,
+        )
     print("=== DIAG fin ===", flush=True)
     faulthandler.enable(all_threads=True)
