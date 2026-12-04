@@ -543,8 +543,10 @@ services/x10-api/tests/test_coverage_query.py::test_bbox_devient_un_subset_sur_l
 services/x10-api/tests/test_coverage_query.py::test_ce_qui_ne_se_reecrit_pas_est_refuse_en_le_nommant
 services/x10-api/tests/test_coverage_query.py::test_datetime_devient_un_subset_sur_l_axe_date
 services/x10-api/tests/test_coverage_query.py::test_datetime_sans_axe_date_est_refuse
+services/x10-api/tests/test_coverage_query.py::test_les_parametres_de_geolibre_restent_admis
 services/x10-api/tests/test_coverage_query.py::test_sans_parametre_a_corriger_la_requete_est_intacte
 services/x10-api/tests/test_coverage_query.py::test_un_instant_devient_un_intervalle_degenere_sans_fuseau
+services/x10-api/tests/test_coverage_query.py::test_un_parametre_que_pygeoapi_ignorerait_est_refuse
 services/x10-api/tests/test_coverage_query.py::test_un_refus_porte_l_en_tete_cors_quand_il_est_ouvert
 services/x10-api/tests/test_coverage_query.py::test_un_z_minuscule_et_un_plus_non_encode_valent_utc
 services/x10-api/tests/test_pygeoapi_config.py::test_aucun_fond_de_carte_tiers_par_defaut
