@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -168,3 +170,34 @@ def test_le_titre_distingue_les_fichiers_d_une_meme_source(
     client, _ = serveur
     titre = client.get("/collections/2t-6h__00?f=json").json()["title"]
     assert titre == "ecmwf-ifs-opendata (2t-6h__00)"
+
+
+def test_le_chemin_serve_sort_proprement_d_un_interpreteur_neuf(tmp_path: Path):
+    """Décrire puis assembler, dans un processus vierge : il doit sortir en 0.
+
+    Sous Linux, une ouverture qui réveille `eccodes` avant `pyproj` fait
+    abandonner le processus à sa sortie. La suite ne le verrait pas, puisque
+    `-p pyproj` y fixe l'ordre : seul un interpréteur neuf exerce l'ordre réel
+    de `x10-api serve`.
+    """
+    _grille(tmp_path / "2t-6h__00.nc")
+    script = """
+import sys
+from pathlib import Path
+from x10_api import Service, assemble
+racine = Path(sys.argv[1])
+service = Service(
+    title='X10', url='http://localhost:5000', contact='X10',
+    metadata_license_name='CC-BY-4.0',
+    metadata_license_url='https://creativecommons.org/licenses/by/4.0/',
+)
+assembly = assemble(service, [racine], racine / 'travail')
+assert assembly.collections, assembly.refused
+"""
+    resultat = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert resultat.returncode == 0, resultat.stderr[-2000:]
