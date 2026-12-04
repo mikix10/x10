@@ -587,6 +587,7 @@ x10_connectors.netcdf_cf.__all__: cell_method
 x10_connectors.netcdf_cf.__all__: cell_methods
 x10_connectors.netcdf_cf.__all__: cf_shape
 x10_connectors.netcdf_cf.__all__: convert_units
+x10_connectors.netcdf_cf.__all__: crs_wkt
 x10_connectors.netcdf_cf.__all__: global_attributes
 x10_connectors.netcdf_cf.__all__: grid_mapping
 x10_connectors.netcdf_cf.__all__: is_circular
