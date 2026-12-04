@@ -6,16 +6,13 @@ chaque requête. **Un processus sert donc une seule configuration** : recharger
 le module ferait servir la seconde par la première application, en silence.
 Un second `assemble` dans le même processus lève.
 
-pygeoapi est chargé par `importlib` et non par un `import` : il n'est pas
-typé, et un import direct exigerait une dérogation `mypy` sur ce module.
-Rien de son API Python n'est appelé hors de ces deux points — la génération
-du document OpenAPI et l'application ASGI —, ce qui borne ce que le typage
-ne voit pas.
+pygeoapi n'est pas typé : il relève d'une dérogation `mypy` nommée, et
+n'est importé qu'à l'assemblage, parce que son module d'application lit la
+configuration à son chargement.
 """
 
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import sys
@@ -89,9 +86,11 @@ def assemble(
     openapi = workdir / "pygeoapi-openapi.yml"
     os.environ["PYGEOAPI_CONFIG"] = str(config)
     os.environ["PYGEOAPI_OPENAPI"] = str(openapi)
-    generator: Any = importlib.import_module("pygeoapi.openapi")
-    openapi.write_text(generator.generate_openapi_document(config, "yaml"), encoding="utf-8")
-    module: Any = importlib.import_module(module_name)
+    from pygeoapi.openapi import generate_openapi_document
+
+    openapi.write_text(generate_openapi_document(config, "yaml"), encoding="utf-8")
+    import pygeoapi.starlette_app as module
+
     axes = {c.identifier: Axes(c.latitude, c.longitude, c.time) for c in collections}
     return Assembly(
         app=CoverageQuery(module.APP, axes, cors=service.cors),

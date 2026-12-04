@@ -174,3 +174,9 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["rasterio.*"]
 ignore_missing_imports = true
+
+# Serveur OGC API. Verifie le 03/12/2026 : `pygeoapi` 0.24 ne publie pas de
+# marqueur `py.typed`, et aucune distribution de stubs n'existe.
+[[tool.mypy.overrides]]
+module = ["pygeoapi.*"]
+ignore_missing_imports = true
