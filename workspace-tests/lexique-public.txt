@@ -144,6 +144,7 @@ x10_client.availability.__all__: summarise
 x10_client.config.Settings.destination
 x10_client.config.Settings.journal
 x10_client.config.Settings.max_bytes
+x10_client.config.Settings.plausibility_table
 x10_client.config.Settings.state
 x10_client.config.__all__: DEFAULT_STATE_DIR
 x10_client.config.__all__: MissingConfiguration
@@ -169,6 +170,7 @@ x10_client.journal.__all__: write
 x10_client.options.NormaliseOptions.compress
 x10_client.options.NormaliseOptions.dropped_fields
 x10_client.options.NormaliseOptions.errors
+x10_client.options.NormaliseOptions.plausibility
 x10_client.options.NormaliseOptions.strict_units
 x10_client.options.NormaliseOptions.write
 x10_client.options.__all__: DEFAULT_OPTIONS
@@ -184,7 +186,6 @@ x10_client.probes.Handling.NOT_APPLICABLE = 'not_applicable'
 x10_client.probes.Handling.WORKED_AROUND = 'worked_around'
 x10_client.probes.Mode.AUTOMATIC = 'automatic'
 x10_client.probes.Mode.MANUAL = 'manual'
-x10_client.probes.Mode.UNTESTED = 'untested'
 x10_client.probes.Nature.DATA_QUALITY = 'data_quality'
 x10_client.probes.Nature.DIVERGENCE = 'divergence'
 x10_client.probes.Nature.NON_CONFORMITY = 'non_conformity'
@@ -246,17 +247,21 @@ x10_client.report.ErrorType.OTHER = 'other'
 x10_client.report.ErrorType.UNITS = 'units'
 x10_client.report.ErrorType.WRITE = 'write'
 x10_client.report.GranuleReport.contract
+x10_client.report.GranuleReport.conversion
 x10_client.report.GranuleReport.dropped
 x10_client.report.GranuleReport.error_type
 x10_client.report.GranuleReport.fields_out
 x10_client.report.GranuleReport.output_digests
 x10_client.report.GranuleReport.outputs
 x10_client.report.GranuleReport.parameters_in
+x10_client.report.GranuleReport.plausibility
+x10_client.report.GranuleReport.plausibility_table
 x10_client.report.GranuleReport.reason
 x10_client.report.GranuleReport.source
 x10_client.report.GranuleReport.verdict
 x10_client.report.PipelineReport.acquisition
 x10_client.report.PipelineReport.complete_count
+x10_client.report.PipelineReport.conversion_outcome
 x10_client.report.PipelineReport.dropped
 x10_client.report.PipelineReport.failed_count
 x10_client.report.PipelineReport.fields_out
@@ -267,7 +272,10 @@ x10_client.report.PipelineReport.license
 x10_client.report.PipelineReport.outputs
 x10_client.report.PipelineReport.parameters_in
 x10_client.report.PipelineReport.partial_count
+x10_client.report.PipelineReport.plausibility_coverage
+x10_client.report.PipelineReport.plausibility_flag
 x10_client.report.PipelineReport.run_id
+x10_client.report.PipelineReport.run_plausibility
 x10_client.report.PipelineReport.selection
 x10_client.report.PipelineReport.source
 x10_client.report.PipelineReport.started_at
@@ -283,6 +291,9 @@ x10_client.report.__all__: Verdict
 x10_client.report.__all__: contract_fingerprint
 x10_client.session.Session.credentials
 x10_client.session.Session.settings
+x10_client.session._Assessment.assertions
+x10_client.session._Assessment.measurements
+x10_client.session._Assessment.table
 x10_client.session.__all__: Session
 x10_client.session.__all__: UnknownRequest
 x10_connectors.__all__: BaseConnector
@@ -333,6 +344,7 @@ x10_connectors.__all__: nasa_hls
 x10_connectors.__all__: netcdf_cf
 x10_connectors.__all__: noaa_goes
 x10_connectors.__all__: output_contract
+x10_connectors.__all__: plausibility
 x10_connectors.__all__: safe_target
 x10_connectors.__all__: stac
 x10_connectors.__all__: write_netcdf
@@ -649,6 +661,17 @@ x10_connectors.observability.__all__: failure_fields
 x10_connectors.observability.__all__: fetch_finished_fields
 x10_connectors.observability.__all__: fetch_started_fields
 x10_connectors.observability.__all__: redact
+x10_connectors.plausibility.__all__: DOMAIN
+x10_connectors.plausibility.__all__: INTERNAL
+x10_connectors.plausibility.__all__: UNIT_IDENTITY
+x10_connectors.plausibility.__all__: WRITE_ROUNDTRIP
+x10_connectors.plausibility.__all__: domain_consistency
+x10_connectors.plausibility.__all__: external_comparison
+x10_connectors.plausibility.__all__: internal_consistency
+x10_connectors.plausibility.__all__: internal_consistency_across
+x10_connectors.plausibility.__all__: load_table
+x10_connectors.plausibility.__all__: unit_identity
+x10_connectors.plausibility.__all__: write_roundtrip
 x10_connectors.stac.Band.asset
 x10_connectors.stac.Band.central_wavelength_um
 x10_connectors.stac.Band.common_name
@@ -719,6 +742,12 @@ x10_models.Acquisition.processing_level
 x10_models.Agent.name
 x10_models.Agent.roles
 x10_models.Agent.url
+x10_models.ConversionAssertion.criterion
+x10_models.ConversionAssertion.detail
+x10_models.ConversionAssertion.mode
+x10_models.ConversionAssertion.outcome
+x10_models.ConversionAssertion.subject
+x10_models.ConversionAssertion.variable
 x10_models.Dataset.acquisition
 x10_models.Dataset.domain
 x10_models.Dataset.identifier
@@ -738,9 +767,31 @@ x10_models.Distribution.media_type
 x10_models.Distribution.origin
 x10_models.Distribution.priority
 x10_models.Distribution.provider
+x10_models.DomainThreshold.fail_span
+x10_models.DomainThreshold.max_height_m
+x10_models.DomainThreshold.standard_name
+x10_models.DomainThreshold.suspect_span
+x10_models.DomainThreshold.units
+x10_models.EarlOutcome.CANT_TELL = 'cantTell'
+x10_models.EarlOutcome.FAILED = 'failed'
+x10_models.EarlOutcome.INAPPLICABLE = 'inapplicable'
+x10_models.EarlOutcome.PASSED = 'passed'
+x10_models.EarlOutcome.UNTESTED = 'untested'
+x10_models.ExternalComparison.share
+x10_models.ExternalComparison.source
+x10_models.ExternalComparison.standard_name
+x10_models.ExternalComparison.tolerance
+x10_models.ExternalComparison.units
 x10_models.GeoPoint.elevation_m
 x10_models.GeoPoint.latitude
 x10_models.GeoPoint.longitude
+x10_models.InternalRelation.fail_tolerance
+x10_models.InternalRelation.identifier
+x10_models.InternalRelation.lhs
+x10_models.InternalRelation.rhs
+x10_models.InternalRelation.source
+x10_models.InternalRelation.suspect_tolerance
+x10_models.InternalRelation.units
 x10_models.InventorySource.derived_at
 x10_models.InventorySource.granules
 x10_models.InventorySource.tables_version
@@ -751,10 +802,31 @@ x10_models.Observation.timestamp
 x10_models.Observation.unit
 x10_models.Observation.value
 x10_models.Observation.variable
+x10_models.PlausibilityTable.comparisons
+x10_models.PlausibilityTable.relations
+x10_models.PlausibilityTable.revision
+x10_models.PlausibilityTable.thresholds
 x10_models.Provenance.license
 x10_models.Provenance.retrieval_time
 x10_models.Provenance.source_name
 x10_models.Provenance.source_url
+x10_models.QartodFlag.FAIL = 4
+x10_models.QartodFlag.GOOD = 1
+x10_models.QartodFlag.MISSING = 9
+x10_models.QartodFlag.SUSPECT = 3
+x10_models.QartodFlag.UNKNOWN = 2
+x10_models.QualityMeasurement.computed_on
+x10_models.QualityMeasurement.criterion
+x10_models.QualityMeasurement.fail_points
+x10_models.QualityMeasurement.family
+x10_models.QualityMeasurement.flag
+x10_models.QualityMeasurement.missing_points
+x10_models.QualityMeasurement.points
+x10_models.QualityMeasurement.reason
+x10_models.QualityMeasurement.suspect_points
+x10_models.QualityMeasurement.threshold_source
+x10_models.QualityMeasurement.value
+x10_models.QualityMeasurement.variable
 x10_models.Retrieval.agent
 x10_models.Retrieval.artefacts
 x10_models.Retrieval.dataset
@@ -775,6 +847,11 @@ x10_models.SourceTerms.grib
 x10_models.SourceTerms.grib_short_name
 x10_models.SourceTerms.level_type
 x10_models.SourceTerms.short_name
+x10_models.Span.basis
+x10_models.Span.lower
+x10_models.Span.source
+x10_models.Span.tolerance
+x10_models.Span.upper
 x10_models.SpatialExtent.bbox
 x10_models.SpatialExtent.crs
 x10_models.Variable.band
@@ -791,21 +868,36 @@ x10_models.__all__: Acquisition
 x10_models.__all__: Agent
 x10_models.__all__: AgentRole
 x10_models.__all__: BandName
+x10_models.__all__: ConversionAssertion
 x10_models.__all__: Dataset
 x10_models.__all__: Distribution
+x10_models.__all__: DomainThreshold
+x10_models.__all__: EARL_SEVERITY
+x10_models.__all__: EarlOutcome
+x10_models.__all__: ExternalComparison
 x10_models.__all__: GeoPoint
+x10_models.__all__: InternalRelation
 x10_models.__all__: InventorySource
 x10_models.__all__: Observation
 x10_models.__all__: PhysicalDomain
 x10_models.__all__: PlatformName
+x10_models.__all__: PlausibilityFamily
+x10_models.__all__: PlausibilityTable
 x10_models.__all__: ProcessingLevel
 x10_models.__all__: Provenance
+x10_models.__all__: QARTOD_SEVERITY
+x10_models.__all__: QartodFlag
+x10_models.__all__: QualityMeasurement
 x10_models.__all__: Retrieval
 x10_models.__all__: Rights
 x10_models.__all__: SourceTerms
+x10_models.__all__: Span
 x10_models.__all__: SpatialExtent
+x10_models.__all__: ThresholdBasis
 x10_models.__all__: Variable
 x10_models.__all__: canonical_platform
+x10_models.__all__: worst_flag
+x10_models.__all__: worst_outcome
 x10_storage.__all__: FileSystemStorage
 x10_storage.__all__: KNOWN_SCHEMES
 x10_storage.__all__: MemoryStorage

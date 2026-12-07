@@ -25,6 +25,8 @@ date qui les fondent.** Elles ne décrivent pas le code — le code se lit — m
 | [divergences-observees](divergences-observees.md) | le registre engendré depuis les sondes, et ce qu'une sonde établit |
 | [exposition-ogc](exposition-ogc.md) | le serveur OGC API retenu, et les quatre défauts que X10 corrige autour |
 | [imagerie-et-acces-raster](imagerie-et-acces-raster.md) | l'imagerie satellite : champs physiques, fenêtre plutôt que tuile, régime COG, registre des choix |
+| [qualite-des-sorties](qualite-des-sorties.md) | plausibilité des valeurs et preuves de la chaîne : trois sujets, deux vocabulaires, ce que la mesure sur les sources a établi |
+| [conformite](conformite.md) | **engendrée** : les promesses de la chaîne, les tests qui les tiennent, et celles qu'aucun ne tient |
 
 ## Les relevés par source
 
@@ -40,6 +42,11 @@ source sert réellement, et où elle s'écarte de ce qu'elle annonce.
 
 ## Deux fichiers engendrés, jamais tenus à la main
 
-`divergences.tsv` est régénéré depuis les sondes de `probes/`, et
-`standards-et-outillage.yaml` porte le modèle LinkML de la chaîne. Les
-modifier à la main serait rendre faux le test qui les vérifie.
+- `divergences.tsv`, régénéré depuis les sondes de `probes/` :
+  `X10_DIVERGENCES_UPDATE=1 uv run pytest workspace-tests/test_divergences.py` ;
+- `conformite.md`, régénéré depuis `conformite/promesses.yaml` :
+  `X10_CONFORMITE_UPDATE=1 uv run pytest workspace-tests/test_conformite.py`.
+
+Les modifier à la main serait rendre faux le test qui les vérifie. **Le modèle
+LinkML `standards-et-outillage.yaml`, lui, est tenu à la main** : c'est la
+source dont dérivent les classes, pas un produit.

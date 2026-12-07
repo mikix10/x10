@@ -16,3 +16,6 @@ type:ignore services/x10-client/src/x10_client/report.py -> prop-decorator
 type:ignore services/x10-client/src/x10_client/report.py -> prop-decorator
 type:ignore services/x10-client/src/x10_client/report.py -> prop-decorator
 type:ignore services/x10-client/src/x10_client/report.py -> prop-decorator
+type:ignore services/x10-client/src/x10_client/report.py -> prop-decorator
+type:ignore services/x10-client/src/x10_client/report.py -> prop-decorator
+type:ignore services/x10-client/src/x10_client/report.py -> prop-decorator

@@ -241,6 +241,10 @@ jobs:
       # Les deux references restantes -- `lexique-public.txt`, lu dans les
       # `src/`, et `derogations.txt`, lu dans les `pyproject.toml` -- ne
       # dependent pas du code de test et restent verifiees normalement.
+      #
+      # `docs/conformite/promesses.yaml` est dans le cas des deux premieres :
+      # il cite des tests par leur nom, et ceux qu'une demande ajoute a un
+      # fichier existant disparaissent ici avec le retour de ce fichier.
       - name: Run base tests against proposed code
         if: >-
           github.event_name == 'pull_request' &&
@@ -249,6 +253,7 @@ jobs:
           uv run pytest -q
           --deselect workspace-tests/test_inventaire.py::test_l_inventaire_des_tests_est_celui_de_la_reference
           --deselect workspace-tests/test_chiffres.py::test_les_chiffres_du_depot_sont_a_jour
+          --deselect workspace-tests/test_conformite.py::test_chaque_test_cite_existe
 
       # Le job conclut quand meme en succes, pour que le contexte requis
       # soit rapporte. Sans cette etape il n'y aurait rien a executer.

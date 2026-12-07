@@ -10,8 +10,8 @@ src.x10-client	2982
 src.total	13721
 tests.fichiers	64
 tests.fonctions	886
-lexique.termes	822
-typage.derogations	18
+lexique.termes	914
+typage.derogations	21
 ecarts.entrees	28
 ecarts.status.confirmed	25
 ecarts.status.under_investigation	2
