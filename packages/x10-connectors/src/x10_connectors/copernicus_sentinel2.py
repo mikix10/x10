@@ -56,6 +56,7 @@ SOURCE_LICENSE_URL = (
 #: modifiée » au sens de l'avis : c'est la seconde formule qui s'applique.
 #: `[Year]` est celui du texte ; il désigne l'année des données.
 SOURCE_RIGHTS = Rights(
+    producer=Agent(name=SOURCE_PRODUCER, roles=("producer",)),
     licensor=Agent(name="European Union, Copernicus programme", roles=("licensor", "owner")),
     license_id=SOURCE_LICENSE,
     license_url=SOURCE_LICENSE_URL,

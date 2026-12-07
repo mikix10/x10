@@ -42,7 +42,17 @@ _LATITUDE_UNITS = {"degrees_north", "degree_north", "degree_N", "degrees_N", "de
 _LONGITUDE_UNITS = {"degrees_east", "degree_east", "degree_E", "degrees_E", "degreeE", "degreesE"}
 #: Les attributs de droits et de provenance que `Collection` ne range pas dans
 #: un champ propre : ils sont publiés tels quels, sous leur nom.
-_FIELDED = frozenset({"license", "x10_license_id", "creator_name", "acknowledgement", "title"})
+_FIELDED = frozenset(
+    {
+        "license",
+        "x10_license_id",
+        "creator_name",
+        "contributor_name",
+        "contributor_role",
+        "acknowledgement",
+        "title",
+    }
+)
 _TERMS = tuple(a for a in CARRIED_ATTRIBUTES if a not in _FIELDED and a != "history")
 
 
@@ -60,8 +70,11 @@ class Collection:
     #: L'attribut `license` tel qu'écrit : une URL, ou un identifiant SPDX.
     license: str
     license_id: str | None
-    #: Qui accorde la licence (`creator_name`).
+    #: Qui a produit la donnée (`creator_name`).
+    producer: str | None
+    #: Qui accorde la licence (`contributor_name`), et sous quel rôle.
     licensor: str | None
+    licensor_role: str | None
     #: Le texte d'attribution que la licence exige (`acknowledgement`).
     attribution: str | None
     history: str | None
@@ -183,7 +196,9 @@ def describe(path: Path) -> Collection:
             title=f"{ds.attrs.get('title', path.stem)} ({identifier})",
             license=str(license_value),
             license_id=_text(ds.attrs.get("x10_license_id")),
-            licensor=_text(ds.attrs.get("creator_name")),
+            producer=_text(ds.attrs.get("creator_name")),
+            licensor=_text(ds.attrs.get("contributor_name")),
+            licensor_role=_text(ds.attrs.get("contributor_role")),
             attribution=_text(ds.attrs.get("acknowledgement")),
             history=_text(ds.attrs.get("history")),
             variables=variables,

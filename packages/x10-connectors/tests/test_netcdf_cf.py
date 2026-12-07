@@ -231,7 +231,8 @@ def test_un_lignage_sans_licence_ne_pose_pas_l_attribut(tmp_path):
 def _droits(**remplaces) -> Rights:
     """Des droits au gabarit de ce qu'un concedant fournit reellement."""
     defauts = {
-        "licensor": Agent(name="Un concedant", roles=("producer", "licensor")),
+        "producer": Agent(name="Un producteur", roles=("producer",)),
+        "licensor": Agent(name="Un concedant", roles=("licensor",)),
         "license_id": "CC-BY-4.0",
         "license_url": "https://creativecommons.org/licenses/by/4.0/",
     }
@@ -246,7 +247,7 @@ def test_les_mentions_fournies_par_le_concedant_voyagent_avec_le_fichier(tmp_pat
     this Public License » — et ce qu'ACDD demande en premier choix.
     """
     droits = _droits(
-        licensor=Agent(name="Un concedant", roles=("licensor",), url="https://exemple.invalid"),
+        producer=Agent(name="Un producteur", roles=("producer",), url="https://exemple.invalid"),
         attribution="This data is based on data and products of Un concedant.",
         copyright_notice='Copyright "Un concedant".',
         disclaimer="Un concedant accepts no liability.",
@@ -256,12 +257,25 @@ def test_les_mentions_fournies_par_le_concedant_voyagent_avec_le_fichier(tmp_pat
 
     assert attrs["license"] == "https://creativecommons.org/licenses/by/4.0/"
     assert attrs["x10_license_id"] == "CC-BY-4.0"
-    assert attrs["creator_name"] == "Un concedant"
+    assert attrs["creator_name"] == "Un producteur"
     assert attrs["creator_url"] == "https://exemple.invalid"
     assert attrs["acknowledgement"] == droits.attribution
     assert attrs["x10_copyright_notice"] == droits.copyright_notice
     assert attrs["x10_disclaimer"] == droits.disclaimer
     assert "terms" in attrs["x10_additional_terms"].lower()
+
+
+def test_le_createur_est_le_producteur_et_le_concedant_un_contributeur(tmp_path):
+    """ACDD et DCAT disent producteur pour `creator` ; un moissonneur qui lit
+    `creator_name` créditerait sinon le concédant de la production."""
+    droits = _droits(
+        producer=Agent(name="European Space Agency", roles=("producer",)),
+        licensor=Agent(name="European Union, Copernicus programme", roles=("licensor",)),
+    )
+    attrs = global_attributes(_jeu(tmp_path), retrieval=_lignage(droits=droits))
+    assert attrs["creator_name"] == "European Space Agency"
+    assert attrs["contributor_name"] == "European Union, Copernicus programme"
+    assert attrs["contributor_role"] == "rightsHolder"
 
 
 def test_ce_que_le_concedant_ne_fournit_pas_ne_s_invente_pas(tmp_path):
@@ -275,7 +289,7 @@ def test_ce_que_le_concedant_ne_fournit_pas_ne_s_invente_pas(tmp_path):
     )
 
     assert attrs["license"] == "etalab-2.0", "sans URI, l'identifiant tient la place"
-    assert attrs["creator_name"] == "Un concedant"
+    assert attrs["contributor_name"] == "Un concedant"
     for absent in (
         "acknowledgement",
         "creator_url",
@@ -292,7 +306,7 @@ def test_chaque_mention_ecrite_figure_dans_la_liste_que_les_canaux_publient(tmp_
     from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, RIGHTS_ATTRIBUTES
 
     droits = _droits(
-        licensor=Agent(name="Un concedant", roles=("licensor",), url="https://exemple.invalid"),
+        producer=Agent(name="Un producteur", roles=("producer",), url="https://exemple.invalid"),
         attribution="Une phrase.",
         copyright_notice="Un avis.",
         disclaimer="Une exclusion.",

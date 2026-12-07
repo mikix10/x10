@@ -57,12 +57,14 @@ SOURCE_URL = "https://data.ecmwf.int/forecasts"
 #: relevée le 24/11/2026 ; seule la phrase d'attribution est adaptée, et
 #: uniquement dans les termes que le concédant rend lui-même
 #: interchangeables — « this document/data/output/Results ».
+_ECMWF = Agent(
+    name="European Centre for Medium-Range Weather Forecasts (ECMWF)",
+    roles=("producer", "licensor"),
+    url="https://www.ecmwf.int",
+)
 SOURCE_RIGHTS = Rights(
-    licensor=Agent(
-        name="European Centre for Medium-Range Weather Forecasts (ECMWF)",
-        roles=("producer", "licensor"),
-        url="https://www.ecmwf.int",
-    ),
+    producer=_ECMWF,
+    licensor=_ECMWF,
     license_id=SOURCE_LICENSE,
     license_url="https://creativecommons.org/licenses/by/4.0/",
     attribution=(

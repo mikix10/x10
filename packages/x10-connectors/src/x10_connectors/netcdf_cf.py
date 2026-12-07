@@ -44,7 +44,7 @@ from .grib2 import (
     decoder_versions,
 )
 from .observability import connector_logger
-from .rights_attributes import RIGHTS_ATTRIBUTES
+from .rights_attributes import LICENSOR_ROLE, RIGHTS_ATTRIBUTES
 
 if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
@@ -993,9 +993,14 @@ def global_attributes(
         # émis à côté, parce qu'il *identifie* là où l'URL *localise*.
         attrs["license"] = rights.license_url or rights.license_id
         attrs["x10_license_id"] = rights.license_id
-        attrs["creator_name"] = rights.licensor.name
-        if rights.licensor.url:
-            attrs["creator_url"] = rights.licensor.url
+        # ACDD et DCAT disent tous deux producteur pour `creator` ; ACDD n'a
+        # aucun emplacement de concédant, qui sort donc en contributeur, sous
+        # un rôle ISO 19115-1 (révision du 07/12/2026 de la décision du 24/11).
+        attrs["creator_name"] = rights.producer.name
+        if rights.producer.url:
+            attrs["creator_url"] = rights.producer.url
+        attrs["contributor_name"] = rights.licensor.name
+        attrs["contributor_role"] = LICENSOR_ROLE
         if rights.attribution:
             attrs["acknowledgement"] = rights.attribution
         if rights.copyright_notice:

@@ -77,8 +77,10 @@ SOURCE_URL = "https://www.data.gouv.fr/datasets/paquets-arome-resolution-0-025de
 #: L'adresse du concédant n'est pas portée ici : la page qui renvoie vers
 #: l'Information dépend du jeu, donc elle relève de la distribution au
 #: catalogue, et non de ce niveau.
+_METEO_FRANCE = Agent(name=SOURCE_PRODUCER, roles=("producer", "licensor"))
 SOURCE_RIGHTS = Rights(
-    licensor=Agent(name="Météo-France", roles=("producer", "licensor")),
+    producer=_METEO_FRANCE,
+    licensor=_METEO_FRANCE,
     license_id=SOURCE_LICENSE,
     license_url="https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
 )

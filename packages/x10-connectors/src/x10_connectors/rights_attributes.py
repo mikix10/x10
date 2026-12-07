@@ -21,12 +21,25 @@ RIGHTS_ATTRIBUTES = (
     "x10_license_id",
     "creator_name",
     "creator_url",
+    "contributor_name",
+    "contributor_role",
     "acknowledgement",
     "x10_copyright_notice",
     "x10_disclaimer",
     "x10_additional_terms",
     "x10_origin_last_modified",
 )
+
+#: Le rôle sous lequel le concédant est écrit en `contributor_role`. ACDD
+#: recommande le vocabulaire ISO 19115-1 `CI_RoleCode`, qui n'a pas de
+#: « licensor » ; `rightsHolder` y est la « party owning or managing rights
+#: over the resource », ce qu'est un concédant.
+LICENSOR_ROLE = "rightsHolder"
+
+#: Les attributs sans lesquels les droits d'un fichier ne sont pas instruits :
+#: une licence, son identifiant, et qui l'accorde. Le rédacteur ne les écrit
+#: que depuis des `Rights` ; un fichier qui en manque un n'est pas exposé.
+INSTRUCTED_RIGHTS = ("license", "x10_license_id", "contributor_name", "contributor_role")
 
 #: D'où vient la donnée, et ce qu'elle a subi. La mention de licence que
 #: porte le fichier d'origine en fait partie : X10 ne la reprend pas comme
@@ -36,4 +49,10 @@ PROVENANCE_ATTRIBUTES = ("title", "history", "x10_source_license_statement")
 #: Ce que chaque canal de diffusion porte, à l'identique.
 CARRIED_ATTRIBUTES = RIGHTS_ATTRIBUTES + PROVENANCE_ATTRIBUTES
 
-__all__ = ["CARRIED_ATTRIBUTES", "PROVENANCE_ATTRIBUTES", "RIGHTS_ATTRIBUTES"]
+__all__ = [
+    "CARRIED_ATTRIBUTES",
+    "INSTRUCTED_RIGHTS",
+    "LICENSOR_ROLE",
+    "PROVENANCE_ATTRIBUTES",
+    "RIGHTS_ATTRIBUTES",
+]

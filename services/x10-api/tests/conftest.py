@@ -74,6 +74,8 @@ def _grille(
             "Conventions": "CF-1.11",
             "title": "ecmwf-ifs-opendata",
             "creator_name": "European Centre for Medium-Range Weather Forecasts (ECMWF)",
+            "contributor_name": "European Centre for Medium-Range Weather Forecasts (ECMWF)",
+            "contributor_role": "rightsHolder",
             "x10_license_id": "CC-BY-4.0",
             "acknowledgement": "This data is based on data and products of the ECMWF.",
             "x10_additional_terms": "ECMWF Terms of Use: https://apps.ecmwf.int/datasets/licences/general/",

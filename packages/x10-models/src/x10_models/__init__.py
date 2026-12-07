@@ -477,9 +477,15 @@ class Rights(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    #: Qui créditer : le **concédant**, jamais le rediffuseur. Sur une source
-    #: republiée, ce ne sont pas le même organisme, et c'est le premier qui
-    #: détient les droits.
+    #: Qui a **produit** la donnée — `dcterms:creator`, `creator_name` d'ACDD.
+    #: CC BY §3(a)(1)(A)(i) oblige à conserver l'identification du créateur.
+    #: **À ne pas confondre avec le concédant** : sur Sentinel-2 ou le relief,
+    #: ce ne sont pas le même organisme, et l'écrire à la place du concédant
+    #: ferait créditer l'Union européenne comme productrice d'une image.
+    producer: Agent
+    #: Qui accorde la licence : le **concédant**, jamais le rediffuseur. Sur
+    #: une source republiée, ce ne sont pas le même organisme, et c'est le
+    #: premier qui détient ou gère les droits.
     licensor: Agent
     #: Identifiant SPDX — `CC-BY-4.0`, `etalab-2.0`.
     license_id: str = Field(min_length=1)
