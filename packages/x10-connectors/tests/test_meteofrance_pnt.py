@@ -322,6 +322,85 @@ def test_une_selection_introuvable_echoue_clairement(tmp_path):
         connecteur.fetch()
 
 
+# --- Réseau complet, jugé contre une référence -------------------------------
+
+#: La veille du même cycle, puis deux réseaux du jour : 03 UTC est en cours.
+VEILLE, MINUIT, EN_COURS = (
+    "2026-10-04T03:00:00Z",
+    "2026-10-05T00:00:00Z",
+    "2026-10-05T03:00:00Z",
+)
+
+
+def _production_en_cours() -> dict[str, dict[str, int]]:
+    """Trois réseaux complets en SP1, sauf le dernier, dont la seconde
+    tranche n'est pas encore publiée."""
+    catalogue = {
+        run: {_cle(run, "arome", "0025", "SP1", t): 1000 for t in ("00H06H", "07H12H")}
+        for run in (VEILLE, MINUIT, EN_COURS)
+    }
+    catalogue[EN_COURS] = {c: t for c, t in catalogue[EN_COURS].items() if "07H12H" not in c}
+    return catalogue
+
+
+def test_sans_tranche_nommee_un_reseau_en_production_n_est_pas_retenu(tmp_path):
+    """Sans tranche nommée, le paquet suffisait : un réseau dont une seule
+    tranche est publiée passait pour complet, et remplaçait le précédent."""
+    resultat = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",)),
+        transport=_TransportSimule(catalogue=_production_en_cours()),
+    ).fetch()
+
+    assert resultat.retrieval is not None
+    assert resultat.retrieval.selection["run"] == MINUIT
+    assert sorted(resultat.retrieval.selection["slices"]) == ["00H06H", "07H12H"]
+    assert resultat.retrieval.selection["completeness_reference"] == {"SP1": VEILLE}
+
+
+def test_la_reference_est_le_meme_cycle_la_veille(tmp_path):
+    """Des cycles différents n'ont pas la même portée : 03 UTC se juge contre
+    03 UTC, même si 00 UTC est plus récent."""
+    catalogue = _production_en_cours()
+    catalogue[EN_COURS] = {
+        _cle(EN_COURS, "arome", "0025", "SP1", t): 1000 for t in ("00H06H", "07H12H")
+    }
+    catalogue[MINUIT][_cle(MINUIT, "arome", "0025", "SP1", "13H18H")] = 1000
+    resultat = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",)),
+        transport=_TransportSimule(catalogue=catalogue),
+    ).fetch()
+
+    assert resultat.retrieval is not None
+    assert resultat.retrieval.selection["run"] == EN_COURS
+    assert resultat.retrieval.selection["completeness_reference"] == {"SP1": VEILLE}
+
+
+def test_un_reseau_impose_incomplet_est_refuse_en_nommant_les_tranches_manquantes(tmp_path):
+    """Sous une adresse stable, un réseau amputé remplacerait en silence un
+    réseau entier : imposé, il est refusé, et rien n'est téléchargé."""
+    transport = _TransportSimule(catalogue=_production_en_cours())
+    with pytest.raises(MeteoFrancePntError, match=r"incomplete .* missing SP1/07H12H\."):
+        MeteoFrancePntConnector(
+            tmp_path,
+            MeteoFrancePntRequest(packages=("SP1",), run=EN_COURS),
+            transport=transport,
+        ).fetch()
+    assert transport.telecharges == []
+
+
+def test_un_reseau_impose_complet_est_servi(tmp_path):
+    resultat = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",), run=MINUIT),
+        transport=_TransportSimule(catalogue=_production_en_cours()),
+    ).fetch()
+
+    assert resultat.retrieval is not None
+    assert resultat.retrieval.selection["run"] == MINUIT
+
+
 # --- Sécurité ------------------------------------------------------------------
 
 
