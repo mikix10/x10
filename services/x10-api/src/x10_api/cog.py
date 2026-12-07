@@ -36,23 +36,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from x10_api.coverage_query import ASGIApp, Receive, Scope, Send
+from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES
 
 #: Le type de média d'un COG, tel que le nomme OGC API - Coverages.
 COG_MEDIA_TYPE = "image/tiff; application=geotiff; profile=cloud-optimized"
 #: Plafond de cellules par variable : la conversion lit la grille en mémoire.
 MAX_CELLS = 100_000_000
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-#: Attributs globaux recopiés dans les métadonnées du COG : licence,
-#: attribution, provenance.
-_CARRIED = (
-    "title",
-    "license",
-    "x10_license_id",
-    "creator_name",
-    "acknowledgement",
-    "x10_additional_terms",
-    "history",
-)
+#: Attributs globaux recopiés dans les métadonnées du COG : la liste que le
+#: rédacteur écrit et que les autres canaux publient, à l'identique.
+_CARRIED = CARRIED_ATTRIBUTES
 
 
 class UnconvertibleFile(ValueError):

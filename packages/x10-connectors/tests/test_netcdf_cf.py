@@ -286,6 +286,37 @@ def test_ce_que_le_concedant_ne_fournit_pas_ne_s_invente_pas(tmp_path):
         assert absent not in attrs
 
 
+def test_chaque_mention_ecrite_figure_dans_la_liste_que_les_canaux_publient(tmp_path):
+    """Un attribut de droits que le rédacteur écrit hors de la liste partagée
+    serait perdu par le COG et par la description OGC API."""
+    from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, RIGHTS_ATTRIBUTES
+
+    droits = _droits(
+        licensor=Agent(name="Un concedant", roles=("licensor",), url="https://exemple.invalid"),
+        attribution="Une phrase.",
+        copyright_notice="Un avis.",
+        disclaimer="Une exclusion.",
+        additional_terms=("Un instrument.",),
+    )
+    lignage = _lignage(droits=droits, maj=datetime(2026, 11, 24, tzinfo=UTC))
+    attrs = global_attributes(_jeu(tmp_path), retrieval=lignage)
+    hors_cf = set(attrs) - {"Conventions", "source", "institution", "references"}
+    assert hors_cf <= set(CARRIED_ATTRIBUTES)
+    assert set(RIGHTS_ATTRIBUTES) <= set(attrs)
+
+
+def test_un_droit_herite_du_fichier_decode_n_est_pas_reecrit(tmp_path):
+    """Seule l'acquisition pose des droits : une licence héritée n'a été
+    instruite par personne."""
+    jeu = _jeu(tmp_path)
+    jeu.attrs["license"] = "Access is restricted to approved users only"
+    jeu.attrs["creator_name"] = "Quelqu'un"
+    ecrit = write_netcdf(jeu, tmp_path / "sortie.nc", retrieval=_lignage(licence=None))
+    with xr.open_dataset(ecrit) as relu:
+        assert "license" not in relu.attrs
+        assert "creator_name" not in relu.attrs
+
+
 def test_un_instrument_additionnel_n_est_jamais_taise(tmp_path):
     """Annoncer la seule licence quand un second instrument s'y ajoute
     déclarerait des conditions plus permissives que celles qui

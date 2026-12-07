@@ -44,6 +44,7 @@ from .grib2 import (
     decoder_versions,
 )
 from .observability import connector_logger
+from .rights_attributes import RIGHTS_ATTRIBUTES
 
 if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
@@ -1093,7 +1094,9 @@ def write_netcdf(
 
     prepare = convert_units(dataset, strict=strict_units)
     prepare.attrs = {
-        **prepare.attrs,
+        # Un droit hérité du fichier décodé n'a été instruit par personne :
+        # seule l'acquisition en pose.
+        **{k: v for k, v in prepare.attrs.items() if k not in RIGHTS_ATTRIBUTES},
         **global_attributes(
             prepare,
             retrieval=retrieval,

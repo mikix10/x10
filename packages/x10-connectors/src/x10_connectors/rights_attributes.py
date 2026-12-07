@@ -1,0 +1,39 @@
+"""Les attributs globaux de droits et de provenance, nommés une seule fois.
+
+**Une liste, trois lecteurs.** Le rédacteur NetCDF les écrit, le COG les
+recopie, la description OGC API les publie. Trois listes tenues à la main
+divergeaient : le COG perdait l'exclusion de garantie, l'avis de droit
+d'auteur et l'adresse du créateur, et `history` n'était publié par aucune
+réponse OGC API. Or ces canaux sont des distributions d'une même donnée, et
+DCAT 3 §6.8.5 déconseille des droits qui divergent d'une distribution à
+l'autre (« this can create legal conflicts »).
+
+Le module ne dépend de rien : l'API l'importe sans la pile scientifique.
+"""
+
+from __future__ import annotations
+
+#: Ce qu'une licence oblige à conserver, tel que le rédacteur l'écrit. Ils ne
+#: viennent que de l'acquisition, jamais d'un attribut hérité du fichier
+#: décodé : le rédacteur retire ceux qu'il trouverait déjà posés.
+RIGHTS_ATTRIBUTES = (
+    "license",
+    "x10_license_id",
+    "creator_name",
+    "creator_url",
+    "acknowledgement",
+    "x10_copyright_notice",
+    "x10_disclaimer",
+    "x10_additional_terms",
+    "x10_origin_last_modified",
+)
+
+#: D'où vient la donnée, et ce qu'elle a subi. La mention de licence que
+#: porte le fichier d'origine en fait partie : X10 ne la reprend pas comme
+#: licence (X10-DIV-0027), mais la garde lisible.
+PROVENANCE_ATTRIBUTES = ("title", "history", "x10_source_license_statement")
+
+#: Ce que chaque canal de diffusion porte, à l'identique.
+CARRIED_ATTRIBUTES = RIGHTS_ATTRIBUTES + PROVENANCE_ATTRIBUTES
+
+__all__ = ["CARRIED_ATTRIBUTES", "PROVENANCE_ATTRIBUTES", "RIGHTS_ATTRIBUTES"]

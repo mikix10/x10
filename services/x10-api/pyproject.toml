@@ -27,6 +27,9 @@ dependencies = [
   "fastapi>=0.111.0",
   "uvicorn>=0.30.0",
   "x10-catalog",
+  # La liste des attributs de droits et de provenance, que le rédacteur
+  # écrit et que l'API publie (`x10_connectors.rights_attributes`).
+  "x10-connectors",
 ]
 
 [project.optional-dependencies]
@@ -57,6 +60,7 @@ Repository = "https://github.com/mikix10/x10"
 
 [tool.uv.sources]
 x10-catalog = { workspace = true }
+x10-connectors = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/x10_api"]

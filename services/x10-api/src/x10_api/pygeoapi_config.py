@@ -90,7 +90,10 @@ def _resource(c: Collection) -> dict[str, Any]:
         parts.append(f"Licensor: {c.licensor}.")
     if c.attribution:
         parts.append(f"Required attribution: {c.attribution}")
-    parts.extend(c.terms.values())
+    parts.extend(f"{name}: {value}" for name, value in c.terms.items())
+    if c.history:
+        # La trace d'audit CF, la même que celle du fichier et du COG.
+        parts.append(f"History: {c.history}")
     if c.unitless:
         parts.append(f"Not served, no units: {', '.join(c.unitless)}.")
     parts.append(

@@ -204,3 +204,59 @@ def test_un_identifiant_deja_attribue_est_refuse_sans_toucher_au_premier_cog(tmp
     assert [f.source for f in fichiers] == [premier]
     assert "'s2__x10' is taken" in refuses[second]
     assert _empreinte(fichiers[0].path) == empreinte
+
+
+def _toutes_mentions(chemin: Path) -> Path:
+    """Une grille en latitude-longitude, que les deux canaux acceptent, et qui
+    porte chaque attribut de droits et de provenance."""
+    from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES
+
+    lat = np.arange(45.0, 43.0, -0.5)
+    lon = np.arange(3.0, 6.0, 0.5)
+    ds = xr.Dataset(
+        {
+            "h": (
+                ("latitude", "longitude"),
+                np.ones((lat.size, lon.size), "float32"),
+                {"units": "m", "grid_mapping": "crs"},
+            ),
+            "crs": (
+                (),
+                0,
+                {
+                    "grid_mapping_name": "latitude_longitude",
+                    "crs_wkt": CRS.from_epsg(4326).to_wkt(),
+                },
+            ),
+        },
+        coords={
+            "latitude": ("latitude", lat, {"units": "degrees_north"}),
+            "longitude": ("longitude", lon, {"units": "degrees_east"}),
+        },
+        attrs={nom: f"valeur de {nom}" for nom in CARRIED_ATTRIBUTES},
+    )
+    ds.attrs["license"] = LICENCE
+    ds.to_netcdf(chemin)
+    return chemin
+
+
+def test_chaque_canal_porte_les_memes_droits_et_la_meme_provenance(tmp_path: Path):
+    """Le COG et la description OGC API sont deux distributions du même
+    fichier : aucune ne publie moins de droits que l'autre."""
+    from x10_api import build, describe
+    from x10_api.pygeoapi_config import Service
+    from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES
+
+    source = _toutes_mentions(tmp_path / "relief__x10.nc")
+    with xr.open_dataset(source) as ds:
+        attendus = {k: str(ds.attrs[k]) for k in CARRIED_ATTRIBUTES}
+    (cog,) = convert(source, tmp_path / "files")
+    with rasterio.open(cog.path) as lu:
+        balises = lu.tags()
+    assert {k: balises.get(k) for k in CARRIED_ATTRIBUTES} == attendus
+
+    c = describe(source)
+    service = Service("X10", "http://localhost:5000", "x10", "CC0", "https://exemple.invalid")
+    description = build(service, [c])["resources"][c.identifier]["description"]
+    absents = [k for k, v in attendus.items() if v not in description]
+    assert absents == []
