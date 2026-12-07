@@ -513,10 +513,10 @@ def forecast_reference_time(dataset: xr.Dataset) -> datetime | None:
             continue
         if coord.size != 1 or coord.dtype.kind != "M":
             return None
-        valeur = np.datetime64(coord.values.reshape(-1)[0], "s")
-        if np.isnat(valeur):
+        value = np.datetime64(coord.values.reshape(-1)[0], "s")
+        if np.isnat(value):
             return None
-        return datetime.fromisoformat(f"{valeur}+00:00")
+        return datetime.fromisoformat(f"{value}+00:00")
     return None
 
 

@@ -168,14 +168,14 @@ class _Attempt:
 def _members(numbers: tuple[int, ...]) -> str:
     """Les membres, en suites contiguës : `1to7_9`. **Jamais `1-7`**, qui se
     lirait aussi bien (1, 7) que 1 à 7."""
-    tries = sorted(numbers)
-    suites: list[list[int]] = []
-    for n in tries:
-        if suites and n == suites[-1][-1] + 1:
-            suites[-1].append(n)
+    ordered = sorted(numbers)
+    runs_of: list[list[int]] = []
+    for number in ordered:
+        if runs_of and number == runs_of[-1][-1] + 1:
+            runs_of[-1].append(number)
         else:
-            suites.append([n])
-    return "_".join(str(s[0]) if len(s) == 1 else f"{s[0]}to{s[-1]}" for s in suites)
+            runs_of.append([number])
+    return "_".join(str(run[0]) if len(run) == 1 else f"{run[0]}to{run[-1]}" for run in runs_of)
 
 
 def reference_times(content: bytes) -> tuple[datetime, ...]:
@@ -187,25 +187,25 @@ def reference_times(content: bytes) -> tuple[datetime, ...]:
     Section 1 : l'année aux octets 13 et 14, puis mois, jour, heure, minute,
     seconde (WMO GRIB2, tableau de la section 1).
     """
-    dates: list[datetime] = []
-    position = 0
-    while position < len(content):
-        if content[position : position + 4] != b"GRIB" or len(content) < position + 35:
-            raise EcmwfIfsError(f"Not a GRIB message at byte {position}.")
-        if content[position + 7] != 2:
-            raise EcmwfIfsError(f"GRIB edition {content[position + 7]} at byte {position}.")
-        (longueur,) = struct.unpack(">Q", content[position + 8 : position + 16])
-        if longueur < 35 or position + longueur > len(content):
-            raise EcmwfIfsError(f"Truncated GRIB message at byte {position}.")
-        section = position + 16
-        if content[section + 4] != 1:
-            raise EcmwfIfsError(f"No section 1 after section 0 at byte {position}.")
-        annee, mois, jour, heure, minute, seconde = struct.unpack(
-            ">HBBBBB", content[section + 12 : section + 19]
+    times: list[datetime] = []
+    offset = 0
+    while offset < len(content):
+        if content[offset : offset + 4] != b"GRIB" or len(content) < offset + 35:
+            raise EcmwfIfsError(f"Not a GRIB message at byte {offset}.")
+        if content[offset + 7] != 2:
+            raise EcmwfIfsError(f"GRIB edition {content[offset + 7]} at byte {offset}.")
+        (length,) = struct.unpack(">Q", content[offset + 8 : offset + 16])
+        if length < 35 or offset + length > len(content):
+            raise EcmwfIfsError(f"Truncated GRIB message at byte {offset}.")
+        section1 = offset + 16
+        if content[section1 + 4] != 1:
+            raise EcmwfIfsError(f"No section 1 after section 0 at byte {offset}.")
+        year, month, day, hour, minute, second = struct.unpack(
+            ">HBBBBB", content[section1 + 12 : section1 + 19]
         )
-        dates.append(datetime(annee, mois, jour, heure, minute, seconde, tzinfo=UTC))
-        position += longueur
-    return tuple(dates)
+        times.append(datetime(year, month, day, hour, minute, second, tzinfo=UTC))
+        offset += length
+    return tuple(times)
 
 
 class OpenDataClient(Protocol):
@@ -284,10 +284,10 @@ class EcmwfIfsRequest:
     def __post_init__(self) -> None:
         if not self.parameters:
             raise ValueError("At least one parameter is required.")
-        refuses = sorted(p for p in self.parameters if not PARAMETER.match(p))
-        if refuses:
+        rejected = sorted(p for p in self.parameters if not PARAMETER.match(p))
+        if rejected:
             raise UnsafeDestinationError(
-                f"Parameter name(s) {refuses} are not plain identifiers "
+                f"Parameter name(s) {rejected} are not plain identifiers "
                 f"({PARAMETER.pattern}); a parameter enters the file name."
             )
         if len(set(self.parameters)) != len(self.parameters):
@@ -416,16 +416,16 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
         sauté.
         """
         if self.request.date is not None and self.request.time is not None:
-            jour = datetime.strptime(str(self.request.date), "%Y%m%d")
-            return jour.replace(hour=self.request.time, tzinfo=UTC)
-        demande = {**self._selection(), "param": list(self.request.parameters)}
+            day = datetime.strptime(str(self.request.date), "%Y%m%d")
+            return day.replace(hour=self.request.time, tzinfo=UTC)
+        query = {**self._selection(), "param": list(self.request.parameters)}
         if self.request.time is not None:
-            demande["time"] = self.request.time
+            query["time"] = self.request.time
         try:
-            reseau = client.latest(demande)
+            run = client.latest(query)
         except ValueError as error:
             raise RunNotFoundError(f"No model run carries the selection: {error}") from error
-        return reseau.replace(tzinfo=UTC) if reseau.tzinfo is None else reseau.astimezone(UTC)
+        return run.replace(tzinfo=UTC) if run.tzinfo is None else run.astimezone(UTC)
 
     def granule_name(self, parameter: str, run: datetime) -> str:
         """Le nom d'un granule : **tout ce qui le distingue d'un autre**.
@@ -434,30 +434,30 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
         réseau, deux exécutions écrivaient le même nom et la seconde écrasait
         la première ; sans les membres, deux sélections d'ensemble aussi.
         """
-        nom = (
+        name = (
             f"{MODEL}__{RESOLUTION}__{run_label(run)}__{self.request.stream}__"
             f"{self.request.type}__{self.request.levtype}__{parameter}__{self.request.step}h"
         )
         if self.request.numbers:
-            nom += f"__m{_members(self.request.numbers)}"
-        return f"{nom}.grib2"
+            name += f"__m{_members(self.request.numbers)}"
+        return f"{name}.grib2"
 
-    def _download(self, root: Path, origin: str, crees: list[Path]) -> _Attempt:
+    def _download(self, root: Path, origin: str, created: list[Path]) -> _Attempt:
         client = self._client(origin)
         run = self._resolve(client)
-        envoyee = {**self._selection(), "date": int(f"{run:%Y%m%d}"), "time": run.hour}
+        sent = {**self._selection(), "date": int(f"{run:%Y%m%d}"), "time": run.hour}
         artefacts: list[Path] = []
         downloaded = 0
         for parameter in self.request.parameters:
             target = safe_target(root, self.granule_name(parameter, run))
             if not target.exists():
-                crees.append(target)
+                created.append(target)
             # Le client officiel écrit lui-même, à l'emplacement qu'on lui
             # désigne : on lui désigne donc le provisoire. Le plafond est
             # vérifié **avant** publication, de sorte qu'un dépassement ne
             # laisse rien sous le nom définitif.
             with atomic_write(target) as provisoire:
-                client.retrieve(request={**envoyee, "param": parameter}, target=str(provisoire))
+                client.retrieve(request={**sent, "param": parameter}, target=str(provisoire))
 
                 if not provisoire.exists():
                     raise EcmwfIfsError(f"No file produced for parameter {parameter!r}.")
@@ -470,16 +470,16 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
                     )
                 # Le fichier dit son réseau : on le lit plutôt que de croire
                 # la requête. Un écart ne se publie pas.
-                lus = reference_times(provisoire.read_bytes())
-                autres = sorted({t for t in lus if t != run})
-                if autres:
+                read_times = reference_times(provisoire.read_bytes())
+                others = sorted({t for t in read_times if t != run})
+                if others:
                     raise EcmwfIfsError(
                         f"Parameter {parameter!r}: run {run_label(run)} was requested, the "
-                        f"file carries {', '.join(run_label(t) for t in autres)}."
+                        f"file carries {', '.join(run_label(t) for t in others)}."
                     )
             downloaded += size
             artefacts.append(target)
-        return _Attempt(artefacts, downloaded, run, envoyee)
+        return _Attempt(artefacts, downloaded, run, sent)
 
     def _start_fields(self, origin: str, attempt: int) -> dict[str, Any]:
         return fetch_started_fields(
@@ -497,12 +497,12 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
         """Une tentative sur une origine. En cas d'échec, retire **ce qu'elle a
         créé, et rien d'autre** : un granule d'une autre exécution, au même
         nom ou non, reste en place."""
-        crees: list[Path] = []
+        created: list[Path] = []
         try:
-            return self._download(root, origin, crees)
+            return self._download(root, origin, created)
         except Exception:
-            for reste in crees:
-                reste.unlink(missing_ok=True)
+            for leftover in created:
+                leftover.unlink(missing_ok=True)
             raise
 
     def fetch(self) -> ConnectorResult:
@@ -513,7 +513,7 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
         start = time.perf_counter_ns()
         origins = self.request.origins
 
-        tentative: _Attempt | None = None
+        attempt: _Attempt | None = None
         retenue = ""
         for rang, origin in enumerate(origins, start=1):
             _log.info(
@@ -521,7 +521,7 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
                 extra=self._start_fields(origin, rang),
             )
             try:
-                tentative = self._tenter(root, origin)
+                attempt = self._tenter(root, origin)
             except NOT_RETRYABLE as error:
                 # Un défaut de notre fait ou de la requête : une autre origine
                 # servirait la même donnée et échouerait de la même manière.
@@ -555,9 +555,9 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
             retenue = origin
             break
 
-        if tentative is None:  # pragma: no cover - garde de typage : la boucle a levé
+        if attempt is None:  # pragma: no cover - garde de typage : la boucle a levé
             raise EcmwfIfsError("No origin was attempted.")
-        artefacts, downloaded = tentative.artefacts, tentative.downloaded
+        artefacts, downloaded = attempt.artefacts, attempt.downloaded
         result = ConnectorResult(
             source=SOURCE_NAME,
             outcome="success",
@@ -581,11 +581,11 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
                 selection={
                     "parameters": list(self.request.parameters),
                     "step": self.request.step,
-                    "run": f"{tentative.run:%Y-%m-%dT%H:%M:%SZ}",
+                    "run": f"{attempt.run:%Y-%m-%dT%H:%M:%SZ}",
                     "requested_date": self.request.date,
                     "requested_time": self.request.time,
                     "sent": {
-                        **tentative.sent,
+                        **attempt.sent,
                         "param": list(self.request.parameters),
                         "model": MODEL,
                         "resol": RESOLUTION,

@@ -1268,7 +1268,7 @@ def hypercube_label(dataset: xr.Dataset) -> str:
     aucun sens métier : il change dès que le découpage change. Le type de
     niveau seul ne suffit pas, mesuré le 07/12/2026 : AROME SP1 porte deux
     jeux `heightAboveGround` instantanés (à 10 m et à 2 m), SP2 trois jeux
-    `surface` instantanés, qui ne diffèrent que par leurs échéances.
+    `surface` instantanés, qui diffèrent par leurs variables.
 
     D'où quatre éléments : le type de niveau, son niveau quand il est unique,
     le traitement statistique, puis les variables servies, triées —
@@ -1278,16 +1278,18 @@ def hypercube_label(dataset: xr.Dataset) -> str:
     if not dataset.data_vars:
         raise ValueError("An empty hypercube has no name.")
     variables = sorted(str(n) for n in dataset.data_vars)
-    types = {str(v.attrs.get("GRIB_typeOfLevel") or "level") for v in dataset.data_vars.values()}
-    if len(types) != 1:
-        raise ValueError(f"One hypercube carries several level types: {sorted(types)}.")
-    [niveau] = types
-    if niveau in dataset.coords and dataset.coords[niveau].size == 1:
-        niveau += f"{float(dataset.coords[niveau].values.reshape(-1)[0]):g}"
-    traitements = sorted(
+    level_types = {
+        str(v.attrs.get("GRIB_typeOfLevel") or "level") for v in dataset.data_vars.values()
+    }
+    if len(level_types) != 1:
+        raise ValueError(f"One hypercube carries several level types: {sorted(level_types)}.")
+    [level] = level_types
+    if level in dataset.coords and dataset.coords[level].size == 1:
+        level += f"{float(dataset.coords[level].values.reshape(-1)[0]):g}"
+    step_types = sorted(
         {str(v.attrs.get("GRIB_stepType", "")) for v in dataset.data_vars.values()} - {""}
     )
-    return "-".join([niveau, *traitements]) + "__" + "-".join(variables)
+    return "-".join([level, *step_types]) + "__" + "-".join(variables)
 
 
 def normalise(dataset: xr.Dataset) -> xr.Dataset:
