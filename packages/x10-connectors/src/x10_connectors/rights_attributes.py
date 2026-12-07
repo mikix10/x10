@@ -13,6 +13,8 @@ Le module ne dépend de rien : l'API l'importe sans la pile scientifique.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 #: Ce qu'une licence oblige à conserver, tel que le rédacteur l'écrit. Ils ne
 #: viennent que de l'acquisition, jamais d'un attribut hérité du fichier
 #: décodé : le rédacteur retire ceux qu'il trouverait déjà posés.
@@ -41,6 +43,12 @@ LICENSOR_ROLE = "rightsHolder"
 #: que depuis des `Rights` ; un fichier qui en manque un n'est pas exposé.
 INSTRUCTED_RIGHTS = ("license", "x10_license_id", "contributor_name", "contributor_role")
 
+
+def missing_rights(attributes: Mapping[str, object]) -> tuple[str, ...]:
+    """Les attributs de `INSTRUCTED_RIGHTS` absents ou vides, dans leur ordre."""
+    return tuple(name for name in INSTRUCTED_RIGHTS if not attributes.get(name))
+
+
 #: D'où vient la donnée, et ce qu'elle a subi. La mention de licence que
 #: porte le fichier d'origine en fait partie : X10 ne la reprend pas comme
 #: licence (X10-DIV-0027), mais la garde lisible.
@@ -55,4 +63,5 @@ __all__ = [
     "LICENSOR_ROLE",
     "PROVENANCE_ATTRIBUTES",
     "RIGHTS_ATTRIBUTES",
+    "missing_rights",
 ]

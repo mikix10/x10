@@ -32,7 +32,17 @@ def _valeurs() -> np.ndarray:
     return v
 
 
-def _netcdf(chemin: Path, *, wkt: bool = True, licence: bool = True, pas: int = 1) -> Path:
+#: Ce que le rédacteur écrit quand les droits sont instruits.
+DROITS = {
+    "x10_license_id": "CC0-1.0",
+    "contributor_name": "Un concedant",
+    "contributor_role": "rightsHolder",
+}
+
+
+def _netcdf(
+    chemin: Path, *, wkt: bool = True, licence: bool = True, droits: bool = True, pas: int = 1
+) -> Path:
     v = _valeurs()
     x = X0 + RES * (np.arange(9) + 0.5)
     y = Y0 - RES * (np.arange(7) + 0.5)
@@ -59,6 +69,7 @@ def _netcdf(chemin: Path, *, wkt: bool = True, licence: bool = True, pas: int = 
             "title": "essai",
             "acknowledgement": "Contains modified test data 2026",
             **({"license": LICENCE} if licence else {}),
+            **(DROITS if droits else {}),
         },
     )
     ds.to_netcdf(chemin, encoding={"red": {"_FillValue": np.float32(np.nan)}})
@@ -119,7 +130,7 @@ def test_le_cog_est_tuile_et_ses_apercus_ne_lissent_pas(tmp_path: Path):
             "crs": ((), 0, {"crs_wkt": CRS.from_epsg(32631).to_wkt()}),
         },
         coords={"x": ("x", x), "y": ("y", y)},
-        attrs={"license": LICENCE},
+        attrs={"license": LICENCE, **DROITS},
     )
     ds.to_netcdf(tmp_path / "grand__x10.nc")
     (cog,) = convert(tmp_path / "grand__x10.nc", tmp_path / "files")
@@ -135,6 +146,7 @@ def test_le_cog_est_tuile_et_ses_apercus_ne_lissent_pas(tmp_path: Path):
     [
         ({"wkt": False}, "no crs_wkt"),
         ({"licence": False}, "no license"),
+        ({"droits": False}, "rights not instructed"),
         ({"pas": 2}, "a COG holds one field"),
     ],
 )

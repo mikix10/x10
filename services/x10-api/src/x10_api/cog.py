@@ -16,7 +16,7 @@ diffusion » (`docs/formats-de-sortie.md`).
 - un fichier sans `crs_wkt` : le COG n'aurait pas de référentiel déclaré, et
   GDAL en reconstruirait un depuis des coordonnées qu'il comprend mal (les
   angles de balayage de GOES, lus comme des mètres) ;
-- un fichier sans licence ;
+- un fichier sans licence, ou dont les droits n'ont pas été instruits ;
 - une variable à plus de deux dimensions utiles (plusieurs pas, plusieurs
   niveaux) : un COG est une image, la découper serait choisir pour le client ;
 - une grille au-delà de `MAX_CELLS` cellules ;
@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from x10_api.coverage_query import ASGIApp, Receive, Scope, Send
-from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES
+from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, missing_rights
 
 #: Le type de média d'un COG, tel que le nomme OGC API - Coverages.
 COG_MEDIA_TYPE = "image/tiff; application=geotiff; profile=cloud-optimized"
@@ -103,13 +103,18 @@ def convert(
     globals_ = {
         k.removeprefix("NC_GLOBAL#"): v for k, v in tags.items() if k.startswith("NC_GLOBAL#")
     }
+    licence = globals_.get("license")
+    if not licence:
+        raise UnconvertibleFile(f"{source.name}: no license attribute.")
+    if missing := missing_rights(globals_):
+        raise UnconvertibleFile(
+            f"{source.name}: rights not instructed (no {', '.join(missing)}); "
+            "data without instructed rights is not exposed."
+        )
     if not any(k.endswith("#crs_wkt") for k in tags):
         raise UnconvertibleFile(
             f"{source.name}: no crs_wkt; a COG would carry no declared reference system."
         )
-    licence = globals_.get("license")
-    if not licence:
-        raise UnconvertibleFile(f"{source.name}: no license attribute.")
     planned: list[tuple[str, str, str]] = []
     for layer in layers:
         with rasterio.open(layer) as ds:

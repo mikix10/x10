@@ -99,6 +99,20 @@ def sans_licence(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def sans_droits(tmp_path: Path) -> Path:
+    """Ce que le rédacteur écrit quand `Retrieval.rights` vaut `None` : la
+    licence seule, sans identifiant ni concédant."""
+    chemin = _grille(tmp_path / "sans-droits.nc")
+    with xr.open_dataset(chemin) as ds:
+        jeu = ds.load()
+    for nom in ("x10_license_id", "contributor_name", "contributor_role"):
+        del jeu.attrs[nom]
+    chemin.unlink()
+    jeu.to_netcdf(chemin)
+    return chemin
+
+
+@pytest.fixture
 def projetee(tmp_path: Path) -> Path:
     """Une fenêtre en UTM 31N, comme l'imagerie Sentinel-2."""
     x = np.arange(686405.0, 686405.0 + 10 * 10, 10)
@@ -116,7 +130,12 @@ def projetee(tmp_path: Path) -> Path:
             "x": ("x", x, {"units": "m", "standard_name": "projection_x_coordinate"}),
             "y": ("y", y, {"units": "m", "standard_name": "projection_y_coordinate"}),
         },
-        attrs={"license": "https://example.invalid/licence"},
+        attrs={
+            "license": "https://example.invalid/licence",
+            "x10_license_id": "LicenseRef-essai",
+            "contributor_name": "Un concedant",
+            "contributor_role": "rightsHolder",
+        },
     )
     chemin = tmp_path / "s2-red.nc"
     ds.to_netcdf(chemin)

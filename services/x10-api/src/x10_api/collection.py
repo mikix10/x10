@@ -13,7 +13,10 @@ qu'un fichier précis porte.
   toute emprise qui franchit le méridien d'origine ;
 - des variables sur des grilles différentes ;
 - un fichier sans licence, puisque toute donnée exposée doit porter la
-  sienne.
+  sienne ;
+- un fichier dont les droits n'ont pas été instruits — sans identifiant de
+  licence ni concédant : la licence seule ne porte pas les mentions qu'elle
+  impose, et les servir sans elles enfreindrait la licence (C1).
 
 **Les conditions annexes d'une licence voyagent avec elle.** Le rédacteur
 NetCDF les écrit parce que les taire « annoncerait une licence plus
@@ -29,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES
+from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, missing_rights
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -180,6 +183,11 @@ def describe(path: Path) -> Collection:
         if not license_value:
             raise UnservableFile(
                 f"{path.name}: no license attribute; unlicensed data is not exposed."
+            )
+        if missing := missing_rights(ds.attrs):
+            raise UnservableFile(
+                f"{path.name}: rights not instructed (no {', '.join(missing)}); "
+                "data without instructed rights is not exposed."
             )
         lat = ds.coords[latitude].values
         lon = ds.coords[longitude].values

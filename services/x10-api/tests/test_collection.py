@@ -46,6 +46,40 @@ def test_un_fichier_sans_licence_n_est_pas_expose(sans_licence: Path):
         describe(sans_licence)
 
 
+def test_un_fichier_aux_droits_non_instruits_n_est_pas_expose(sans_droits: Path):
+    """La licence seule ne porte pas les mentions qu'elle impose : la servir
+    sans elles enfreindrait la licence, sans que rien ne le signale."""
+    with pytest.raises(UnservableFile, match=r"rights not instructed \(no x10_license_id"):
+        describe(sans_droits)
+
+
+def test_une_sortie_ecrite_sans_droits_est_refusee_par_chaque_canal(tmp_path: Path):
+    """De bout en bout : le rédacteur, sans `Rights`, n'écrit que la licence ;
+    ni la collection ni le COG ne l'exposent."""
+    from datetime import UTC, datetime
+
+    import xarray as xr
+
+    from x10_api.cog import UnconvertibleFile, convert
+    from x10_connectors.netcdf_cf import write_netcdf
+    from x10_models import Retrieval
+
+    with xr.open_dataset(_grille(tmp_path / "g.nc")) as ds:
+        jeu = ds.load()
+    lignage = Retrieval(
+        retrieved_at=datetime(2026, 12, 7, tzinfo=UTC),
+        dataset="essai",
+        origin="essai",
+        agent="x10-connectors 0.1.0",
+        license="CC-BY-4.0",
+    )
+    ecrit = write_netcdf(jeu, tmp_path / "sortie" / "g.nc", retrieval=lignage)
+    with pytest.raises(UnservableFile, match="rights not instructed"):
+        describe(ecrit)
+    with pytest.raises(UnconvertibleFile, match="rights not instructed"):
+        convert(ecrit, tmp_path / "files")
+
+
 def test_l_identifiant_ne_garde_que_des_caracteres_d_url(tmp_path: Path, grille: Path):
     cible = tmp_path / "arome__0025__SP1 (copie).nc"
     grille.rename(cible)
