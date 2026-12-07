@@ -50,6 +50,34 @@ def missing_rights(attributes: Mapping[str, object]) -> tuple[str, ...]:
     return tuple(name for name in INSTRUCTED_RIGHTS if not attributes.get(name))
 
 
+def rights_refusal(name: str, attributes: Mapping[str, object]) -> str | None:
+    """Pourquoi un fichier n'est pas exposé faute de droits, ou `None`.
+
+    **Deux cas, deux messages.** Un fichier écrit avant le 07/12/2026 porte
+    des droits instruits — `x10_license_id`, le concédant en `creator_name`
+    — mais pas encore `contributor_*` : le dire « non instruit » serait faux,
+    il est d'une écriture antérieure, et se ré-acquiert.
+    """
+    missing = missing_rights(attributes)
+    if not missing:
+        return None
+    earlier = (
+        attributes.get("x10_license_id")
+        and attributes.get("creator_name")
+        and set(missing) <= {"contributor_name", "contributor_role"}
+    )
+    if earlier:
+        return (
+            f"{name}: written before contributor_name and contributor_role "
+            "(07/12/2026); its licensor is not stated apart from its creator, "
+            "and it is not exposed until re-acquired."
+        )
+    return (
+        f"{name}: rights not instructed (no {', '.join(missing)}); "
+        "data without instructed rights is not exposed."
+    )
+
+
 #: D'où vient la donnée, et ce qu'elle a subi. La mention de licence que
 #: porte le fichier d'origine en fait partie : X10 ne la reprend pas comme
 #: licence (X10-DIV-0027), mais la garde lisible.
@@ -69,4 +97,5 @@ __all__ = [
     "PROVENANCE_ATTRIBUTES",
     "RIGHTS_ATTRIBUTES",
     "missing_rights",
+    "rights_refusal",
 ]

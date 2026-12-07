@@ -278,6 +278,16 @@ def test_le_createur_est_le_producteur_et_le_concedant_un_contributeur(tmp_path)
     assert attrs["contributor_role"] == "rightsHolder"
 
 
+def test_des_droits_sans_producteur_ne_s_ecrivent_pas(tmp_path):
+    """Relus d'un journal ancien, des droits peuvent manquer de producteur ;
+    les écrire mettrait le concédant en créateur, ou rien."""
+    from x10_connectors.netcdf_cf import MissingProducerError
+
+    droits = _droits().model_copy(update={"producer": None})
+    with pytest.raises(MissingProducerError, match="no producer"):
+        global_attributes(_jeu(tmp_path), retrieval=_lignage(droits=droits))
+
+
 def test_ce_que_le_concedant_ne_fournit_pas_ne_s_invente_pas(tmp_path):
     """La Licence Ouverte n'impose aucune phrase et ne fournit ni avis de
     droit d'auteur ni exclusion de garantie. **Les attributs correspondants
@@ -325,10 +335,12 @@ def test_un_droit_herite_du_fichier_decode_n_est_pas_reecrit(tmp_path):
     jeu = _jeu(tmp_path)
     jeu.attrs["license"] = "Access is restricted to approved users only"
     jeu.attrs["creator_name"] = "Quelqu'un"
+    jeu.attrs["cdm_data_type"] = "Image"
     ecrit = write_netcdf(jeu, tmp_path / "sortie.nc", retrieval=_lignage(licence=None))
     with xr.open_dataset(ecrit) as relu:
         assert "license" not in relu.attrs
         assert "creator_name" not in relu.attrs
+        assert "cdm_data_type" not in relu.attrs, "la forme vient du connecteur seul"
 
 
 def _prise_de_vue(instant: str | None) -> xr.Dataset:

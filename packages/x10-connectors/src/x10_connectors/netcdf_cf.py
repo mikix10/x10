@@ -44,7 +44,7 @@ from .grib2 import (
     decoder_versions,
 )
 from .observability import connector_logger
-from .rights_attributes import LICENSOR_ROLE, RIGHTS_ATTRIBUTES
+from .rights_attributes import FORM_ATTRIBUTES, LICENSOR_ROLE, RIGHTS_ATTRIBUTES
 
 if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
@@ -934,6 +934,10 @@ class UnresolvedAttributionError(ValueError):
     """La phrase d'attribution imposée ne peut pas être complétée."""
 
 
+class MissingProducerError(ValueError):
+    """Des droits sans producteur : `creator_name` serait faux ou absent."""
+
+
 def _acquisition_year(dataset: xr.Dataset) -> int | None:
     """L'année UTC de l'instant d'acquisition, une coordonnée `time` scalaire."""
     if "time" not in dataset.coords:
@@ -1040,6 +1044,11 @@ def global_attributes(
         # ACDD et DCAT disent tous deux producteur pour `creator` ; ACDD n'a
         # aucun emplacement de concédant, qui sort donc en contributeur, sous
         # un rôle ISO 19115-1 (révision du 07/12/2026 de la décision du 24/11).
+        if rights.producer is None:
+            raise MissingProducerError(
+                f"Rights for {rights.license_id} name no producer; creator_name would be "
+                "missing or guessed from the licensor."
+            )
         attrs["creator_name"] = rights.producer.name
         if rights.producer.url:
             attrs["creator_url"] = rights.producer.url
@@ -1148,8 +1157,14 @@ def write_netcdf(
     prepare = convert_units(dataset, strict=strict_units)
     prepare.attrs = {
         # Un droit hérité du fichier décodé n'a été instruit par personne :
-        # seule l'acquisition en pose.
-        **{k: v for k, v in prepare.attrs.items() if k not in RIGHTS_ATTRIBUTES},
+        # seule l'acquisition en pose. La forme non plus ne s'hérite pas — les
+        # ABI de la NOAA portent leur propre `cdm_data_type` : elle vient du
+        # connecteur seul.
+        **{
+            k: v
+            for k, v in prepare.attrs.items()
+            if k not in RIGHTS_ATTRIBUTES and k not in FORM_ATTRIBUTES
+        },
         **global_attributes(
             prepare,
             retrieval=retrieval,
@@ -1243,6 +1258,7 @@ __all__ = [
     "UNTRANSLATED_UNIT_COMMENT",
     "WITHOUT_CELL_METHOD",
     "YEAR_PLACEHOLDER",
+    "MissingProducerError",
     "UnconvertibleUnitError",
     "UnknownStatisticalProcessingError",
     "UnrepresentableIntervalError",

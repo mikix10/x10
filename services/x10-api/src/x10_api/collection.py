@@ -15,7 +15,7 @@ qu'un fichier précis porte.
 - un fichier sans licence, puisque toute donnée exposée doit porter la
   sienne ;
 - un fichier dont les droits n'ont pas été instruits — sans identifiant de
-  licence ni concédant : la licence seule ne porte pas les mentions qu'elle
+  licence **ou** sans concédant : la licence seule ne porte pas les mentions qu'elle
   impose, et les servir sans elles enfreindrait la licence (C1).
 
 **Les conditions annexes d'une licence voyagent avec elle.** Le rédacteur
@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, missing_rights
+from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, rights_refusal
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -184,11 +184,8 @@ def describe(path: Path) -> Collection:
             raise UnservableFile(
                 f"{path.name}: no license attribute; unlicensed data is not exposed."
             )
-        if missing := missing_rights(ds.attrs):
-            raise UnservableFile(
-                f"{path.name}: rights not instructed (no {', '.join(missing)}); "
-                "data without instructed rights is not exposed."
-            )
+        if refusal := rights_refusal(path.name, ds.attrs):
+            raise UnservableFile(refusal)
         lat = ds.coords[latitude].values
         lon = ds.coords[longitude].values
         if float(lon.max()) > 180.0:

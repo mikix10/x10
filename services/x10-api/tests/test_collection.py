@@ -53,6 +53,25 @@ def test_un_fichier_aux_droits_non_instruits_n_est_pas_expose(sans_droits: Path)
         describe(sans_droits)
 
 
+def test_une_sortie_ecrite_avant_contributor_est_refusee_en_le_disant(tmp_path: Path):
+    """Une sortie antérieure au 07/12/2026 a des droits instruits, le
+    concédant écrit en `creator_name` : la dire « non instruite » serait faux."""
+    import xarray as xr
+
+    from x10_api.cog import UnconvertibleFile, convert
+
+    chemin = _grille(tmp_path / "ancienne.nc")
+    with xr.open_dataset(chemin) as ds:
+        jeu = ds.load()
+    del jeu.attrs["contributor_name"], jeu.attrs["contributor_role"]
+    chemin.unlink()
+    jeu.to_netcdf(chemin)
+    with pytest.raises(UnservableFile, match="written before contributor_name"):
+        describe(chemin)
+    with pytest.raises(UnconvertibleFile, match="written before contributor_name"):
+        convert(chemin, tmp_path / "files")
+
+
 def test_une_sortie_ecrite_sans_droits_est_refusee_par_chaque_canal(tmp_path: Path):
     """De bout en bout : le rédacteur, sans `Rights`, n'écrit que la licence ;
     ni la collection ni le COG ne l'exposent."""

@@ -44,7 +44,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from x10_api.coverage_query import ASGIApp, Receive, Scope, Send
-from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, missing_rights
+from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, rights_refusal
 
 #: Le type de média d'un COG, tel que le nomme OGC API - Coverages.
 COG_MEDIA_TYPE = "image/tiff; application=geotiff; profile=cloud-optimized"
@@ -117,11 +117,8 @@ def convert(
     licence = globals_.get("license")
     if not licence:
         raise UnconvertibleFile(f"{source.name}: no license attribute.")
-    if missing := missing_rights(globals_):
-        raise UnconvertibleFile(
-            f"{source.name}: rights not instructed (no {', '.join(missing)}); "
-            "data without instructed rights is not exposed."
-        )
+    if refusal := rights_refusal(source.name, globals_):
+        raise UnconvertibleFile(refusal)
     form = globals_.get("cdm_data_type")
     if form != IMAGE:
         declared = f"cdm_data_type is {form!r}" if form else "no cdm_data_type"

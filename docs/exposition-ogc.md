@@ -108,7 +108,9 @@ servirait pas juste :
 - des variables sur plusieurs grilles ;
 - un fichier sans licence ;
 - un fichier dont les droits ne sont pas instruits — sans identifiant de
-  licence ni concédant (ajouté le 07/12/2026) ;
+  licence **ou** sans concédant (ajouté le 07/12/2026) ; un fichier écrit
+  avant cette date, dont le concédant n'est pas distingué du créateur, est
+  refusé en le disant ;
 - un identifiant déjà pris.
 
 Cela ne garantit pas que pygeoapi ouvre tout le reste. Une collection qui

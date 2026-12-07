@@ -489,7 +489,12 @@ class Rights(BaseModel):
     #: **À ne pas confondre avec le concédant** : sur Sentinel-2 ou le relief,
     #: ce ne sont pas le même organisme, et l'écrire à la place du concédant
     #: ferait créditer l'Union européenne comme productrice d'une image.
-    producer: Agent
+    #:
+    #: **`None` n'existe qu'à la relecture** d'un journal écrit avant le
+    #: 07/12/2026, quand le champ n'existait pas : il est rendu absent, jamais
+    #: deviné depuis le concédant. À l'écriture, le rédacteur NetCDF refuse
+    #: des droits sans producteur.
+    producer: Agent | None = None
     #: Qui accorde la licence : le **concédant**, jamais le rediffuseur. Sur
     #: une source republiée, ce ne sont pas le même organisme, et c'est le
     #: premier qui détient ou gère les droits.
