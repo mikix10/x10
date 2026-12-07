@@ -1,0 +1,573 @@
+# Les promesses de la chaîne X10, et les tests qui les tiennent.
+# Tenu a la main. La table docs/conformite.md en est ENGENDREE par
+#   X10_CONFORMITE_UPDATE=1 uv run pytest workspace-tests/test_conformite.py
+# Modele : Invariant et Verdict de docs/standards-et-outillage.yaml (EARL).
+revision: 2026-12-07.4
+model: 'docs/standards-et-outillage.yaml: Invariant (earl:TestCriterion) and Verdict (earl:Assertion)'
+promises:
+- identifier: PRO-001
+  stage: catalogue
+  family: usable_output
+  statement: Chaque origine d'une entrée de catalogue porte sa propre licence, et l'exporte.
+  sources: &id001
+  - all
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-catalog/tests/test_registry.py::test_l_export_porte_la_licence_de_chaque_origine
+  - packages/x10-catalog/tests/test_catalog.py::test_la_licence_peut_differer_d_une_origine_a_l_autre
+- identifier: PRO-002
+  stage: catalogue
+  family: no_guessing
+  statement: Des origines sous licences différentes exportent `other`, jamais une licence choisie pour
+    toutes.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-catalog/tests/test_registry.py::test_des_origines_sous_licences_differentes_donnent_other
+- identifier: PRO-003
+  stage: catalogue
+  family: usable_output
+  statement: Une emprise qui traverse l'antiméridien est servie, pas refusée.
+  sources:
+  - imagery
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-models/tests/test_emprise_et_acquisition.py::test_l_antimeridien_est_une_emprise_et_non_une_erreur
+  - packages/x10-catalog/tests/test_registre_imagerie.py::test_une_zone_au_dela_de_l_antimeridien_trouve_le_jeu_du_pacifique
+  - packages/x10-catalog/tests/test_registre_imagerie.py::test_l_antimeridien_s_exporte_en_deux_polygones
+- identifier: PRO-004
+  stage: catalogue
+  family: no_guessing
+  statement: Les origines se résolvent par priorité croissante, de façon déterministe à priorités égales.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-catalog/tests/test_catalog.py::test_les_origines_sont_restituees_par_priorite_croissante
+  - packages/x10-catalog/tests/test_catalog.py::test_l_ordre_reste_deterministe_a_priorites_egales
+- identifier: PRO-010
+  stage: acquisition
+  family: no_silent_loss
+  statement: Rien n'apparaît sous son nom définitif avant la fin de l'écriture.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_base_atomic_write.py::test_la_cible_n_apparait_qu_une_fois_l_ecriture_finie
+  - packages/x10-storage/tests/test_storage.py::test_un_processus_tue_laisse_un_brouillon_que_le_lecteur_ne_voit_pas
+- identifier: PRO-011.ecmwf-ifs-opendata
+  stage: acquisition
+  family: no_silent_loss
+  statement: Un plafond de volume arrête le téléchargement et ne laisse aucun fichier partiel.
+  sources:
+  - ecmwf-ifs-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_le_plafond_de_volume_interrompt_et_supprime_l_artefact
+- identifier: PRO-011.meteofrance-pnt-opendata
+  stage: acquisition
+  family: no_silent_loss
+  statement: Un plafond de volume arrête le téléchargement et ne laisse aucun fichier partiel.
+  sources:
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_le_plafond_de_volume_interrompt_et_nettoie
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_le_plafond_porte_sur_le_cumul_et_non_sur_chaque_fichier
+- identifier: PRO-011.stac
+  stage: acquisition
+  family: no_silent_loss
+  statement: Un plafond de volume arrête le téléchargement et ne laisse aucun fichier partiel.
+  sources:
+  - copernicus-sentinel2-l2a
+  - copernicus-dem-glo30
+  - nasa-hls-l30
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_stac.py::test_le_plafond_de_volume_arrete_et_ne_laisse_rien
+- identifier: PRO-012.meteofrance-pnt-opendata.package
+  stage: acquisition
+  family: no_silent_loss
+  statement: Un paquet demandé et absent de tous les réseaux fait échouer l'acquisition.
+  sources:
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_une_selection_introuvable_echoue_clairement
+- identifier: PRO-012.meteofrance-pnt-opendata.time-range
+  stage: acquisition
+  family: no_silent_loss
+  statement: Une tranche d'échéances demandée et absente de tous les réseaux fait échouer l'acquisition.
+  sources:
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_une_echeance_absente_de_tout_reseau_echoue_clairement
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_chaque_paquet_doit_porter_chaque_echeance
+- identifier: PRO-012.stac.band
+  stage: acquisition
+  family: no_silent_loss
+  statement: Une bande ou une origine inconnue est refusée avant toute requête.
+  sources:
+  - copernicus-sentinel2-l2a
+  - copernicus-dem-glo30
+  - nasa-hls-l30
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_stac.py::test_une_bande_ou_une_origine_inconnue_est_refusee_a_la_construction
+- identifier: PRO-012.ecmwf-ifs-opendata
+  stage: acquisition
+  family: no_silent_loss
+  statement: Un paramètre demandé qui ne produit aucun fichier fait échouer l'acquisition.
+  sources:
+  - ecmwf-ifs-opendata
+  scope: functional
+  note: Levé dans le code (`EcmwfIfsError`, aucun fichier produit), mais aucun test ne retire un paramètre.
+- identifier: PRO-013
+  stage: acquisition
+  family: no_silent_loss
+  statement: Le garde-fou de chemin et le magasin sur disque refusent un nom qui sortirait de leur racine.
+  sources: *id001
+  scope: security
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_un_nom_local_qui_remonte_l_arborescence_est_refuse
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_un_parametre_qui_remonte_l_arborescence_est_refuse
+  - packages/x10-storage/tests/test_storage.py::test_une_cle_qui_sortirait_du_magasin_est_refusee
+- identifier: PRO-014.meteofrance-pnt-opendata
+  stage: acquisition
+  family: usable_output
+  statement: Le lignage nomme le réseau effectivement servi.
+  sources:
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_un_reseau_incomplet_fait_reculer_vers_le_precedent
+- identifier: PRO-014.ecmwf-ifs-opendata
+  stage: acquisition
+  family: usable_output
+  statement: Le lignage nomme le réseau effectivement servi.
+  sources:
+  - ecmwf-ifs-opendata
+  scope: functional
+  note: 'La sélection recopie la demande : une `date` relative (-1) reste -1. Constaté le 07/12/2026.'
+- identifier: PRO-015.stac
+  stage: acquisition
+  family: usable_output
+  statement: Toute acquisition porte sa provenance et sa licence.
+  sources:
+  - copernicus-sentinel2-l2a
+  - copernicus-dem-glo30
+  - nasa-hls-l30
+  scope: functional
+  note: Le lignage porte la licence (stac.py), mais aucun test ne le vérifie.
+- identifier: PRO-015.noaa-goes19-abi-l2
+  stage: acquisition
+  family: usable_output
+  statement: Le granule normalisé garde sa grandeur et la mention de son origine.
+  sources:
+  - noaa-goes19-abi-l2
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_le_granule_normalise_garde_la_grandeur_et_la_mention_d_origine
+- identifier: PRO-015
+  stage: acquisition
+  family: usable_output
+  statement: Toute acquisition porte sa provenance et sa licence.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_le_resultat_porte_la_provenance_et_la_licence
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_le_compte_rendu_porte_provenance_licence_et_selection
+- identifier: PRO-016
+  stage: acquisition
+  family: no_silent_loss
+  statement: Un actif n'est lu que chez un hôte admis, en https ; une redirection hors https ou vers une
+    adresse privée est refusée.
+  sources:
+  - copernicus-sentinel2-l2a
+  - copernicus-dem-glo30
+  - nasa-hls-l30
+  scope: security
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_stac.py::test_une_adresse_https_chez_un_hote_admis_passe
+  - packages/x10-connectors/tests/test_stac.py::test_une_adresse_hors_regle_est_refusee
+  - packages/x10-connectors/tests/test_stac.py::test_un_actif_chez_un_hote_non_admis_n_est_jamais_lu
+  - packages/x10-connectors/tests/test_stac.py::test_une_redirection_hors_https_ou_vers_une_adresse_privee_est_refusee
+- identifier: PRO-017
+  stage: acquisition
+  family: no_silent_loss
+  statement: Un jeton n'est envoyé qu'à l'origine qui l'exige, et ne suit ni un changement d'hôte, de
+    port ou de schéma.
+  sources:
+  - nasa-hls-l30
+  scope: security
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_stac.py::test_le_jeton_n_est_envoye_qu_a_l_origine_qui_l_exige
+  - packages/x10-connectors/tests/test_stac.py::test_le_jeton_ne_franchit_pas_un_changement_d_hote
+  - packages/x10-connectors/tests/test_stac.py::test_le_jeton_ne_suit_pas_un_changement_de_port
+  - packages/x10-connectors/tests/test_stac.py::test_le_jeton_est_retire_sur_un_passage_en_http_d_un_meme_hote
+  - packages/x10-connectors/tests/test_stac.py::test_gdal_lit_l_adresse_finale_sans_jamais_recevoir_le_jeton
+- identifier: PRO-018
+  stage: acquisition
+  family: no_silent_loss
+  statement: Une adresse signée ne figure dans aucun message d'erreur.
+  sources:
+  - copernicus-sentinel2-l2a
+  - copernicus-dem-glo30
+  - nasa-hls-l30
+  scope: security
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_stac.py::test_l_erreur_finale_ne_porte_pas_d_url_signee
+  - packages/x10-connectors/tests/test_stac.py::test_un_refus_http_ne_garde_pas_l_url_signee_en_contexte
+  - packages/x10-connectors/tests/test_stac.py::test_le_message_de_refus_ne_porte_pas_la_chaine_de_requete
+- identifier: PRO-019
+  stage: acquisition
+  family: no_silent_loss
+  statement: Une page HTML servie avec un statut 200 n'est pas prise pour une donnée.
+  sources:
+  - copernicus-sentinel2-l2a
+  - copernicus-dem-glo30
+  - nasa-hls-l30
+  - noaa-goes19-abi-l2
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_stac.py::test_une_page_de_connexion_en_200_n_est_pas_un_tiff
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_une_page_html_n_est_pas_un_netcdf
+- identifier: PRO-024
+  stage: acquisition
+  family: usable_output
+  statement: Une origine en panne passe la main à la suivante ; une erreur de notre fait n'entraîne aucun
+    repli, et un fichier partiel ne survit pas à une bascule.
+  sources:
+  - ecmwf-ifs-opendata
+  - copernicus-sentinel2-l2a
+  - noaa-goes19-abi-l2
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_une_origine_inaccessible_entraine_un_repli
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_une_erreur_de_notre_fait_n_entraine_aucun_repli
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_un_fichier_partiel_ne_survit_pas_a_une_bascule
+  - packages/x10-connectors/tests/test_stac.py::test_une_origine_en_echec_passe_la_main_a_la_suivante
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_un_hebergeur_en_panne_passe_la_main
+- identifier: PRO-035
+  stage: normalisation
+  family: no_guessing
+  statement: 'La forme d''origine reste lisible à côté : l''unité GRIB dans `GRIB_units`, un nom standard
+    retiré dans un attribut voisin.'
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  - noaa-goes19-abi-l2
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_la_conversion_preserve_l_unite_d_origine_dans_les_cles_grib
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_un_nom_standard_hors_tableau_cf_est_retire_et_garde_a_cote
+- identifier: PRO-036
+  stage: normalisation
+  family: usable_output
+  statement: Le référentiel s'écrit en WKT, que GDAL relit, sans prêter d'autorité à une sphère.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_le_wkt_voyage_avec_le_fichier_et_gdal_le_relit
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_le_wkt_decrit_la_sphere_sans_lui_preter_d_autorite
+- identifier: PRO-053
+  stage: report
+  family: usable_output
+  statement: Un échec porte sa catégorie, et non une phrase seule.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_resilience.py::test_un_echec_porte_sa_categorie_et_non_une_phrase_seule
+- identifier: PRO-067
+  stage: plausibility
+  family: no_guessing
+  statement: Deux sources ne se comparent qu'à leurs nœuds communs, sans regrillage, et leur désaccord
+    n'est jamais un `FAIL`.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_plausibility.py::test_deux_sources_se_comparent_aux_noeuds_communs_quel_que_soit_le_meridien
+  - packages/x10-connectors/tests/test_plausibility.py::test_sans_noeud_commun_rien_n_est_compare_ni_regrille
+  - packages/x10-connectors/tests/test_plausibility.py::test_au_dela_de_la_part_toleree_la_confrontation_est_suspecte_jamais_fausse
+  - packages/x10-connectors/tests/test_plausibility.py::test_deux_instants_differents_ne_se_comparent_jamais
+  - packages/x10-connectors/tests/test_plausibility.py::test_deux_hauteurs_differentes_ne_se_comparent_jamais
+- identifier: PRO-068
+  stage: plausibility
+  family: no_silent_loss
+  statement: Une relation s'évalue aussi entre deux sorties d'une même exécution, à grille strictement
+    commune.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_plausibility.py::test_une_relation_s_evalue_entre_deux_sorties_de_meme_grille
+  - packages/x10-connectors/tests/test_plausibility.py::test_une_paire_deja_reunie_dans_un_fichier_n_est_pas_comptee_deux_fois
+  - services/x10-client/tests/test_session_plausibilite.py::test_une_relation_entre_deux_granules_s_evalue_au_niveau_de_l_execution
+  - packages/x10-connectors/tests/test_plausibility.py::test_seul_l_instantane_se_rapproche_du_point_de_rosee
+- identifier: PRO-069
+  stage: plausibility
+  family: no_guessing
+  statement: Une tolérance déclarée absorbe le codage du producteur sans déplacer la borne physique.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_plausibility.py::test_une_tolerance_absorbe_le_decalage_d_empaquetage_sans_deplacer_la_borne
+- identifier: PRO-020
+  stage: decoding
+  family: no_silent_loss
+  statement: Un champ perdu au décodage est nommé, jamais écarté en silence.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_grib2_dropped_fields.py::test_la_perte_est_nommee_par_le_code_disparu
+  - services/x10-client/tests/test_session.py::test_un_granule_ampute_est_rapporte_et_non_refuse
+- identifier: PRO-021
+  stage: decoding
+  family: no_silent_loss
+  statement: Les échéances que porte une tranche sont celles que son nom annonce.
+  sources:
+  - meteofrance-pnt-opendata
+  scope: functional
+  note: HP3 et IP4 portent six échéances en 00H-06H, pas sept (arome-paquets-et-api-ciblee.md). Non contrôlé
+    à l'exécution.
+- identifier: PRO-022
+  stage: decoding
+  family: no_silent_loss
+  statement: Un écrêtage par l'hôte est détecté et rend le granule partiel.
+  sources:
+  - copernicus-sentinel2-l2a
+  - nasa-hls-l30
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_geotiff.py::test_l_ecretage_se_signale_au_dela_du_seuil
+  - packages/x10-connectors/tests/test_geotiff.py::test_l_eau_ecretee_se_voit_dans_la_sortie
+- identifier: PRO-030
+  stage: normalisation
+  family: usable_output
+  statement: Toute unité GRIB émise est acceptée par UDUNITS lui-même.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_udunits_valide_lui_meme_chaque_unite_emise
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_aucune_unite_emise_n_utilise_la_syntaxe_eccodes
+- identifier: PRO-031
+  stage: normalisation
+  family: no_guessing
+  statement: En mode strict, une unité inconnue interrompt l'écriture au lieu d'être devinée.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_en_strict_une_unite_inconnue_interrompt
+- identifier: PRO-032
+  stage: normalisation
+  family: usable_output
+  statement: La licence du lignage voyage dans le fichier produit.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_la_licence_du_lignage_voyage_avec_le_fichier
+- identifier: PRO-033
+  stage: normalisation
+  family: no_guessing
+  statement: Une grandeur sans nom standard est exposée quand même, sans nom inventé.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_contract_inventory.py::test_une_grandeur_sans_nom_standard_reste_exposee
+  - packages/x10-connectors/tests/test_geotiff.py::test_un_compte_non_declare_sort_sans_nom_standard
+- identifier: PRO-034
+  stage: normalisation
+  family: usable_output
+  statement: Tout nom CF commité est dimensionnellement cohérent avec son unité.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - workspace-tests/test_coherence_noms_cf.py::test_chaque_couple_nom_unite_est_dimensionnellement_coherent
+- identifier: PRO-040
+  stage: contract
+  family: usable_output
+  statement: 'Le contrat de sortie est déterministe : deux exécutions identiques donnent la même empreinte.'
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_contract.py::test_le_contrat_est_deterministe
+  - services/x10-client/tests/test_session.py::test_deux_executions_du_meme_granule_rendent_la_meme_reference
+- identifier: PRO-050
+  stage: report
+  family: no_silent_loss
+  statement: Le verdict d'une exécution est celui de son pire granule.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_report.py::test_le_verdict_d_une_execution_est_le_pire_de_ses_granules
+  - services/x10-client/tests/test_session.py::test_un_seul_granule_ampute_ampute_l_execution
+- identifier: PRO-051
+  stage: report
+  family: no_silent_loss
+  statement: Sans granule à juger, le verdict est `not_assessed`, jamais un succès.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_report.py::test_sans_granule_le_verdict_est_non_evalue
+- identifier: PRO-052
+  stage: report
+  family: no_silent_loss
+  statement: Un secret porté par une exception n'atteint pas le document déposé au journal.
+  sources: *id001
+  scope: security
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_journal.py::test_le_document_ecrit_au_journal_est_celui_qui_a_ete_caviarde
+  - services/x10-client/tests/test_journal.py::test_un_echec_d_acquisition_ne_porte_pas_le_secret_dans_le_document
+  - services/x10-client/tests/test_journal.py::test_un_echec_de_granule_non_plus
+- identifier: PRO-060
+  stage: plausibility
+  family: no_silent_loss
+  statement: Une valeur hors de son domaine physique est marquée `FAIL`.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_plausibility.py::test_une_temperature_negative_en_kelvins_est_fausse
+  - packages/x10-connectors/tests/test_plausibility.py::test_une_valeur_infinie_est_fausse_et_non_manquante
+- identifier: PRO-061
+  stage: plausibility
+  family: no_guessing
+  statement: 'Une borne empirique ne marque jamais `FAIL` : un record battu est suspect.'
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-models/tests/test_plausibilite.py::test_un_seuil_empirique_ne_peut_que_rendre_suspect
+  - packages/x10-connectors/tests/test_plausibility.py::test_un_record_battu_est_suspect_et_non_faux
+- identifier: PRO-062
+  stage: plausibility
+  family: no_guessing
+  statement: Ne pas avoir pu juger n'est jamais un succès.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-models/tests/test_plausibilite.py::test_ne_pas_avoir_pu_juger_l_emporte_sur_un_bon_drapeau
+  - packages/x10-models/tests/test_plausibilite.py::test_sans_aucune_mesure_le_drapeau_est_inconnu
+  - packages/x10-models/tests/test_plausibilite.py::test_n_avoir_rien_etabli_n_est_pas_un_succes
+  - services/x10-client/tests/test_session_plausibilite.py::test_une_grandeur_sans_seuil_rend_l_execution_inconnue_et_non_bonne
+- identifier: PRO-063
+  stage: plausibility
+  family: usable_output
+  statement: Un contrôle signale, et ne fait jamais échouer un granule.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_session_plausibilite.py::test_une_valeur_implausible_signale_sans_faire_echouer
+  - services/x10-client/tests/test_session_plausibilite.py::test_un_controle_qui_leve_ne_fait_pas_echouer_le_granule
+- identifier: PRO-064
+  stage: plausibility
+  family: no_silent_loss
+  statement: Une unité réécrite désigne la même grandeur, au facteur un.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_plausibility.py::test_une_unite_reecrite_doit_etre_la_meme_grandeur_au_facteur_un
+- identifier: PRO-065
+  stage: plausibility
+  family: no_silent_loss
+  statement: Le fichier écrit, relu, porte exactement les valeurs attendues.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_plausibility.py::test_un_fichier_relu_identique_passe
+  - packages/x10-connectors/tests/test_plausibility.py::test_un_fichier_altere_echoue_et_compte_les_ecarts
+  - packages/x10-connectors/tests/test_plausibility.py::test_un_entier_avec_valeur_de_remplissage_se_relit_identique
+- identifier: PRO-066
+  stage: plausibility
+  family: no_silent_loss
+  statement: La mise à l'échelle d'un compte raster en grandeur physique est prouvée à l'exécution.
+  sources:
+  - copernicus-sentinel2-l2a
+  - nasa-hls-l30
+  scope: functional
+  note: '`geotiff` applique échelle et décalage ; aucune preuve à l''exécution pour l''instant.'
+- identifier: PRO-070
+  stage: storage
+  family: no_silent_loss
+  statement: Un enregistrement s'écrit entier ou pas du tout, et deux exécutions ne s'écrasent pas.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-storage/tests/test_storage.py::test_un_processus_tue_laisse_un_brouillon_que_le_lecteur_ne_voit_pas
+  - packages/x10-storage/tests/test_s3.py::test_un_brouillon_recopie_depuis_un_disque_n_est_pas_rendu
+  - services/x10-client/tests/test_journal.py::test_deux_executions_de_meme_identifiant_ne_s_ecrasent_pas
+- identifier: PRO-080
+  stage: exposure
+  family: no_silent_loss
+  statement: Un paramètre que le serveur ignorerait est refusé, en le nommant.
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_coverage_query.py::test_ce_qui_ne_se_reecrit_pas_est_refuse_en_le_nommant
+  - services/x10-api/tests/test_coverage_query.py::test_un_format_que_coverages_ne_sert_pas_est_refuse
+- identifier: PRO-090
+  stage: registry
+  family: no_guessing
+  statement: Tout vocabulaire qui se dit EARL ne prend que des valeurs EARL, mode et résultat séparés.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - workspace-tests/test_divergences.py::test_les_vocabulaires_dits_earl_ne_prennent_que_des_valeurs_earl
+  - workspace-tests/test_divergences.py::test_le_schema_rattache_mode_et_resultat_au_bon_vocabulaire_earl

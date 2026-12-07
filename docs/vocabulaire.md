@@ -203,6 +203,9 @@ déclare ci-dessous son rattachement le plus proche.
 | `ConversionAssertion` | `earl:Assertion` | reprise | une affirmation de la chaîne, vérifiée sur une exécution |
 | `ConversionAssertion.subject` | `earl:subject` | reprise | l'empreinte de la sortie |
 | `Span`, `fail_span`, `suspect_span` | QARTOD, `gross_range_test(fail_span, suspect_span)` | reprise | plage hors de laquelle une valeur est fausse, ou suspecte |
+| `Span.tolerance` | — | **inventé** | marge que le codage du producteur ajoute — un empaquetage GRIB —, sans déplacer la borne |
+| `ExternalComparison` (P5) | ISO 19157, évaluation **directe externe** de `DQ_QuantitativeAttributeAccuracy` | rattachement | tolérance entre deux sources d'une grandeur, et part de désaccord admise |
+| `PipelineReport.run_plausibility` | — | **inventé** | mesures qui portent sur plusieurs sorties d'une exécution, et n'appartiennent à aucun granule |
 | famille `domain_consistency` (P1) | ISO 19157 `DQ_DomainConsistency` | rattachement | valeur dans son domaine physique |
 | famille `internal_consistency` (P2) | OMM, « internal consistency » ; ISO 19157 `DQ_ConceptualConsistency` ou `DQ_DomainConsistency`, non tranché | **inventé**, rattaché | relation entre deux grandeurs d'un jeu |
 | familles `continuity` (P3), `field_statistic` (P4), `external_comparison` (P5) | ISO 19157 `DQ_TemporalConsistency` pour P3 (partiel), `DQ_QuantitativeAttributeAccuracy` pour P4 et P5 | **inventés**, rattachés | non encore outillées pour P3 et P4 |

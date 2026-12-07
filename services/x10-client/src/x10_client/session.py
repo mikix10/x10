@@ -607,11 +607,72 @@ class Session:
                 started_at=started,
                 acquisition=acquisition,
                 granules=granules,
+                run_plausibility=self._assess_run(granules, options),
             )
             self._accumulate(report, storage)
         return report
 
     # --- La redondance comme contrôle ----------------------------------------
+
+    def _assess_run(
+        self, granules: tuple[GranuleReport, ...], options: NormaliseOptions
+    ) -> tuple[QualityMeasurement, ...]:
+        """Les relations entre sorties de l'exécution. Ne lève jamais."""
+        sorties = [
+            (empreinte, chemin)
+            for g in granules
+            for chemin, empreinte in zip(g.outputs, g.output_digests, strict=True)
+        ]
+        if not options.plausibility or len(sorties) < 2:
+            return ()
+        import contextlib
+
+        import xarray
+
+        try:
+            with contextlib.ExitStack() as pile:
+                jeux = [
+                    (e, pile.enter_context(xarray.open_dataset(c, engine="netcdf4")))
+                    for e, c in sorties
+                ]
+                return plausibility.internal_consistency_across(jeux, self.plausibility_table)
+        except Exception as error:
+            return (
+                QualityMeasurement(
+                    criterion="plausibility",
+                    family="internal_consistency",
+                    variable="*",
+                    flag=QartodFlag.UNKNOWN,
+                    reason=f"The checks across outputs raised: {self._reportable_text(error)}",
+                ),
+            )
+
+    def compare_outputs(self, a: Path, b: Path) -> tuple[QualityMeasurement, ...]:
+        """P5 — confronte deux sorties écrites, de deux sources, aux nœuds communs.
+
+        **Aucun regrillage** : seuls les nœuds présents dans les deux grilles,
+        aux instants présents dans les deux séries, sont comparés. Les
+        tolérances viennent de la table de plausibilité. **Ne décide rien** :
+        un désaccord ne dit pas laquelle des deux sources se trompe.
+        """
+        import xarray
+
+        try:
+            with (
+                xarray.open_dataset(a, engine="netcdf4") as ja,
+                xarray.open_dataset(b, engine="netcdf4") as jb,
+            ):
+                return plausibility.external_comparison(ja, jb, self.plausibility_table)
+        except Exception as error:
+            return (
+                QualityMeasurement(
+                    criterion="external",
+                    family="external_comparison",
+                    variable="*",
+                    flag=QartodFlag.UNKNOWN,
+                    reason=f"The comparison raised: {self._reportable_text(error)}",
+                ),
+            )
 
     def cross_check(
         self,

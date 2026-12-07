@@ -84,7 +84,8 @@ def test_une_grandeur_sans_seuil_rend_l_execution_inconnue_et_non_bonne(
     report = session.run(FakeRequest())
 
     assert report.plausibility_flag is QartodFlag.UNKNOWN
-    assert "plausibilité : UNKNOWN" in report.summary()
+    assert report.plausibility_coverage == (1, 2)
+    assert "plausibilité : UNKNOWN (1 jugées sur 2)" in report.summary()
 
 
 def test_une_valeur_implausible_signale_sans_faire_echouer(session, tmp_path, monkeypatch):
@@ -228,3 +229,19 @@ def test_un_granule_d_imagerie_est_juge_lui_aussi(session, tmp_path):
         for a in granule.conversion
         if a.criterion == plausibility.WRITE_ROUNDTRIP
     )
+
+
+def test_une_relation_entre_deux_granules_s_evalue_au_niveau_de_l_execution(
+    session, tmp_path, monkeypatch
+):
+    """Température et point de rosée dans deux fichiers, comme chez ECMWF."""
+    temperature = minimal_granule(tmp_path / "t.grib2", ((0, 0),))
+    rosee = minimal_granule(tmp_path / "td.grib2", ((0, 6),))
+    _wire(monkeypatch, (temperature, rosee))
+
+    report = session.run(FakeRequest())
+
+    (mesure,) = report.run_plausibility
+    assert mesure.criterion == "internal:dew-point-not-above-temperature"
+    assert "+" in mesure.computed_on
+    assert mesure.flag is QartodFlag.GOOD

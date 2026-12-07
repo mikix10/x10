@@ -16,13 +16,16 @@ import xarray as xr
 from x10_connectors import plausibility
 from x10_connectors.plausibility import (
     domain_consistency,
+    external_comparison,
     internal_consistency,
+    internal_consistency_across,
     unit_identity,
     write_roundtrip,
 )
 from x10_models import (
     DomainThreshold,
     EarlOutcome,
+    ExternalComparison,
     InternalRelation,
     PlausibilityTable,
     QartodFlag,
@@ -306,3 +309,168 @@ def test_la_hauteur_se_reconnait_a_son_nom_standard_comme_cfgrib_l_ecrit():
     )
     (mesure,) = domain_consistency(_jeu(t2m=var), TABLE)
     assert mesure.flag is QartodFlag.SUSPECT
+
+
+# --- P5 : confrontation entre sources ------------------------------------------------
+
+COMPARAISON = PlausibilityTable(
+    revision="test",
+    comparisons=(
+        ExternalComparison(
+            standard_name="air_temperature",
+            units="K",
+            tolerance=Decimal(5),
+            share=Decimal("0.25"),
+            source="essai",
+        ),
+    ),
+)
+
+
+def _grille(valeurs, lons, *, units="K"):
+    return xr.Dataset(
+        {
+            "t2m": xr.DataArray(
+                np.asarray(valeurs, dtype="float32").reshape(1, 1, len(lons)),
+                dims=("valid_time", "latitude", "longitude"),
+                coords={
+                    "valid_time": [np.datetime64("2026-12-07T06:00")],
+                    "latitude": [45.0],
+                    "longitude": lons,
+                },
+                attrs={"standard_name": "air_temperature", "units": units},
+            )
+        }
+    )
+
+
+def test_deux_sources_se_comparent_aux_noeuds_communs_quel_que_soit_le_meridien():
+    """L'une écrit 0..360, l'autre -180..180 : les nœuds sont les mêmes."""
+    a = _grille([280.0, 281.0, 282.0, 283.0], [0.0, 0.25, 359.5, 359.75])
+    b = _grille([280.5, 281.0, 282.0, 293.0], [-0.5, -0.25, 0.0, 0.25])
+    (mesure,) = external_comparison(a, b, COMPARAISON)
+    assert mesure.criterion == "external:air_temperature"
+    assert mesure.points == 4
+    assert mesure.suspect_points == 1
+    assert mesure.flag is QartodFlag.GOOD  # 1 sur 4 = 25 %, pas au-delà du seuil
+
+
+def test_au_dela_de_la_part_toleree_la_confrontation_est_suspecte_jamais_fausse():
+    a = _grille([280.0, 281.0], [0.0, 0.25])
+    b = _grille([290.0, 281.0], [0.0, 0.25])
+    (mesure,) = external_comparison(a, b, COMPARAISON)
+    assert mesure.flag is QartodFlag.SUSPECT
+    assert mesure.fail_points == 0
+
+
+def test_sans_noeud_commun_rien_n_est_compare_ni_regrille():
+    a = _grille([280.0], [0.0])
+    b = _grille([280.0], [0.1])
+    (mesure,) = external_comparison(a, b, COMPARAISON)
+    assert mesure.flag is QartodFlag.UNKNOWN
+    assert "regridding" in mesure.reason
+
+
+def test_la_confrontation_ramene_les_deux_sources_a_la_meme_unite():
+    pytest.importorskip("cf_units")
+    a = _grille([280.0], [0.0])
+    b = _grille([6.85], [0.0], units="degC")
+    (mesure,) = external_comparison(a, b, COMPARAISON)
+    assert mesure.flag is QartodFlag.GOOD
+    assert mesure.suspect_points == 0
+
+
+# --- P2 entre sorties, et tolérance -------------------------------------------------------
+
+
+def test_une_relation_s_evalue_entre_deux_sorties_de_meme_grille():
+    """Le point de rosée et la température arrivent dans deux fichiers :
+    deux paquets chez AROME, un granule par paramètre chez ECMWF."""
+    t = _jeu(t2m=_champ([280.0, 280.0]))
+    d = _jeu(d2m=_champ([279.0, 282.0], standard_name="dew_point_temperature"))
+    (mesure,) = internal_consistency_across([("aaa", t), ("bbb", d)], TABLE)
+    assert mesure.flag is QartodFlag.FAIL
+    assert mesure.computed_on == "aaa+bbb"
+
+
+def test_une_paire_deja_reunie_dans_un_fichier_n_est_pas_comptee_deux_fois():
+    jeu = _jeu(t2m=_champ([280.0]), d2m=_champ([279.0], standard_name="dew_point_temperature"))
+    assert internal_consistency_across([("aaa", jeu), ("bbb", _jeu(x=_champ([1.0])))], TABLE) == ()
+
+
+def test_une_tolerance_absorbe_le_decalage_d_empaquetage_sans_deplacer_la_borne():
+    """Mesuré sur AROME : +0,003 % sur toute la plage d'une fraction nuageuse."""
+    fraction = Span(
+        lower=Decimal(0),
+        upper=Decimal(100),
+        basis="physical",
+        source="s",
+        tolerance=Decimal("0.01"),
+    )
+    table = PlausibilityTable(
+        revision="t",
+        thresholds=(
+            DomainThreshold(
+                standard_name="low_type_cloud_area_fraction", units="%", fail_span=fraction
+            ),
+        ),
+    )
+    jeu = _jeu(
+        lcc=_champ([0.003, 100.003, 100.5], standard_name="low_type_cloud_area_fraction", units="%")
+    )
+    (mesure,) = domain_consistency(jeu, table)
+    assert mesure.fail_points == 1
+
+
+# --- P5 : cas relevés par la relecture du 07/12/2026 ---------------------------------------
+
+
+def test_deux_instants_differents_ne_se_comparent_jamais():
+    """Un fichier à une seule échéance garde son instant : le retirer faisait
+    comparer le 07/12 à 06 h au 08/12 à 18 h, et rendre `GOOD`."""
+    a = _grille([280.0], [0.0])
+    b = _grille([280.0], [0.0]).assign_coords(valid_time=[np.datetime64("2026-12-08T18:00")])
+    (mesure,) = external_comparison(a, b, COMPARAISON)
+    assert mesure.flag is QartodFlag.UNKNOWN
+    assert "instants" in mesure.reason
+
+
+def test_deux_hauteurs_differentes_ne_se_comparent_jamais():
+    """La température à 2 m ne se compare pas à celle de 850 hPa."""
+
+    def a_hauteur(h):
+        return _grille([280.0], [0.0]).expand_dims(heightAboveGround=[h], axis=1)
+
+    (mesure,) = external_comparison(a_hauteur(2.0), a_hauteur(10.0), COMPARAISON)
+    assert mesure.flag is QartodFlag.UNKNOWN
+    assert "heightAboveGround" in mesure.reason
+    (meme,) = external_comparison(a_hauteur(2.0), a_hauteur(2.0), COMPARAISON)
+    assert meme.flag is QartodFlag.GOOD
+
+
+def test_une_grille_fermee_ne_double_pas_son_meridien():
+    a = _grille([280.0, 281.0, 280.0], [-180.0, 0.0, 180.0])
+    b = _grille([280.0, 281.0], [180.0, 0.0])
+    (mesure,) = external_comparison(a, b, COMPARAISON)
+    assert mesure.points == 2
+
+
+def test_des_coordonnees_float32_rejoignent_les_memes_en_float64():
+    lons = np.arange(0.0, 1.0, 0.1)
+    a = _grille([280.0] * lons.size, lons)
+    b = _grille([280.0] * lons.size, lons.astype("float32"))
+    (mesure,) = external_comparison(a, b, COMPARAISON)
+    assert mesure.points == lons.size
+
+
+def test_seul_l_instantane_se_rapproche_du_point_de_rosee():
+    """Le cas d'AROME SP2 : instantané, maximum et minimum à 2 m portent tous
+    `air_temperature` ; seul l'instantané se compare au point de rosée."""
+    t = _jeu(
+        t2m=_champ([280.0], cell_methods="time: point"),
+        mx2t=_champ([270.0], cell_methods="time: maximum"),
+    )
+    d = _jeu(d2m=_champ([279.0], standard_name="dew_point_temperature", cell_methods="time: point"))
+    (mesure,) = internal_consistency_across([("aaa", t), ("bbb", d)], TABLE)
+    assert mesure.flag is QartodFlag.GOOD
+    assert mesure.variable == "d2m <= t2m"

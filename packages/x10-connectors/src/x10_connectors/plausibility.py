@@ -10,6 +10,7 @@ Deux sujets, deux vocabulaires (voir `x10_models`) :
 |---|---|---|
 | `domain_consistency` — P1 | chaque valeur d'une grandeur CF | mesure, drapeau QARTOD |
 | `internal_consistency` — P2 | une relation entre deux grandeurs | mesure, drapeau QARTOD |
+| `external_comparison` — P5 | une grandeur, deux sources | mesure, drapeau QARTOD |
 | `unit_identity` — P6 | l'unité réécrite par la chaîne | `ConversionAssertion`, résultat EARL |
 | `write_roundtrip` — P6 | le fichier écrit, relu | `ConversionAssertion`, résultat EARL |
 
@@ -31,7 +32,7 @@ doit être identique à celle du seuil, et la preuve d'identité d'unité rend
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
@@ -159,10 +160,12 @@ def _outside(values: np.ndarray, span: Span, scale: float, offset: float) -> np.
     import numpy as np
 
     dehors = np.zeros(values.shape, dtype=bool)
+    # La tolérance est un écart : elle prend l'échelle, pas le décalage.
+    marge = float(span.tolerance) * scale
     if span.lower is not None:
-        dehors |= values < float(span.lower) * scale + offset
+        dehors |= values < float(span.lower) * scale + offset - marge
     if span.upper is not None:
-        dehors |= values > float(span.upper) * scale + offset
+        dehors |= values > float(span.upper) * scale + offset + marge
     return dehors
 
 
@@ -294,37 +297,63 @@ def _by_standard_name(dataset: xr.Dataset, standard_name: str) -> list[tuple[str
     ]
 
 
+def _comparable(a: xr.DataArray, b: xr.DataArray) -> bool:
+    """Même grille, coordonnées comprises, **et** même traitement statistique.
+
+    Un maximum sur la période ne se rapproche pas d'une valeur instantanée :
+    mesuré le 07/12/2026, AROME SP2 porte trois `air_temperature` au même
+    niveau ou non — l'instantané, le maximum et le minimum à 2 m, et un champ
+    de surface. Seul l'instantané à 2 m se rapproche du point de rosée.
+    """
+    return _same_grid(a, b) and str(a.attrs.get("cell_methods", "")) == str(
+        b.attrs.get("cell_methods", "")
+    )
+
+
+#: Une candidate à une relation : empreinte de la sortie, nom, champ.
+_Candidate = tuple[str, str, "xr.DataArray"]
+
+
+def _pair(
+    relation: InternalRelation, gauches: list[_Candidate], droites: list[_Candidate]
+) -> tuple[_Candidate, _Candidate] | str:
+    """La seule paire comparable, ou la raison de ne pas en retenir.
+
+    **On n'apparie que ce qui ne laisse aucun choix** : une grille identique
+    et un même traitement statistique. Deux paires possibles, ce serait
+    choisir à la place du producteur (C3).
+    """
+    paires = [(g, d) for g in gauches for d in droites if _comparable(g[2], d[2])]
+    if len(paires) == 1:
+        return paires[0]
+    if not paires:
+        return f"No {relation.lhs} and {relation.rhs} share a grid and a statistical processing."
+    return "Several pairs share a grid and a statistical processing; choosing would be a guess."
+
+
 def internal_consistency(
     dataset: xr.Dataset, table: PlausibilityTable, *, computed_on: str = ""
 ) -> tuple[QualityMeasurement, ...]:
     """P2 — `lhs ≤ rhs + tolérance` pour chaque relation de la table.
 
-    La relation ne s'évalue que si les deux grandeurs sont présentes **une
-    fois chacune** et sur la même grille : deviner quelle hauteur rapprocher
-    de quelle autre serait juger à la place du producteur. Une relation dont
-    les grandeurs sont absentes n'est pas mesurée du tout.
+    La relation ne s'évalue que sur **la seule paire** de grille identique et
+    de même traitement statistique (`_pair`). Une relation dont les grandeurs
+    sont absentes n'est pas mesurée du tout.
     """
     mesures: list[QualityMeasurement] = []
     for relation in table.relations:
-        gauches = _by_standard_name(dataset, relation.lhs)
-        droites = _by_standard_name(dataset, relation.rhs)
+        gauches = [(computed_on, n, v) for n, v in _by_standard_name(dataset, relation.lhs)]
+        droites = [(computed_on, n, v) for n, v in _by_standard_name(dataset, relation.rhs)]
         if not gauches or not droites:
             continue
         critere = f"{INTERNAL}:{relation.identifier}"
-        variable = f"{gauches[0][0]} <= {droites[0][0]}"
-        if len(gauches) > 1 or len(droites) > 1:
-            mesures.append(
-                _unknown(
-                    critere,
-                    "internal_consistency",
-                    variable,
-                    computed_on,
-                    "Several fields carry the same standard name; pairing them would be a guess.",
-                )
-            )
+        paire = _pair(relation, gauches, droites)
+        if isinstance(paire, str):
+            variable = f"{gauches[0][1]} <= {droites[0][1]}"
+            mesures.append(_unknown(critere, "internal_consistency", variable, computed_on, paire))
             continue
-        (_, gauche), (_, droite) = gauches[0], droites[0]
-        mesures.append(_relation(relation, gauche, droite, critere, variable, computed_on))
+        (_, ng, g), (_, nd, d) = paire
+        mesures.append(_relation(relation, g, d, critere, f"{ng} <= {nd}", computed_on))
     return tuple(mesures)
 
 
@@ -400,6 +429,179 @@ def _same_grid(a: xr.DataArray, b: xr.DataArray) -> bool:
         np.array_equal(np.asarray(a.coords[c].values), np.asarray(b.coords[c].values))
         for c in a.coords
     )
+
+
+def internal_consistency_across(
+    outputs: Sequence[tuple[str, xr.Dataset]], table: PlausibilityTable
+) -> tuple[QualityMeasurement, ...]:
+    """P2 — les relations dont les deux grandeurs sont dans **deux sorties** d'une
+    même exécution.
+
+    **Mesuré le 07/12/2026 : sans cela, P2 ne s'évaluait jamais.** Le point
+    de rosée et la température arrivent dans deux fichiers : deux paquets
+    chez AROME (SP1, SP2), un granule par paramètre chez ECMWF. La règle
+    d'appariement est celle de `internal_consistency` (`_pair`). Une paire
+    réunie dans un même fichier est laissée à l'évaluation par granule.
+
+    La mesure porte les empreintes des deux sorties, jointes par `+`.
+    """
+    mesures: list[QualityMeasurement] = []
+    for relation in table.relations:
+        gauches = [(e, n, v) for e, jeu in outputs for n, v in _by_standard_name(jeu, relation.lhs)]
+        droites = [(e, n, v) for e, jeu in outputs for n, v in _by_standard_name(jeu, relation.rhs)]
+        if not gauches or not droites:
+            continue
+        if isinstance(_pair(relation, gauches, droites), tuple) and any(
+            g[0] == d[0] and _comparable(g[2], d[2]) for g in gauches for d in droites
+        ):
+            continue
+        croisees_g = [g for g in gauches if any(g[0] != d[0] for d in droites)]
+        paire = _pair(
+            relation,
+            croisees_g,
+            [d for d in droites if d[0] not in {g[0] for g in croisees_g} or len(outputs) > 1],
+        )
+        critere = f"{INTERNAL}:{relation.identifier}"
+        if isinstance(paire, str):
+            empreintes = "+".join(sorted({c[0] for c in gauches + droites}))
+            variable = f"{gauches[0][1]} <= {droites[0][1]}"
+            mesures.append(_unknown(critere, "internal_consistency", variable, empreintes, paire))
+            continue
+        (eg, ng, g), (ed, nd, d) = paire
+        if eg == ed:
+            continue
+        empreintes = "+".join(sorted({eg, ed}))
+        mesures.append(_relation(relation, g, d, critere, f"{ng} <= {nd}", empreintes))
+    return tuple(mesures)
+
+
+# --- P5 : confrontation entre sources ------------------------------------------------
+
+#: Noms des axes horizontaux et temporel, tels que la chaîne les écrit.
+_LAT, _LON, _TEMPS = "latitude", "longitude", "valid_time"
+
+
+#: Arrondi d'appariement des nœuds, en degrés : environ 11 m. Absorbe la
+#: représentation flottante — le pas d'un float32 vaut 4e-6 vers 45° et 1,5e-5
+#: vers 180° —, très en deçà de la plus fine grille servie (0,025°).
+_ARRONDI_DEGRES = 4
+
+
+def _on_shared_nodes(a: xr.DataArray, b: xr.DataArray) -> tuple[xr.DataArray, xr.DataArray] | str:
+    """Les deux champs restreints à leurs nœuds communs, ou la raison de ne pas comparer.
+
+    **Aucun regrillage, par principe** : la méthode dépend de la grandeur, et
+    ce choix n'appartient pas à l'outil (`docs/agregation-et-reechantillonnage.md`,
+    § 3). Trois règles :
+
+    - **l'instant est un axe à intersecter**, jamais retiré : un fichier à
+      une seule échéance garde sa date, et deux instants différents ne se
+      comparent pas ;
+    - **toute autre dimension doit porter les mêmes valeurs des deux côtés** —
+      la température à 2 m ne se compare pas à celle de 850 hPa ;
+    - les longitudes sont ramenées à [-180, 180) et dédoublonnées : une
+      grille fermée porte -180 et 180, qui désignent le même méridien.
+    """
+    import numpy as np
+
+    for v in (a, b):
+        if _LAT not in v.dims or _LON not in v.dims or _TEMPS not in v.dims:
+            return "A field lacks a latitude, longitude or valid time axis."
+    if set(a.dims) != set(b.dims):
+        return f"The two fields have different dimensions: {a.dims} and {b.dims}."
+    for d in a.dims:
+        if d in (_LAT, _LON, _TEMPS):
+            continue
+        va, vb = np.asarray(a[d].values), np.asarray(b[d].values)
+        if va.shape != vb.shape or not np.array_equal(va, vb):
+            return f"The two fields differ on {d}: {va.tolist()} and {vb.tolist()}."
+
+    def prepare(v: xr.DataArray) -> xr.DataArray:
+        # En float64 **avant** d'arrondir : un float32 arrondi reste float32, et
+        # l'intersection le reconvertirait avec son imprécision d'origine.
+        lon64 = np.asarray(v[_LON].values, dtype="float64")
+        lat64 = np.asarray(v[_LAT].values, dtype="float64")
+        lon = np.round(((lon64 + 180.0) % 360.0) - 180.0, _ARRONDI_DEGRES)
+        v = v.assign_coords({_LON: lon, _LAT: np.round(lat64, _ARRONDI_DEGRES)})
+        _, premiers = np.unique(lon, return_index=True)
+        return v.isel({_LON: np.sort(premiers)})
+
+    pa, pb = prepare(a), prepare(b)
+    communs = {d: np.intersect1d(pa[d].values, pb[d].values) for d in (_LAT, _LON, _TEMPS)}
+    if communs[_TEMPS].size == 0:
+        return "No shared valid time: two different instants are never compared."
+    if communs[_LAT].size == 0 or communs[_LON].size == 0:
+        return "No shared grid node: nothing is compared without regridding."
+    pa, pb = pa.sel(communs), pb.sel(communs)
+    return pa, pb.transpose(*pa.dims)
+
+
+def external_comparison(
+    a: xr.Dataset, b: xr.Dataset, table: PlausibilityTable
+) -> tuple[QualityMeasurement, ...]:
+    """P5 — une même grandeur, deux sources, comparées aux nœuds communs.
+
+    Pour chaque grandeur de `table.comparisons` présente **une fois** dans
+    chaque jeu : un point est suspect au-delà de la tolérance, et la mesure
+    l'est si la part de tels points dépasse le seuil. **Ne décide pas laquelle
+    se trompe**, et ne rend jamais `FAIL`.
+    """
+    import numpy as np
+
+    mesures: list[QualityMeasurement] = []
+    for comparaison in table.comparisons:
+        nom_standard = comparaison.standard_name
+        gauches = _by_standard_name(a, nom_standard)
+        droites = _by_standard_name(b, nom_standard)
+        if not gauches or not droites:
+            continue
+        critere = f"external:{nom_standard}"
+        variable = f"{gauches[0][0]} ~ {droites[0][0]}"
+        if len(gauches) > 1 or len(droites) > 1:
+            mesures.append(
+                _unknown(
+                    critere,
+                    "external_comparison",
+                    variable,
+                    "",
+                    "Several fields carry the same standard name; pairing them would be a guess.",
+                )
+            )
+            continue
+        apparies = _on_shared_nodes(gauches[0][1], droites[0][1])
+        fg = _factor(str(gauches[0][1].attrs.get("units")), comparaison.units)
+        fd = _factor(str(droites[0][1].attrs.get("units")), comparaison.units)
+        if isinstance(apparies, str) or fg is None or fd is None:
+            raison = (
+                apparies
+                if isinstance(apparies, str)
+                else f"Units cannot be matched to {comparaison.units!r}."
+            )
+            mesures.append(_unknown(critere, "external_comparison", variable, "", raison))
+            continue
+        ga, gb = apparies
+        x = np.asarray(ga.values, dtype=float) * fg[0] + fg[1]
+        y = np.asarray(gb.values, dtype=float) * fd[0] + fd[1]
+        presents = ~np.isnan(x) & ~np.isnan(y)
+        ecart = np.where(presents, np.abs(x - y), 0.0) > float(comparaison.tolerance)
+        mesure = _measure(
+            critere,
+            "external_comparison",
+            variable,
+            "",
+            presents,
+            np.zeros(x.shape, dtype=bool),
+            ecart,
+            comparaison.source,
+        )
+        # Le drapeau suit la **part** de désaccord, pas le premier point : deux
+        # modèles divergent toujours quelque part, en relief notamment.
+        examines = mesure.points - mesure.missing_points
+        part = Decimal(mesure.suspect_points) / Decimal(examines) if examines else None
+        if part is not None and mesure.flag is QartodFlag.SUSPECT and part <= comparaison.share:
+            mesure = mesure.model_copy(update={"flag": QartodFlag.GOOD})
+        mesures.append(mesure)
+    return tuple(mesures)
 
 
 # --- P6 : preuves de la chaîne ----------------------------------------------------
@@ -539,7 +741,9 @@ __all__ = [
     "UNIT_IDENTITY",
     "WRITE_ROUNDTRIP",
     "domain_consistency",
+    "external_comparison",
     "internal_consistency",
+    "internal_consistency_across",
     "load_table",
     "unit_identity",
     "write_roundtrip",

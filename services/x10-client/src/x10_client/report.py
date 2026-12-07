@@ -218,6 +218,11 @@ class PipelineReport(BaseModel):
     #: Le détail, pour qui enquête. Tout ce qui suit s'en déduit.
     granules: tuple[GranuleReport, ...] = ()
 
+    #: Les mesures qui portent sur **plusieurs sorties** de l'exécution : une
+    #: relation dont les deux grandeurs arrivent dans deux fichiers. Elles
+    #: n'appartiennent à aucun granule.
+    run_plausibility: tuple[QualityMeasurement, ...] = ()
+
     # --- Ce qu'un consommateur lit, sans connaître les granules -------------
     #
     # `computed_field` et non champs stockés : les granules restent la seule
@@ -323,7 +328,24 @@ class PipelineReport(BaseModel):
         Une exécution sans aucune mesure n'est pas plausible par défaut : elle
         n'a pas été jugée, et le dit.
         """
-        return worst_flag(m.flag for g in self.granules for m in g.plausibility)
+        return worst_flag(
+            [m.flag for g in self.granules for m in g.plausibility]
+            + [m.flag for m in self.run_plausibility]
+        )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def plausibility_coverage(self) -> tuple[int, int]:
+        """`(jugées, mesures)` : combien de mesures ont pu juger, sur combien.
+
+        **Le drapeau seul ne suffit pas**, mesuré le 07/12/2026 : sur presque
+        toute exécution réelle, un champ sans nom standard ou sans seuil rend
+        `UNKNOWN`, qui l'emporte à juste titre sur `GOOD`. La couverture dit
+        alors ce que le drapeau tait : douze champs jugés bons et trois non
+        jugés ne sont pas quinze non jugés.
+        """
+        mesures = [m for g in self.granules for m in g.plausibility] + list(self.run_plausibility)
+        return (sum(1 for m in mesures if m.flag is not QartodFlag.UNKNOWN), len(mesures))
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -338,7 +360,8 @@ class PipelineReport(BaseModel):
         lignes = [
             f"{self.source} — {self.verdict} — {self.granule_count} granule(s), "
             f"{self.acquisition.bytes_downloaded / 1024 / 1024:.1f} Mio acquis",
-            f"  plausibilité : {self.plausibility_flag.name}, "
+            f"  plausibilité : {self.plausibility_flag.name} "
+            f"({self.plausibility_coverage[0]} jugées sur {self.plausibility_coverage[1]}), "
             f"preuves de la chaîne : {self.conversion_outcome.value}",
         ]
         # Le journal sur la sortie d'erreur ne porte que le message, sans ses

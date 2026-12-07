@@ -690,6 +690,13 @@ class Span(BaseModel):
     #: Référence opposable, ou mesure datée. **Jamais vide** : une borne sans
     #: source est une opinion.
     source: str = Field(min_length=1)
+    #: Marge ajoutée de chaque côté, dans l'unité du seuil. **La borne reste
+    #: exacte ; la tolérance dit ce que le codage du producteur ajoute.** Un
+    #: empaquetage GRIB décale une fraction de quelques millièmes : sans
+    #: marge, une borne physique juste crierait sur chaque point, et un
+    #: contrôle qui crie toujours est un contrôle qu'on désactive. La source
+    #: dit d'où vient la marge.
+    tolerance: Decimal = Field(default=Decimal(0), ge=0)
 
     @model_validator(mode="after")
     def _bornes_ordonnees(self) -> Span:
@@ -759,6 +766,24 @@ class InternalRelation(BaseModel):
         return self
 
 
+class ExternalComparison(BaseModel):
+    """Ce qu'on tolère entre deux sources d'une même grandeur — P5.
+
+    Deux modèles ne s'accordent jamais point à point : un écart au-delà de
+    `tolerance` rend le point suspect, et la mesure n'est `SUSPECT` que si la
+    part de tels points dépasse `share`. **Jamais `FAIL`** : un désaccord entre
+    deux sources ne dit pas laquelle se trompe.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    standard_name: str = Field(min_length=1)
+    units: str = Field(min_length=1)
+    tolerance: Decimal = Field(gt=0)
+    share: Decimal = Field(ge=0, le=1)
+    source: str = Field(min_length=1)
+
+
 class PlausibilityTable(BaseModel):
     """Ce qu'une application déclare plausible. Se lit depuis un fichier JSON."""
 
@@ -768,6 +793,7 @@ class PlausibilityTable(BaseModel):
     revision: str = Field(min_length=1)
     thresholds: tuple[DomainThreshold, ...] = ()
     relations: tuple[InternalRelation, ...] = ()
+    comparisons: tuple[ExternalComparison, ...] = ()
 
     @model_validator(mode="after")
     def _un_seuil_par_grandeur_et_hauteur(self) -> PlausibilityTable:
@@ -846,6 +872,7 @@ __all__ = [
     "Distribution",
     "DomainThreshold",
     "EarlOutcome",
+    "ExternalComparison",
     "GeoPoint",
     "InternalRelation",
     "InventorySource",

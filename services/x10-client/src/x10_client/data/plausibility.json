@@ -1,5 +1,5 @@
 {
-  "revision": "2026-12-04.2",
+  "revision": "2026-12-07.3",
   "thresholds": [
     {
       "standard_name": "air_temperature",
@@ -121,7 +121,8 @@
         "lower": "0",
         "upper": "100",
         "basis": "physical",
-        "source": "An area fraction lies in [0, 100] % by definition."
+        "source": "An area fraction lies in [0, 100] % by definition. Tolerance 0.01 %: measured 07/12/2026 on AROME 0.025 SP2, the three cloud fractions carry a constant offset of about +0.003 % over their whole range (min 0.0033, max 100.0033), a trace of GRIB packing.",
+        "tolerance": "0.01"
       }
     },
     {
@@ -131,7 +132,8 @@
         "lower": "0",
         "upper": "100",
         "basis": "physical",
-        "source": "An area fraction lies in [0, 100] % by definition."
+        "source": "An area fraction lies in [0, 100] % by definition. Tolerance 0.01 %: measured 07/12/2026 on AROME 0.025 SP2, the three cloud fractions carry a constant offset of about +0.003 % over their whole range (min 0.0033, max 100.0033), a trace of GRIB packing.",
+        "tolerance": "0.01"
       }
     },
     {
@@ -141,7 +143,8 @@
         "lower": "0",
         "upper": "100",
         "basis": "physical",
-        "source": "An area fraction lies in [0, 100] % by definition."
+        "source": "An area fraction lies in [0, 100] % by definition. Tolerance 0.01 %: measured 07/12/2026 on AROME 0.025 SP2, the three cloud fractions carry a constant offset of about +0.003 % over their whole range (min 0.0033, max 100.0033), a trace of GRIB packing.",
+        "tolerance": "0.01"
       }
     },
     {
@@ -151,7 +154,8 @@
         "lower": "0",
         "upper": "100",
         "basis": "physical",
-        "source": "An area fraction lies in [0, 100] % by definition."
+        "source": "An area fraction lies in [0, 100] % by definition. Tolerance 0.01 %: measured 07/12/2026 on AROME 0.025 SP2, the three cloud fractions carry a constant offset of about +0.003 % over their whole range (min 0.0033, max 100.0033), a trace of GRIB packing.",
+        "tolerance": "0.01"
       }
     },
     {
@@ -160,12 +164,7 @@
       "fail_span": {
         "lower": "0",
         "basis": "physical",
-        "source": "An amount is non-negative by definition."
-      },
-      "suspect_span": {
-        "upper": "1825",
-        "basis": "empirical",
-        "source": "WMO World Weather and Climate Extremes Archive: greatest 24-hour rainfall, 1825 mm, Foc-Foc (La Reunion), 7-8/01/1966. An accumulation over more than 24 hours may legitimately exceed it."
+        "source": "An amount is non-negative by definition. Measured 07/12/2026: no negative value on IFS, AROME or ARPEGE, hence no tolerance. No upper bound: the 24-hour record does not apply to an accumulation since the start of the run (up to 360 h for IFS); a bound tied to the accumulation period awaits reading it from the time bounds."
       }
     },
     {
@@ -306,6 +305,15 @@
         "basis": "physical",
         "source": "A reflectance factor is non-negative by definition; negative values come from atmospheric over-correction and are published by the producer, hence suspect rather than fail."
       }
+    },
+    {
+      "standard_name": "lwe_thickness_of_precipitation_amount",
+      "units": "m",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "A thickness of precipitation is non-negative by definition. Measured 07/12/2026: no negative value on IFS, AROME or ARPEGE, hence no tolerance. No upper bound: the 24-hour record does not apply to an accumulation since the start of the run (up to 360 h for IFS); a bound tied to the accumulation period awaits reading it from the time bounds."
+      }
     }
   ],
   "relations": [
@@ -314,9 +322,25 @@
       "lhs": "dew_point_temperature",
       "rhs": "air_temperature",
       "units": "K",
-      "suspect_tolerance": "0.05",
+      "suspect_tolerance": "0.1",
       "fail_tolerance": "1",
-      "source": "The dew point equals the air temperature at saturation and is below it otherwise; 1 % supersaturation shifts it by about 0.15 K, so 1 K above is not physical (WMO-No. 8, vol. I, ch. 4). The suspect tolerance, 0.05 K, absorbs the separate packing of the two fields at saturation."
+      "source": "The dew point equals the air temperature at saturation and is below it otherwise; 1 % supersaturation shifts it by about 0.15 K, so 1 K above is not physical (WMO-No. 8, vol. I, ch. 4). The suspect tolerance, 0.1 K, absorbs the separate packing of the two fields: measured 07/12/2026 on IFS, every excess equals 0.0541 K, one packing step."
+    }
+  ],
+  "comparisons": [
+    {
+      "standard_name": "air_temperature",
+      "units": "K",
+      "tolerance": "5",
+      "share": "0.10",
+      "source": "Provisional, empirical: two global models disagree by a few kelvin at 2 m, more over relief where their surfaces differ. Calibrated on the campaign of 07/12/2026; to be confirmed by the domain expert."
+    },
+    {
+      "standard_name": "air_pressure_at_mean_sea_level",
+      "units": "Pa",
+      "tolerance": "500",
+      "share": "0.10",
+      "source": "Provisional, empirical: 5 hPa at a shared node is a large disagreement away from deep lows. Calibrated on the campaign of 07/12/2026; to be confirmed by the domain expert."
     }
   ]
 }
