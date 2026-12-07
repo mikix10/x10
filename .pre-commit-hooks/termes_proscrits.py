@@ -43,7 +43,7 @@ ABSENTE = """Controle des termes proscrits impossible : `.denylist` est absent.
 Cette liste n'est pas versionnee, et c'est voulu : l'ecrire dans un fichier
 suivi reviendrait a publier ce qu'elle protege. Sur un clone neuf, en
 demander le contenu au mainteneur -- voir « Confidentialite des tiers »
-dans AGENTS.md.
+dans le skill `commit`.
 
 Le commit est refuse : un controle qui ne peut pas conclure ne laisse pas
 passer.
@@ -119,7 +119,7 @@ def main(argv: list[str]) -> int:
     print(
         "\nLe terme n'est pas affiche : il entrerait dans un terminal, un\n"
         "journal et un transcrit, c'est-a-dire la ou la liste existe pour\n"
-        "qu'il n'aille pas. Voir « Confidentialite des tiers » dans AGENTS.md.",
+        "qu'il n'aille pas. Voir « Confidentialite des tiers » dans le skill `commit`.",
         file=sys.stderr,
     )
     return 1

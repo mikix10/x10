@@ -269,6 +269,12 @@ fonction manquante revient-elle à X10.
 **Formuler la question par ses conséquences** — ce que chaque réponse
 changerait concrètement — et non en termes abstraits.
 
+**Raisonner sur tout le champ géo-data-science — géo-hydro-océano-météo —,
+pas sur la seule météo.** Toute
+comparaison de voies, de formats ou de bibliothèques cite au moins un cas
+hors météo — imagerie projetée, COG, Zarr océano, MNT — et dit si le choix
+le sert.
+
 ## Portée
 
 Ne pas introduire de dépendances lourdes du domaine — `xarray`, `cfgrib`,
@@ -288,3 +294,7 @@ noyau sans dépendance, extra pour l'accès, groupe de développement pour que
 la CI l'exerce. **`x10-api` en est le troisième** : la pile de service —
 `pygeoapi`, `xarray`, `rasterio` — derrière l'extra `serve`, importée
 seulement à l'assemblage du serveur.
+
+**Chaque dépendance ou outil ajouté, même en extra, se pèse** : bénéfice
+contre risque, licences effectivement embarquées — une roue peut porter du
+LGPL ou du GPL —, et obligations de citation.
