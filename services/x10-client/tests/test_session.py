@@ -88,6 +88,38 @@ def test_un_granule_sain_est_enchaine_jusqu_a_la_sortie(session, tmp_path, monke
     assert all(p.exists() for p in granule.outputs)
 
 
+def test_les_sorties_d_un_granule_sont_nommees_par_leur_hypercube(session, tmp_path, monkeypatch):
+    """Le rang de `cfgrib` (`__00`) n'avait aucun sens métier, et devient un
+    identifiant de collection : le nom vient de ce que le jeu porte."""
+    source = minimal_granule(tmp_path / "nomme.grib2", ((0, 0), (2, 2)))
+    _wire(monkeypatch, (source,))
+
+    [sortie] = session.run(FakeRequest()).granules[0].outputs
+
+    assert sortie.name.startswith("nomme__surface0-instant__")
+    assert "__00" not in sortie.name
+
+
+def test_deux_hypercubes_au_meme_nom_font_echouer_le_granule(session, tmp_path, monkeypatch):
+    """Deux sorties au même nom : la seconde écraserait la première."""
+    from x10_connectors import grib2
+
+    source = minimal_granule(tmp_path / "double.grib2", ((0, 0),))
+    _wire(monkeypatch, (source,))
+    monkeypatch.setattr(grib2, "open_granule", lambda *a, **k: (_jeu(source), _jeu(source)))
+
+    granule = session.run(FakeRequest()).granules[0]
+
+    assert granule.verdict is Verdict.FAILED
+    assert "share an output name" in granule.reason
+
+
+def _jeu(source):
+    import cfgrib
+
+    return cfgrib.open_datasets(str(source))[0]
+
+
 def test_le_compte_rendu_reference_le_contrat_sans_le_contenir(session, tmp_path, monkeypatch):
     """La séparation arrêtée : une référence, jamais le contrat lui-même.
 

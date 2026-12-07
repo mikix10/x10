@@ -395,13 +395,23 @@ class Session:
             output_contract(normalised, strict_units=options.strict_units).json_stable()
         )
 
+        # **Un hypercube se nomme par ce qu'il porte**, pas par son rang dans le
+        # découpage de `cfgrib` : le rang change quand le découpage change, et
+        # le nom de sortie devient un identifiant de collection.
+        etiquettes = [grib2.hypercube_label(dataset) for dataset in normalised]
+        if doublons := sorted({e for e in etiquettes if etiquettes.count(e) > 1}):
+            raise ValueError(
+                f"{source.name}: several hypercubes would share an output name: "
+                f"{', '.join(doublons)}."
+            )
+
         outputs: list[Path] = []
         digests: list[str] = []
         evaluation = _Assessment()
         for index, dataset in enumerate(normalised):
             ecrit: Path | None = None
             if options.write:
-                target = self.settings.destination / f"{source.stem}__{index:02d}.nc"
+                target = self.settings.destination / f"{source.stem}__{etiquettes[index]}.nc"
                 ecrit = netcdf_cf.write_netcdf(
                     dataset,
                     target,

@@ -749,3 +749,51 @@ def test_un_instantane_garde_le_nom_du_debit(tmp_path):
     noms = {jeu[v].attrs.get("standard_name") for v in jeu.data_vars}
 
     assert noms == {"precipitation_flux"}
+
+
+# --- Nom d'un hypercube --------------------------------------------------------
+
+
+def _cube(niveau: str | None, valeur: float, traitement: str, *noms: str):
+    import xarray as xr
+
+    axe = niveau or "level"
+    attrs = {"GRIB_stepType": traitement}
+    if niveau is not None:
+        attrs["GRIB_typeOfLevel"] = niveau
+    return xr.Dataset(
+        {nom: ((axe, "x"), np.zeros((1, 2)), dict(attrs)) for nom in noms},
+        coords={axe: [valeur]},
+    )
+
+
+def test_deux_hypercubes_du_meme_type_de_niveau_portent_deux_noms():
+    """Mesuré sur AROME SP1 : deux jeux `heightAboveGround` instantanés, à
+    10 m et à 2 m. Le type de niveau seul les confondrait."""
+    from x10_connectors.grib2 import hypercube_label
+
+    vent = hypercube_label(_cube("heightAboveGround", 10.0, "instant", "v10", "u10"))
+    temperature = hypercube_label(_cube("heightAboveGround", 2.0, "instant", "t2m", "r2"))
+
+    assert vent == "heightAboveGround10-instant__u10-v10"
+    assert temperature == "heightAboveGround2-instant__r2-t2m"
+
+
+def test_le_nom_d_un_hypercube_ne_depend_pas_de_l_ordre_de_ses_variables():
+    from x10_connectors.grib2 import hypercube_label
+
+    assert hypercube_label(_cube("surface", 0.0, "instant", "t", "sp")) == hypercube_label(
+        _cube("surface", 0.0, "instant", "sp", "t")
+    )
+
+
+def test_un_champ_sans_type_de_niveau_et_deux_traitements_se_nomment():
+    from x10_connectors.grib2 import hypercube_label
+
+    sans_type = _cube(None, 0.0, "instant", "CAPE_INS")
+    extremes = _cube("heightAboveGround", 2.0, "max", "mx2t")
+    extremes["mn2t"] = extremes["mx2t"].copy()
+    extremes["mn2t"].attrs["GRIB_stepType"] = "min"
+
+    assert hypercube_label(sans_type) == "level0-instant__CAPE_INS"
+    assert hypercube_label(extremes) == "heightAboveGround2-max-min__mn2t-mx2t"
