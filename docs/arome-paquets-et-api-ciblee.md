@@ -484,7 +484,7 @@ eux-mêmes plutôt que de présumer.
 | Dataservice « API Modèle AROME » | <https://www.data.gouv.fr/dataservices/api-modele-arome> |
 | Descriptif technique des paquets AROME | <https://static.data.gouv.fr/resources/paquets-arome-resolution-0-025deg/20250401-061917/descriptiontechnique-paquetsarome-donneespubliques-v4-20250401.pdf> |
 | Glossaire des paramètres ARPEGE/AROME | <https://static.data.gouv.fr/resources/paquets-arome-resolution-0-025deg/20241127-114612/description-parametres-modeles-arpege-arome-v2-185.pdf> |
-| Licence Ouverte 2.0 | <https://www.etalab.gouv.fr/licence-ouverte-open-licence/> |
+| Licence Ouverte 2.0 | <https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf> — le texte ; l'ancienne adresse de la page renvoie depuis vers l'accueil de data.gouv.fr (relevé du 07/12/2026) |
 | Conventions CF, tableau des noms standards | <https://cfconventions.org/Data/cf-standard-names/current/build/cf-standard-name-table.html> |
 | Service de republication, code source | <https://github.com/datagouv/mf-data-extract-service> |
 | ecCodes | <https://confluence.ecmwf.int/display/ECC> |

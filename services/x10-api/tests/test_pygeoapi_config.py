@@ -87,6 +87,8 @@ def test_la_description_porte_licence_attribution_et_conditions(grille: Path):
         description
     )
     assert "ECMWF Terms of Use" in description
+    assert "Producer: European Centre for Medium-Range Weather Forecasts (ECMWF)." in description
+    assert "Licensor (rightsHolder): European Centre" in description
 
 
 def test_la_description_nomme_les_variables_non_servies(grille: Path):

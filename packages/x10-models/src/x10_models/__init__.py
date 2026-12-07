@@ -76,6 +76,13 @@ AccessRights = Literal[
     "INSPIRE_Directive_Article13_1h",
 ]
 
+#: La forme d'une sortie, au sens de l'attribut `cdm_data_type` d'ACDD 1.3 —
+#: le « dataType » du modèle commun d'Unidata (THREDDS). **Une forme, pas un
+#: domaine** : une image satellite de nuages est de la météo, et une `Image`.
+#: Vocabulaire fermé aux deux formes que X10 produit ; ACDD en connaît
+#: d'autres (`Point`, `Swath`, `Trajectory`…), qui entreront avec une source.
+CdmDataType = Literal["Grid", "Image"]
+
 #: Les quatre domaines physiques du périmètre.
 PhysicalDomain = Literal["geo", "hydro", "oceano", "meteo"]
 
@@ -477,9 +484,20 @@ class Rights(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    #: Qui créditer : le **concédant**, jamais le rediffuseur. Sur une source
-    #: republiée, ce ne sont pas le même organisme, et c'est le premier qui
-    #: détient les droits.
+    #: Qui a **produit** la donnée — `dcterms:creator`, `creator_name` d'ACDD.
+    #: CC BY §3(a)(1)(A)(i) oblige à conserver l'identification du créateur.
+    #: **À ne pas confondre avec le concédant** : sur Sentinel-2 ou le relief,
+    #: ce ne sont pas le même organisme, et l'écrire à la place du concédant
+    #: ferait créditer l'Union européenne comme productrice d'une image.
+    #:
+    #: **`None` n'existe qu'à la relecture** d'un journal écrit avant le
+    #: 07/12/2026, quand le champ n'existait pas : il est rendu absent, jamais
+    #: deviné depuis le concédant. À l'écriture, le rédacteur NetCDF refuse
+    #: des droits sans producteur.
+    producer: Agent | None = None
+    #: Qui accorde la licence : le **concédant**, jamais le rediffuseur. Sur
+    #: une source republiée, ce ne sont pas le même organisme, et c'est le
+    #: premier qui détient ou gère les droits.
     licensor: Agent
     #: Identifiant SPDX — `CC-BY-4.0`, `etalab-2.0`.
     license_id: str = Field(min_length=1)
@@ -532,6 +550,11 @@ class Retrieval(BaseModel):
     #: celle-ci est la meilleure dont nous disposions sans requête de plus,
     #: et son nom dit qu'elle vient du stockage et non du producteur.
     origin_last_modified: datetime | None = None
+    #: La forme de la donnée, déclarée par le connecteur : une grille de
+    #: modèle (`Grid`) ou une image (`Image`). `None` quand l'appelant ne la
+    #: connaît pas — la sortie ne la porte alors pas, et ce qui en dépend la
+    #: refuse.
+    cdm_data_type: CdmDataType | None = None
 
 
 class GeoPoint(BaseModel):
@@ -912,6 +935,7 @@ __all__ = [
     "Agent",
     "AgentRole",
     "BandName",
+    "CdmDataType",
     "ConversionAssertion",
     "Dataset",
     "Distribution",

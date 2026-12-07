@@ -44,6 +44,7 @@ from .grib2 import (
     decoder_versions,
 )
 from .observability import connector_logger
+from .rights_attributes import FORM_ATTRIBUTES, LICENSOR_ROLE, RIGHTS_ATTRIBUTES
 
 if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
@@ -926,6 +927,54 @@ def _history_line(precedente: str | None, *lines: str) -> str:
     return "\n".join([precedente, *lines] if precedente else list(lines))
 
 
+#: Le gabarit d'année de l'avis juridique Sentinel : « Contains modified
+#: Copernicus Sentinel data [Year] ».
+YEAR_PLACEHOLDER = "[Year]"
+
+
+class UnresolvedAttributionError(ValueError):
+    """La phrase d'attribution imposée ne peut pas être complétée."""
+
+
+class MissingProducerError(ValueError):
+    """Des droits sans producteur : `creator_name` serait faux ou absent."""
+
+
+def _acquisition_year(dataset: xr.Dataset) -> int | None:
+    """L'année UTC de l'instant d'acquisition, une coordonnée `time` scalaire."""
+    if "time" not in dataset.coords:
+        return None
+    instant = dataset.coords["time"]
+    if instant.ndim != 0 or instant.dtype.kind != "M":
+        return None
+    # Une coordonnée datée sans fuseau est en UTC chez X10 : la lecture du
+    # raster l'y ramène avant de perdre le fuseau.
+    return int(str(instant.values.astype("datetime64[Y]")))
+
+
+def _attribution(attribution: str, dataset: xr.Dataset) -> dict[str, str]:
+    """La phrase imposée, complétée, et son gabarit d'origine à côté.
+
+    **L'avis Sentinel ne dit pas ce que désigne `[Year]`.** X10 y lit l'année
+    d'acquisition : c'est une lecture, pas un texte du concédant, et le
+    gabarit reste lisible sous `x10_attribution_template` (C5). Une mention
+    incomplète n'acquitte pas l'obligation : sans instant d'acquisition,
+    l'écriture est refusée plutôt que la mention laissée à trou.
+    """
+    if YEAR_PLACEHOLDER not in attribution:
+        return {"acknowledgement": attribution}
+    year = _acquisition_year(dataset)
+    if year is None:
+        raise UnresolvedAttributionError(
+            f"The required attribution {attribution!r} needs the acquisition year, "
+            "and the dataset has no scalar `time` coordinate."
+        )
+    return {
+        "acknowledgement": attribution.replace(YEAR_PLACEHOLDER, str(year)),
+        "x10_attribution_template": attribution,
+    }
+
+
 def global_attributes(
     dataset: xr.Dataset,
     *,
@@ -1010,11 +1059,21 @@ def global_attributes(
         # émis à côté, parce qu'il *identifie* là où l'URL *localise*.
         attrs["license"] = rights.license_url or rights.license_id
         attrs["x10_license_id"] = rights.license_id
-        attrs["creator_name"] = rights.licensor.name
-        if rights.licensor.url:
-            attrs["creator_url"] = rights.licensor.url
+        # ACDD et DCAT disent tous deux producteur pour `creator` ; ACDD n'a
+        # aucun emplacement de concédant, qui sort donc en contributeur, sous
+        # un rôle ISO 19115-1 (révision du 07/12/2026 de la décision du 24/11).
+        if rights.producer is None:
+            raise MissingProducerError(
+                f"Rights for {rights.license_id} name no producer; creator_name would be "
+                "missing or guessed from the licensor."
+            )
+        attrs["creator_name"] = rights.producer.name
+        if rights.producer.url:
+            attrs["creator_url"] = rights.producer.url
+        attrs["contributor_name"] = rights.licensor.name
+        attrs["contributor_role"] = LICENSOR_ROLE
         if rights.attribution:
-            attrs["acknowledgement"] = rights.attribution
+            attrs.update(_attribution(rights.attribution, dataset))
         if rights.copyright_notice:
             attrs["x10_copyright_notice"] = rights.copyright_notice
         if rights.disclaimer:
@@ -1030,6 +1089,10 @@ def global_attributes(
     # l'Information réutilisée ». Le nom de l'attribut dit d'où elle vient :
     # c'est l'horodatage que l'origine déclare pour les objets rapportés, et
     # non une affirmation du producteur sur sa donnée.
+    # La forme vient du connecteur, qui sait ce qu'il rapporte ; le fichier
+    # seul ne la dit pas sans heuristique (C3).
+    if retrieval is not None and retrieval.cdm_data_type is not None:
+        attrs["cdm_data_type"] = retrieval.cdm_data_type
     if retrieval is not None and retrieval.origin_last_modified is not None:
         attrs["x10_origin_last_modified"] = retrieval.origin_last_modified.isoformat()
     if title:
@@ -1112,7 +1175,15 @@ def write_netcdf(
 
     prepare = convert_units(dataset, strict=strict_units)
     prepare.attrs = {
-        **prepare.attrs,
+        # Un droit hérité du fichier décodé n'a été instruit par personne :
+        # seule l'acquisition en pose. La forme non plus ne s'hérite pas — les
+        # ABI de la NOAA portent leur propre `cdm_data_type` : elle vient du
+        # connecteur seul.
+        **{
+            k: v
+            for k, v in prepare.attrs.items()
+            if k not in RIGHTS_ATTRIBUTES and k not in FORM_ATTRIBUTES
+        },
         **global_attributes(
             prepare,
             retrieval=retrieval,
@@ -1206,9 +1277,12 @@ __all__ = [
     "UNITS_METADATA_ON_SCALE",
     "UNTRANSLATED_UNIT_COMMENT",
     "WITHOUT_CELL_METHOD",
+    "YEAR_PLACEHOLDER",
+    "MissingProducerError",
     "UnconvertibleUnitError",
     "UnknownStatisticalProcessingError",
     "UnrepresentableIntervalError",
+    "UnresolvedAttributionError",
     "cell_method",
     "cell_methods",
     "cf_shape",

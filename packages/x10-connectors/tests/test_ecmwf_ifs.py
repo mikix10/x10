@@ -172,6 +172,7 @@ def test_le_resultat_porte_la_provenance_et_la_licence(tmp_path):
     assert resultat.source == SOURCE_NAME
     assert resultat.retrieval is not None
     assert resultat.retrieval.license == SOURCE_LICENSE
+    assert resultat.retrieval.cdm_data_type == "Grid"
     assert resultat.retrieval.origin == "ecmwf"
     assert len(resultat.retrieval.artefacts) == len(DEFAULT_PARAMETERS)
 

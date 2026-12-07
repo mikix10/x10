@@ -215,6 +215,7 @@ def test_le_reseau_le_plus_recent_est_retenu(tmp_path):
     resultat = connecteur.fetch()
     assert resultat.retrieval is not None
     assert resultat.retrieval.selection["run"] == RESEAUX[-1]
+    assert resultat.retrieval.cdm_data_type == "Grid"
 
 
 def test_un_reseau_incomplet_fait_reculer_vers_le_precedent(tmp_path):

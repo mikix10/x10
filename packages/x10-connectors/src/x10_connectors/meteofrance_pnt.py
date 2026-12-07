@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 from urllib.request import Request, urlopen
 
-from x10_models import Agent, Retrieval, Rights
+from x10_models import Agent, CdmDataType, Retrieval, Rights
 
 from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
 from .observability import (
@@ -65,6 +65,8 @@ SOURCE_HARVESTER = "data.gouv.fr"
 SOURCE_KIND = "forecast"
 SOURCE_FORMAT = "grib2"
 #: Identifiant SPDX de la Licence Ouverte 2.0.
+#: Une grille de modèle : servie par OGC API, jamais en COG.
+CDM_DATA_TYPE: CdmDataType = "Grid"
 SOURCE_LICENSE = "etalab-2.0"
 SOURCE_URL = "https://www.data.gouv.fr/datasets/paquets-arome-resolution-0-025deg"
 
@@ -77,10 +79,14 @@ SOURCE_URL = "https://www.data.gouv.fr/datasets/paquets-arome-resolution-0-025de
 #: L'adresse du concédant n'est pas portée ici : la page qui renvoie vers
 #: l'Information dépend du jeu, donc elle relève de la distribution au
 #: catalogue, et non de ce niveau.
+_METEO_FRANCE = Agent(name=SOURCE_PRODUCER, roles=("producer", "licensor"))
 SOURCE_RIGHTS = Rights(
-    licensor=Agent(name="Météo-France", roles=("producer", "licensor")),
+    producer=_METEO_FRANCE,
+    licensor=_METEO_FRANCE,
     license_id=SOURCE_LICENSE,
-    license_url="https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+    # Le texte de la licence, à l'adresse que data.gouv.fr cite. L'ancienne
+    # page du concédant renvoie depuis vers l'accueil de data.gouv.fr.
+    license_url="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf",
 )
 
 BASE_URL = "https://meteofrance-pnt.s3.rbx.io.cloud.ovh.net"
@@ -470,6 +476,7 @@ class MeteoFrancePntConnector(BaseConnector):
                 agent=AGENT,
                 license=SOURCE_LICENSE,
                 rights=SOURCE_RIGHTS,
+                cdm_data_type=CDM_DATA_TYPE,
                 origin_last_modified=_derniere_mise_a_jour(objects),
             ),
         )
@@ -480,6 +487,7 @@ class MeteoFrancePntConnector(BaseConnector):
 __all__ = [
     "AGENT",
     "BASE_URL",
+    "CDM_DATA_TYPE",
     "DEFAULT_MAX_BYTES",
     "ORIGIN",
     "PREFIX",

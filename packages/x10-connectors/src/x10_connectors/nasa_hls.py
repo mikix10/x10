@@ -21,15 +21,25 @@ par la source, et la bande se désigne par sa clé d'actif.
 reçoit le jeton de l'appelant, que le client résout pour l'utilisateur qui
 l'exécute.
 
-**La licence** : la NASA déclare les données HLS sans restriction, et
-CMR-STAC pose `CC0-1.0` sur la collection (relevé du 30/11/2026). Le texte
-de la politique n'a pas été relu : `rights` vaut `None`, comme pour le
-relief.
+**La licence est celle que le producteur déclare**, et elle est écrite
+comme telle : CMR-STAC pose `CC0-1.0` sur la collection `HLSL30_2.0`,
+`LPCLOUD` — le LP DAAC de la NASA — en rôle `producer`, `NASA EOSDIS` en
+`host`, et **aucun `licensor`** (relevé du 30/11/2026, relu le 07/12/2026).
+La politique EOSDIS vers laquelle pointe son lien `rel=license` rend 403 au
+poste de mesure : elle n'a pas été lue, et rien ne la remplace.
+
+**Le concédant est une lecture X10, pas un constat.** CC0 est une
+renonciation, et aucune source ne nomme qui la consent ; X10 écrit en
+concédant celui qui la déclare, le producteur. CC0 n'impose aucune
+mention ; la citation par DOI que la NASA demande est une demande, pas une
+obligation, et ne sort donc pas en `attribution`.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+
+from x10_models import Agent, CdmDataType, Rights
 
 from .stac import (
     DEFAULT_MAX_BYTES,
@@ -50,8 +60,21 @@ if TYPE_CHECKING:  # pragma: no cover
 
 SOURCE_NAME = "nasa-hls-l30"
 DATASET = "nasa-hls-l30"
-SOURCE_PRODUCER = "NASA"
+#: Le producteur que la collection STAC déclare : `LPCLOUD`, le LP DAAC.
+SOURCE_PRODUCER = "NASA Land Processes Distributed Active Archive Center (LP DAAC)"
+#: Une image : relief et réflectance se servent en COG.
+CDM_DATA_TYPE: CdmDataType = "Image"
 SOURCE_LICENSE = "CC0-1.0"
+
+#: Sur la foi de la déclaration STAC du producteur. Le concédant est le
+#: déclarant de la renonciation CC0 : une lecture X10 — voir la docstring.
+_LP_DAAC = Agent(name=SOURCE_PRODUCER, roles=("producer", "licensor"))
+SOURCE_RIGHTS = Rights(
+    producer=_LP_DAAC,
+    licensor=_LP_DAAC,
+    license_id=SOURCE_LICENSE,
+    license_url="https://creativecommons.org/publicdomain/zero/1.0/",
+)
 
 #: L'identifiant que le client doit résoudre pour cette source : l'émetteur,
 #: et la part. C'est lui, et non le connecteur, qui lit l'environnement.
@@ -86,9 +109,10 @@ SOURCE = StacSource(
     name=SOURCE_NAME,
     dataset=DATASET,
     license=SOURCE_LICENSE,
-    rights=None,
+    rights=SOURCE_RIGHTS,
     origins=ORIGINS,
     bands=BANDS,
+    cdm_data_type=CDM_DATA_TYPE,
     constellation="landsat",
     provenance_properties=("eo:cloud_cover",),
 )
@@ -128,6 +152,7 @@ class HlsL30Connector(StacCogConnector):
 
 __all__ = [
     "BANDS",
+    "CDM_DATA_TYPE",
     "CREDENTIAL",
     "DATASET",
     "ORIGINS",
@@ -136,6 +161,7 @@ __all__ = [
     "SOURCE_LICENSE",
     "SOURCE_NAME",
     "SOURCE_PRODUCER",
+    "SOURCE_RIGHTS",
     "HlsL30Connector",
     "HlsL30Request",
 ]

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from x10_models import Agent, Rights
+from x10_models import Agent, CdmDataType, Rights
 
 from .stac import (
     DEFAULT_MAX_BYTES,
@@ -46,6 +46,8 @@ if TYPE_CHECKING:  # pragma: no cover
 SOURCE_NAME = "copernicus-sentinel2-l2a"
 DATASET = "copernicus-sentinel2-l2a"
 SOURCE_PRODUCER = "European Space Agency"
+#: Une image : relief et réflectance se servent en COG.
+CDM_DATA_TYPE: CdmDataType = "Image"
 SOURCE_LICENSE = "LicenseRef-Copernicus-Sentinel-Data"
 SOURCE_LICENSE_URL = (
     "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice"
@@ -54,8 +56,10 @@ SOURCE_LICENSE_URL = (
 #: Ce que l'avis juridique impose, **mot pour mot**. La donnée que X10 livre
 #: est découpée et convertie en grandeur physique, donc « adaptée ou
 #: modifiée » au sens de l'avis : c'est la seconde formule qui s'applique.
-#: `[Year]` est celui du texte ; il désigne l'année des données.
+#: `[Year]` est celui du texte, qui ne dit pas ce qu'il désigne : le
+#: rédacteur y lit l'année d'acquisition, et garde le gabarit à côté.
 SOURCE_RIGHTS = Rights(
+    producer=Agent(name=SOURCE_PRODUCER, roles=("producer",)),
     licensor=Agent(name="European Union, Copernicus programme", roles=("licensor", "owner")),
     license_id=SOURCE_LICENSE,
     license_url=SOURCE_LICENSE_URL,
@@ -113,6 +117,7 @@ SOURCE = StacSource(
     rights=SOURCE_RIGHTS,
     origins=ORIGINS,
     bands=BANDS,
+    cdm_data_type=CDM_DATA_TYPE,
     constellation="sentinel-2",
     provenance_properties=("s2:processing_baseline", "eo:cloud_cover", "s2:product_uri"),
 )
@@ -152,6 +157,7 @@ class Sentinel2Connector(StacCogConnector):
 
 __all__ = [
     "BANDS",
+    "CDM_DATA_TYPE",
     "DATASET",
     "EARTH_SEARCH",
     "ORIGINS",

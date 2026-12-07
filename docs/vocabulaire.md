@@ -38,7 +38,7 @@ Les quatre derniers sont **employés par le modèle de la chaîne de normalisati
 | X10 | DCAT | INSPIRE / ISO 19115 | WCMP2 | STAC | PROV |
 |---|---|---|---|---|---|
 | `Dataset` | `dcat:Dataset` | ressource de type *dataset* | `dataset` | `Collection` | `prov:Entity` |
-| `granule` | `dcat:Distribution` d'un `dcat:Dataset` | *dataset* d'une *series* | *data granule*, relation `item` | `Item` | `prov:Entity` |
+| `granule` | `dcat:Dataset` membre d'une `dcat:DatasetSeries` ; ses canaux en sont les `dcat:Distribution` | *dataset* d'une *series* | *data granule*, relation `item` | `Item` | `prov:Entity` |
 | `Distribution` | `dcat:Distribution` | *Resource locator* | entrée de `properties.links` — voir la révision sous le tableau | — | — |
 | `Agent` | `dcterms:Agent` | `CI_ResponsibleParty` | entrée de `properties.contacts` | entrée de `providers` | `prov:Agent` |
 | `Retrieval` | — (renvoie à PROV) | `LI_Lineage` | — | — | `prov:Activity` + `Entity` |
@@ -52,6 +52,8 @@ Les quatre derniers sont **employés par le modèle de la chaîne de normalisati
 **Révision du 07/12/2026 : WCMP2 et `Distribution`.** Le lien d'une distribution est une entrée de `links` **à la racine** du record, et non de `properties.links` : c'est la forme de WCMP2, et celle qu'émet `to_records()`.
 
 **Révision du 07/12/2026 : la correspondance `granule` ↔ `dcat:Distribution` est contestée.** En DCAT 3, un granule serait plutôt un `dcat:Dataset` membre d'une `dcat:DatasetSeries`, la `dcat:Distribution` restant une forme d'accès. La ligne est maintenue en l'état.
+
+**Révision du 07/12/2026, seconde : la contestation est levée, la ligne corrigée.** Un granule est un `dcat:Dataset` membre d'une `dcat:DatasetSeries` — DCAT 3 §6.7, « time series composed of periodically released subsets ». Le fichier NetCDF, son COG et sa collection OGC API sont trois `dcat:Distribution` de ce granule. C'est ce qui fonde « mêmes droits dans chaque canal » : DCAT 3 §6.8.5 attend les droits au niveau de la distribution, et déconseille qu'ils divergent. La ligne disait `dcat:Distribution` d'un `dcat:Dataset`.
 
 > Les rôles d'acteur ci-dessous **ne sont pas encore rapprochés de WCMP2**.
 > Son `properties.contacts` porte bien des rôles, hérités d'OGC API – Records,
@@ -139,7 +141,7 @@ Notre codelist réunit STAC et INSPIRE. Chaque terme garde l'orthographe de sa s
 | `distributor` | `dcterms:publisher` (sens large) | `distributor` | `host` | la distribue, p. ex. un miroir |
 | `resourceProvider` | — | `resourceProvider` | — | la fournit |
 | `processor` | — | `processor` | `processor` | l'a transformée |
-| `licensor` | `dcterms:rightsHolder` | *(aucun)* | `licensor` | la concède sous licence |
+| `licensor` | `dcterms:rightsHolder` | *(aucun)* ; `rightsHolder` d'ISO 19115-1 en sortie NetCDF | `licensor` | la concède sous licence |
 | `owner` | `dcterms:rightsHolder` | `owner` | — | la possède |
 | `custodian` | — | `custodian` | — | en assume la redevabilité |
 | `harvester` | — | *(aucun)* | — | l'a moissonnée et ré-exposée |
@@ -169,12 +171,27 @@ Trois notions, que notre premier modèle confondait en un champ.
 | `Rights.license_url`, à défaut `Rights.license_id` | `license` | ACDD |
 | `Retrieval.license`, quand `rights` est absent | `license` | ACDD |
 | `Rights.license_id` (identifiant SPDX) | `x10_license_id` | X10 |
-| `Rights.licensor` (un `Agent`) | `creator_name`, `creator_url` | ACDD — correspondance contestée, voir la section Exposition |
-| `Rights.attribution` | `acknowledgement` | ACDD |
+| `Rights.producer` (un `Agent`) | `creator_name`, `creator_url` | ACDD |
+| `Rights.licensor` (un `Agent`) | `contributor_name`, et `contributor_role` = `rightsHolder` | ACDD ; rôle tiré d'ISO 19115-1 `CI_RoleCode` — voir la limite ci-dessous |
+| `Rights.attribution`, `[Year]` complété | `acknowledgement` | ACDD |
+| `Rights.attribution`, telle que le concédant l'écrit, quand X10 la complète | `x10_attribution_template` | X10 |
 | `Rights.copyright_notice` | `x10_copyright_notice` | X10 : ACDD n'en a pas |
 | `Rights.disclaimer` | `x10_disclaimer` | X10 : ACDD n'en a pas |
 | `Rights.additional_terms` | `x10_additional_terms`, joints par « ; » | X10 |
 | déclaration de licence du producteur, quand X10 en retient une autre | `x10_source_license_statement` (GOES-19) | X10 |
+| `Retrieval.cdm_data_type` (`CdmDataType`) | `cdm_data_type`, `Grid` ou `Image` | ACDD |
+
+**Révision du 07/12/2026 : le créateur est le producteur.** La table écrivait `Rights.licensor` en `creator_name`, décision du 24/11/2026. ACDD définit `creator_name` comme « the person […] principally responsible for creating this data », et DCAT 3 §6.4.4 `dcterms:creator` comme « the entity responsible for producing the resource » : un moissonneur créditait donc l'Union européenne de la production de Sentinel-2. `Rights` porte désormais un `producer`, écrit en `creator_name` ; le concédant sort en contributeur, ACDD n'ayant aucun attribut de concédant. **Trois notions, trois emplacements** : le producteur (`creator_name`), le concédant (`contributor_name`), les titulaires du droit d'auteur, nommés dans l'avis que la licence impose (`acknowledgement` ou `x10_copyright_notice`).
+
+**Limite de la correspondance, écrite le 07/12/2026 : `rightsHolder` n'est pas « titulaire ».** ISO 19115-1 le définit comme la partie qui **détient ou gère** les droits (« owning or managing rights »). Pour le relief, l'ESA ne les détient pas — l'article 9 de la licence les laisse au *Provider*, Airbus — : elle les gère, par sous-licence. Le rôle est le même pour toutes les sources ; qui détient le droit d'auteur se lit dans l'avis imposé.
+
+**Concédant d'une renonciation, écrit le 07/12/2026 : une lecture X10.** Une renonciation CC0 n'a pas de concédant au sens d'une licence, et la collection STAC de HLS n'en déclare aucun. `contributor_name` y nomme le **déclarant** de la renonciation, le LP DAAC — une lecture de X10, pas un constat de la source.
+
+**Ajouté le 07/12/2026 : `[Year]`.** L'avis juridique Sentinel impose « Contains modified Copernicus Sentinel data [Year] » sans dire ce que désigne l'année. X10 y lit l'année UTC de l'acquisition — une lecture, pas un texte du concédant —, et garde le gabarit d'origine sous `x10_attribution_template`. Sans instant d'acquisition, l'écriture est refusée.
+
+**Ajouté le 07/12/2026 : la forme, `cdm_data_type`.** Une **forme** et non un domaine : `Grid` pour une grille de modèle, `Image` pour une image. Les deux notions divergent sur GOES-19, de la météo par son domaine, une `Image` par sa forme. Le connecteur la déclare ; le rédacteur l'écrit ; seul le COG la lit.
+
+**Ajouté le 07/12/2026 : des droits instruits.** Une sortie dont les droits sont instruits porte `license`, `x10_license_id`, `contributor_name` et `contributor_role` ; le rédacteur ne les écrit que depuis un `Rights`. Il retire tout attribut de droits hérité du fichier décodé.
 
 `access_rights` reprend **verbatim** la codelist INSPIRE : `noLimitations`, puis les huit alinéas de l'article 13 de la directive. Ce sont des motifs juridiques de restriction, non des licences — la confusion est fréquente et produit des métadonnées fausses.
 
@@ -206,11 +223,12 @@ réellement, mesuré, et non ce que la norme permet.
 | `Variable`, par son nom NetCDF | `parameter` EDR | `id` = nom de la variable (`t2m`), `observedProperty.label` = `long_name` | **le `standard_name` CF est perdu** ; il reste lisible dans le fichier natif |
 | axe `valid_time` | axe `t` du domaine CoverageJSON ; `datetime`, ou `subset=valid_time(…)` | `t`, en UTC sans fuseau | `time`, heure du réseau, n'est pas servi ; une date en `Z` est ramenée à l'axe sans fuseau |
 | `crs`, sphère de 6 371 229 m | `storage_crs` de la configuration ; `referencing` du CoverageJSON | CRS84 dans `referencing` ; la collection n'annonce pas `storageCrs`, que pygeoapi réserve aux collections EDR ou Features | **approximation déclarée** : la description de la collection nomme la sphère d'origine |
-| licence de la sortie (`license`, `x10_license_id`) | lien `rel=license` de la collection, et sa description | le lien n'existe que si `license` est une URL ; la description dit toujours la licence, le concédant (`creator_name`), l'attribution (`acknowledgement`) et les conditions annexes | absente du CoverageJSON lui-même |
+| licence de la sortie (`license`, `x10_license_id`) | lien `rel=license` de la collection, et sa description | le lien n'existe que si `license` est une URL ; la description dit toujours la licence, le producteur (`creator_name`), le concédant et son rôle (`contributor_name`, `contributor_role`), l'attribution (`acknowledgement`), et chaque autre attribut de droits et de provenance sous son nom, `history` compris | absente du CoverageJSON lui-même |
+| sortie dont les droits ne sont pas instruits | — | refusée, en le nommant, par la collection comme par le COG | aucune exposition sans droits instruits |
 | emprise demandée | `bbox` (Coverages) | réécrite en `subset` par `x10-api`, ou refusée en 400 quand elle ne peut pas l'être | `bbox` seul est ignoré par pygeoapi 0.24 |
 | forme de réponse attendue par une famille de clients | `profile` (OGC API ; W3C *Content Negotiation by Profile*) | réservé : seule la valeur `default` existe, consommée par `x10-api` ; toute autre est refusée en 400 | stipulé, sans équivalent servi tant qu'aucun client n'en demande un autre |
 | format de réponse | `f` | liste fermée par point d'accès : `json`, `html`, `netcdf` sur Coverages ; `json`, `html` sur EDR | un `f` inconnu est pris par pygeoapi pour le format natif |
-| sortie X10 projetée ou datée sans axe (relief, imagerie) | — (fichier lié, comme un *asset* STAC) | COG sur `/files/{id}.tif`, type `image/tiff; application=geotiff; profile=cloud-optimized`, index `/files` | hors OGC API : ni EDR ni Coverages ne la servent avec pygeoapi 0.24 |
+| sortie X10 projetée ou datée sans axe (relief, imagerie) | — (fichier lié, comme un *asset* STAC) | COG sur `/files/{id}.tif`, type `image/tiff; application=geotiff; profile=cloud-optimized`, index `/files` ; **seule une sortie `cdm_data_type` = `Image`** | hors OGC API : ni EDR ni Coverages ne la servent avec pygeoapi 0.24 ; une `Grid`, ou une sortie sans forme déclarée, est refusée au COG |
 | paramètre que le serveur n'honore pas (`scaleSize`, `z`, `limit`…) | — | refusé en 400 en le nommant, sur Coverages et sur EDR `position` et `cube` | pygeoapi 0.24 l'ignore sans le dire |
 | `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
 | `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
@@ -226,6 +244,8 @@ réellement, mesuré, et non ce que la norme permet.
 | instance d'une collection | `/collections/{c}/instances` (EDR, classe *Instances*) | 404 nommé | classe non servie : une collection par fichier |
 
 **Révision du 07/12/2026 : « le concédant (`creator_name`) » est contesté.** ACDD définit `creator_name` comme le nom du créateur de la donnée, pas de son concédant ; les deux coïncident souvent, pas sur une source republiée. Le nom d'attribut est maintenu en l'état.
+
+**Révision du 07/12/2026, seconde : tranché.** `creator_name` nomme le producteur, le concédant sort en `contributor_name` — voir « Droits et conditions ». La ligne de la table est corrigée.
 
 ## Plausibilité et preuves de la chaîne
 

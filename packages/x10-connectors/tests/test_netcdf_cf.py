@@ -232,7 +232,8 @@ def test_un_lignage_sans_licence_ne_pose_pas_l_attribut(tmp_path):
 def _droits(**remplaces) -> Rights:
     """Des droits au gabarit de ce qu'un concedant fournit reellement."""
     defauts = {
-        "licensor": Agent(name="Un concedant", roles=("producer", "licensor")),
+        "producer": Agent(name="Un producteur", roles=("producer",)),
+        "licensor": Agent(name="Un concedant", roles=("licensor",)),
         "license_id": "CC-BY-4.0",
         "license_url": "https://creativecommons.org/licenses/by/4.0/",
     }
@@ -247,7 +248,7 @@ def test_les_mentions_fournies_par_le_concedant_voyagent_avec_le_fichier(tmp_pat
     this Public License » — et ce qu'ACDD demande en premier choix.
     """
     droits = _droits(
-        licensor=Agent(name="Un concedant", roles=("licensor",), url="https://exemple.invalid"),
+        producer=Agent(name="Un producteur", roles=("producer",), url="https://exemple.invalid"),
         attribution="This data is based on data and products of Un concedant.",
         copyright_notice='Copyright "Un concedant".',
         disclaimer="Un concedant accepts no liability.",
@@ -257,12 +258,35 @@ def test_les_mentions_fournies_par_le_concedant_voyagent_avec_le_fichier(tmp_pat
 
     assert attrs["license"] == "https://creativecommons.org/licenses/by/4.0/"
     assert attrs["x10_license_id"] == "CC-BY-4.0"
-    assert attrs["creator_name"] == "Un concedant"
+    assert attrs["creator_name"] == "Un producteur"
     assert attrs["creator_url"] == "https://exemple.invalid"
     assert attrs["acknowledgement"] == droits.attribution
     assert attrs["x10_copyright_notice"] == droits.copyright_notice
     assert attrs["x10_disclaimer"] == droits.disclaimer
     assert "terms" in attrs["x10_additional_terms"].lower()
+
+
+def test_le_createur_est_le_producteur_et_le_concedant_un_contributeur(tmp_path):
+    """ACDD et DCAT disent producteur pour `creator` ; un moissonneur qui lit
+    `creator_name` créditerait sinon le concédant de la production."""
+    droits = _droits(
+        producer=Agent(name="European Space Agency", roles=("producer",)),
+        licensor=Agent(name="European Union, Copernicus programme", roles=("licensor",)),
+    )
+    attrs = global_attributes(_jeu(tmp_path), retrieval=_lignage(droits=droits))
+    assert attrs["creator_name"] == "European Space Agency"
+    assert attrs["contributor_name"] == "European Union, Copernicus programme"
+    assert attrs["contributor_role"] == "rightsHolder"
+
+
+def test_des_droits_sans_producteur_ne_s_ecrivent_pas(tmp_path):
+    """Relus d'un journal ancien, des droits peuvent manquer de producteur ;
+    les écrire mettrait le concédant en créateur, ou rien."""
+    from x10_connectors.netcdf_cf import MissingProducerError
+
+    droits = _droits().model_copy(update={"producer": None})
+    with pytest.raises(MissingProducerError, match="no producer"):
+        global_attributes(_jeu(tmp_path), retrieval=_lignage(droits=droits))
 
 
 def test_ce_que_le_concedant_ne_fournit_pas_ne_s_invente_pas(tmp_path):
@@ -276,7 +300,7 @@ def test_ce_que_le_concedant_ne_fournit_pas_ne_s_invente_pas(tmp_path):
     )
 
     assert attrs["license"] == "etalab-2.0", "sans URI, l'identifiant tient la place"
-    assert attrs["creator_name"] == "Un concedant"
+    assert attrs["contributor_name"] == "Un concedant"
     for absent in (
         "acknowledgement",
         "creator_url",
@@ -285,6 +309,69 @@ def test_ce_que_le_concedant_ne_fournit_pas_ne_s_invente_pas(tmp_path):
         "x10_additional_terms",
     ):
         assert absent not in attrs
+
+
+def test_chaque_mention_ecrite_figure_dans_la_liste_que_les_canaux_publient(tmp_path):
+    """Un attribut de droits que le rédacteur écrit hors de la liste partagée
+    serait perdu par le COG et par la description OGC API."""
+    from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, RIGHTS_ATTRIBUTES
+
+    droits = _droits(
+        producer=Agent(name="Un producteur", roles=("producer",), url="https://exemple.invalid"),
+        attribution="Une phrase [Year].",
+        copyright_notice="Un avis.",
+        disclaimer="Une exclusion.",
+        additional_terms=("Un instrument.",),
+    )
+    lignage = _lignage(droits=droits, maj=datetime(2026, 11, 24, tzinfo=UTC))
+    attrs = global_attributes(_prise_de_vue("2026-07-24T10:39:26"), retrieval=lignage)
+    hors_cf = set(attrs) - {"Conventions", "source", "institution", "references"}
+    assert hors_cf <= set(CARRIED_ATTRIBUTES)
+    assert set(RIGHTS_ATTRIBUTES) <= set(attrs)
+
+
+def test_un_droit_herite_du_fichier_decode_n_est_pas_reecrit(tmp_path):
+    """Seule l'acquisition pose des droits : une licence héritée n'a été
+    instruite par personne."""
+    jeu = _jeu(tmp_path)
+    jeu.attrs["license"] = "Access is restricted to approved users only"
+    jeu.attrs["creator_name"] = "Quelqu'un"
+    jeu.attrs["cdm_data_type"] = "Image"
+    ecrit = write_netcdf(jeu, tmp_path / "sortie.nc", retrieval=_lignage(licence=None))
+    with xr.open_dataset(ecrit) as relu:
+        assert "license" not in relu.attrs
+        assert "creator_name" not in relu.attrs
+        assert "cdm_data_type" not in relu.attrs, "la forme vient du connecteur seul"
+
+
+def _prise_de_vue(instant: str | None) -> xr.Dataset:
+    coords = {} if instant is None else {"time": ((), np.datetime64(instant, "ns"))}
+    return xr.Dataset({"red": (("y", "x"), np.zeros((2, 2), "float32"))}, coords=coords)
+
+
+def test_l_annee_de_l_attribution_est_celle_de_l_acquisition_et_le_gabarit_reste(tmp_path):
+    """L'avis Sentinel ne dit pas ce que désigne `[Year]` : X10 y lit l'année
+    d'acquisition en UTC, et garde le gabarit lisible à côté."""
+    droits = _droits(attribution="Contains modified Copernicus Sentinel data [Year]")
+    attrs = global_attributes(
+        _prise_de_vue("2023-12-31T23:30:00"), retrieval=_lignage(droits=droits)
+    )
+    assert attrs["acknowledgement"] == "Contains modified Copernicus Sentinel data 2023"
+    assert attrs["x10_attribution_template"] == droits.attribution
+
+
+def test_sans_instant_d_acquisition_l_attribution_a_trou_est_refusee(tmp_path):
+    from x10_connectors.netcdf_cf import UnresolvedAttributionError
+
+    droits = _droits(attribution="Contains modified Copernicus Sentinel data [Year]")
+    with pytest.raises(UnresolvedAttributionError, match=r"\[Year\]|acquisition year"):
+        global_attributes(_prise_de_vue(None), retrieval=_lignage(droits=droits))
+
+
+def test_la_forme_declaree_par_le_connecteur_voyage_avec_le_fichier(tmp_path):
+    lignage = _lignage().model_copy(update={"cdm_data_type": "Grid"})
+    assert global_attributes(_jeu(tmp_path), retrieval=lignage)["cdm_data_type"] == "Grid"
+    assert "cdm_data_type" not in global_attributes(_jeu(tmp_path), retrieval=_lignage())
 
 
 def test_un_instrument_additionnel_n_est_jamais_taise(tmp_path):
