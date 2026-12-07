@@ -67,6 +67,18 @@ def test_la_collection_annonce_sa_licence(serveur: tuple[TestClient, Assembly]):
     )
 
 
+def test_la_collection_servie_nomme_producteur_concedant_et_historique(
+    serveur: tuple[TestClient, Assembly],
+):
+    """pygeoapi recopie la description telle quelle : c'est le seul canal OGC
+    API des droits et de la provenance, et X10 en dépend."""
+    client, _ = serveur
+    description = client.get("/collections/2t-6h__00?f=json").json()["description"]
+    assert "Producer: European Centre for Medium-Range Weather Forecasts (ECMWF)." in description
+    assert "Licensor (rightsHolder): European Centre" in description
+    assert "History: 2026-12-03 : retrieved ecmwf-ifs-opendata" in description
+
+
 def test_edr_position_rend_la_valeur_du_noeud_le_plus_proche(
     serveur: tuple[TestClient, Assembly], tmp_path: Path
 ):
