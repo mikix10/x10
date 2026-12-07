@@ -137,3 +137,55 @@ def test_un_pas_d_ecart_en_float32_reste_un_arrondi(tmp_path: Path) -> None:
     ecarts, (chiffres,) = crosscheck.compare_fields(ref, obs, share=0.01)
     assert chiffres.disagreeing == 0
     assert not ecarts
+
+
+# --- Même instant, même produit, tolérance telle quelle ---------------------------
+
+
+def test_deux_dates_differentes_sont_une_rupture_nommee(tmp_path: Path) -> None:
+    """Chaque origine choisit sa prise de vue : un écart de date n'est pas un désaccord."""
+    juin = {**TAGS_C1, "DATETIME": "2023-06-01T08:59:47Z"}
+    plus_tard = {**TAGS_C1, "DATETIME": "2023-06-21T08:59:47Z"}
+    a = _ouvrir(granule(tmp_path / "a.tif", terre_c1(), scale=0.0001, offset=-0.1, tags=juin))
+    b = _ouvrir(granule(tmp_path / "b.tif", terre_c1(), scale=0.0001, offset=-0.1, tags=plus_tard))
+    ecarts, chiffres = crosscheck.compare_fields(a, b, share=0.01)
+    assert [d.path for d in ecarts.breaking_changes] == ["time/red"]
+    assert chiffres == ()
+
+
+def test_une_date_d_un_seul_cote_est_une_rupture(tmp_path: Path) -> None:
+    sans_date = {**TAGS_C1, "DATETIME": ""}
+    a = _ouvrir(granule(tmp_path / "a.tif", terre_c1(), scale=0.0001, offset=-0.1))
+    b = _ouvrir(granule(tmp_path / "b.tif", terre_c1(), scale=0.0001, offset=-0.1, tags=sans_date))
+    ecarts, _ = crosscheck.compare_fields(a, b, share=0.01)
+    assert [d.path for d in ecarts.breaking_changes] == ["time/red"]
+
+
+def test_deux_produits_differents_sont_une_rupture(tmp_path: Path) -> None:
+    """Un retraitement n'est pas une seconde origine du même produit."""
+    a_tags = {**TAGS_C1, "PROPERTY_S2_PRODUCT_URI": "S2A_MSIL2A_N0509.SAFE"}
+    b_tags = {**TAGS_C1, "PROPERTY_S2_PRODUCT_URI": "S2A_MSIL2A_N0511.SAFE"}
+    a = _ouvrir(granule(tmp_path / "a.tif", terre_c1(), scale=0.0001, offset=-0.1, tags=a_tags))
+    b = _ouvrir(granule(tmp_path / "b.tif", terre_c1(), scale=0.0001, offset=-0.1, tags=b_tags))
+    ecarts, _ = crosscheck.compare_fields(a, b, share=0.01)
+    assert [d.path for d in ecarts.breaking_changes] == ["product/red"]
+
+
+def test_la_tolerance_de_l_appelant_s_applique_telle_quelle(tmp_path: Path) -> None:
+    """0,6 contre 0,5 : un désaccord, et le compte rendu affiche bien 0,5.
+
+    Un relief n'a pas de date : la comparaison ne s'y arrête pas.
+    """
+    altitude = {
+        "BAND": "elevation",
+        "STANDARD_NAME": "surface_altitude",
+        "UNITS": "m",
+        "REQUIRES_DECLARED_SCALE": "false",
+    }
+    donnees = np.array([[12.5, 30.0], [100.25, 3.0]], dtype="float32")
+    a = _ouvrir(granule(tmp_path / "a.tif", donnees, tags=altitude, nodata=None))
+    b = _ouvrir(granule(tmp_path / "b.tif", donnees + 0.6, tags=altitude, nodata=None))
+    ecarts, (chiffres,) = crosscheck.compare_fields(a, b, share=0.01, tolerance=0.5)
+    assert chiffres.tolerance == 0.5
+    assert chiffres.disagreeing == 4
+    assert [d.path for d in ecarts.breaking_changes] == ["values/elevation"]

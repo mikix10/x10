@@ -7,7 +7,7 @@ Il joue pour X10 le rôle que [GeoDCAT-AP](https://semiceu.github.io/GeoDCAT-AP/
 
 **Vérifié le 02/10/2026** contre les sources liées, **complété le 19/10/2026**. Les référentiels évoluent ; redater ce document à chaque reprise.
 
-**Révision du 07/12/2026.** Les sections ajoutées depuis portent chacune leur date ; la plus récente est du 04/12/2026.
+**Révision du 07/12/2026.** Les sections ajoutées depuis portent chacune leur date ; la plus récente est du 07/12/2026.
 
 Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un jeu de données. Celui de la **chaîne de normalisation** — les standards, leurs artefacts, les outils qui les interprètent et nos correspondances — est traité à part, dans [standards-et-outillage.md](standards-et-outillage.md), avec son modèle en [standards-et-outillage.yaml](standards-et-outillage.yaml).
 
@@ -272,6 +272,46 @@ de [standards-et-outillage.yaml](standards-et-outillage.yaml) :
   pas faux ; le modèle refuse une `fail_span` qui ne serait pas `physical`.
 - **`UNKNOWN` et `untested` ne sont jamais un succès.** Une grandeur sans seuil,
   ou une preuve que l'outillage ne peut pas conduire, le dit.
+
+## Pertes et retraits — le compte rendu
+
+Ajouté le 07/12/2026. **Deux notions, deux noms.** Une **perte** est ce que la
+sortie ne permet plus de reconstituer ; un **retrait** est une décision de
+X10, nommée avec sa règle. Seule la perte dégrade le verdict. Les confondre
+ferait rendre `partial` à tout granule qui porte du vent dérivé, et un verdict
+toujours partiel ne discrimine plus rien.
+
+| X10 | Référentiel | Provenance | Sens |
+|---|---|---|---|
+| perte — `GranuleReport.dropped` | ISO 19157 `DQ_CompletenessOmission`, « Omission » depuis ISO 19157-1:2023 : « data absent from the data set » | rattachement | identité présente à l'entrée, ni servie ni écartée par une règle ; pour un raster, `<bande>:clipped` (valeurs écrêtées par l'hôte) et `<bande>:scale` (comptes sortis sans échelle) |
+| retrait — `GranuleReport.excluded`, `Exclusion` | ISO 19115-1 `LI_ProcessStep` (lignage) ; dans le fichier, CF `history` | rattachement | ce que X10 écarte, et la règle qui le décide |
+| `ExclusionRule` : `derived_from_components`, `recomputable_statistic`, `recomputable_from_grid`, `outside_served_quantities`, `not_in_cf_standard_name_table` | — | **inventé** | les trois premières écartent ce qui se reconstitue depuis la sortie — `recomputable_from_grid` : une emprise ou un centre d'image, jamais une position de plateforme —, les deux dernières ce que X10 ne sert pas |
+| `Verdict.COMPLETE` | — | **inventé** | tout ce qui est entré est ressorti, ou a été écarté par une règle nommée |
+| `parameters_in` | — | **inventé** | identités distinctes de l'inventaire d'entrée : paramètre GRIB dans son édition, variable netCDF, bande raster |
+
+**Le champ ne s'appelle pas `withdrawn`.** Le mot désigne déjà, dans les
+sondes, un constat sur un producteur que nous avons retiré parce que nous
+nous étions trompés. Un consommateur qui lirait `withdrawn` au compte rendu y
+verrait une erreur de X10, là où il s'agit d'une décision. `excluded` n'a pas
+d'autre emploi ; `omitted` est écarté, ISO 19157 l'emploie pour la perte.
+
+**Ce que GOES-19 restitue en attribut**, une valeur par granule que ni la
+grille ni la projection ne portent : `x10_nominal_satellite_subpoint_lat`,
+`_lon`, `x10_nominal_satellite_height`, `x10_percent_uncorrectable_GRB_errors`
+et `_L0_errors`, chacun avec son unité d'origine en `<nom>_units` ;
+`institution` (CF), `processing_level` (ACDD), `x10_platform_id`,
+`x10_orbital_slot`, `x10_scene_id`, `x10_instrument_id` ; la méthode de
+cellule du producteur en `x10_source_cell_methods` ; la part de pixels par
+drapeau (`percent_*_qf`) sur `DQF`. Le compte rendu n'inventorie que les
+**variables** d'entrée : un attribut non repris n'y figure pas.
+
+**CF et ACDD n'offrent aucune forme structurée de retrait** (CF 1.11 et ACDD
+1.3, lus le 07/12/2026) : `external_variables` ne vaut que pour
+`cell_measures`, `ancillary_variables` relie deux variables présentes. Le
+fichier porte donc une ligne `history` par règle, seul emplacement que CF
+prévoit pour une modification ; la forme structurée est au compte rendu. Le
+rattachement ISO 19157 est lu par la documentation de GeoAPI, le texte ISO
+n'ayant pas été lu.
 
 ## Extensions X10, sans équivalent
 

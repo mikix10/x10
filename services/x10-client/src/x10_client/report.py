@@ -49,6 +49,7 @@ from x10_connectors import ConnectorResult
 from x10_models import (
     ConversionAssertion,
     EarlOutcome,
+    Exclusion,
     QartodFlag,
     QualityMeasurement,
     worst_flag,
@@ -64,10 +65,17 @@ class Verdict(StrEnum):
 
     | Valeur | Sens |
     |---|---|
-    | `COMPLETE` | tout ce qui est entré est ressorti |
+    | `COMPLETE` | tout ce qui est entré est ressorti, ou a été écarté par une règle nommée |
     | `PARTIAL` | la donnée est là, amputée, et ce qui manque est nommé |
     | `FAILED` | ce granule n'a pas pu être traité |
     | `NOT_ASSESSED` | on ne s'est pas prononcé |
+
+    **Une perte n'est pas un retrait.** Une perte est ce que la sortie ne
+    permet plus de reconstituer : elle va dans `dropped` et rend `PARTIAL`.
+    Un retrait est une décision de X10, nommée avec sa règle dans `excluded` :
+    il laisse `COMPLETE`. Les compter ensemble ferait crier le verdict sur
+    tout granule qui porte du vent dérivé, et un contrôle qui crie toujours
+    cesse d'être lu.
 
     `FAILED` et `NOT_ASSESSED` ne se confondent pas : « j'ai essayé et je n'ai
     pas pu » n'est pas « je n'ai pas eu de quoi essayer ». Le second arrive
@@ -140,18 +148,27 @@ class GranuleReport(BaseModel):
     #: qui a été écrit de ce qui est arrivé.
     output_digests: tuple[str, ...] = ()
 
-    #: Identifiants de paramètre lus dans les **en-têtes de l'entrée**.
-    #: Lecture d'en-têtes seule : aucune donnée n'est décompressée, donc le
-    #: coût reste négligeable même sur un fichier de plusieurs centaines de
-    #: mébioctets.
+    #: Identités distinctes de l'**inventaire d'entrée** : un paramètre GRIB
+    #: dans son édition, une variable netCDF, une bande raster. Lues sans
+    #: décompresser de donnée.
     parameters_in: int = 0
 
-    #: Champs effectivement décodés.
+    #: Variables écrites. **Une autre unité que `parameters_in`** : un
+    #: paramètre GRIB sur deux types de niveau sort en deux variables. Comparer
+    #: les deux comptes serait faux dans les deux sens ; le verdict naît de la
+    #: comparaison des identités, qui rend `dropped` et `excluded`.
     fields_out: int = 0
 
-    #: Identifiants présents à l'entrée et absents de la sortie, nommés.
-    #: « Il manque quelque chose » ne permet aucun arbitrage ; la liste, si.
+    #: Les **pertes** : identités présentes à l'entrée, ni servies ni écartées
+    #: par une règle, et ce qu'une grandeur servie a perdu en route —
+    #: `<bande>:clipped`, `<bande>:scale` pour un raster. « Il manque quelque
+    #: chose » ne permet aucun arbitrage ; la liste, si.
     dropped: tuple[str, ...] = ()
+
+    #: Ce que X10 a **décidé** d'écarter, avec la règle qui le décide. Ne
+    #: dégrade pas le verdict : la sortie permet de le reconstituer, ou X10 ne
+    #: le sert pas. Voir `Verdict`.
+    excluded: tuple[Exclusion, ...] = ()
 
     #: **Référence** au contrat, jamais le contrat. Voir le module.
     contract: str | None = None
@@ -166,8 +183,9 @@ class GranuleReport(BaseModel):
 
     #: Les mesures de plausibilité des sorties, en drapeaux QARTOD. **Un
     #: autre axe que `verdict`** : `verdict` dit si tout ce qui est entré est
-    #: ressorti, la plausibilité si ce qui est ressorti est vraisemblable. Une
-    #: sortie complète peut être suspecte. Vide : non évalué, pas « plausible ».
+    #: ressorti ou a été écarté par une règle, la plausibilité si ce qui est
+    #: ressorti est vraisemblable. Une sortie complète peut être suspecte.
+    #: Vide : non évalué, pas « plausible ».
     plausibility: tuple[QualityMeasurement, ...] = ()
 
     #: Les preuves de ce que la chaîne a fait des valeurs, en résultats EARL :
@@ -260,6 +278,13 @@ class PipelineReport(BaseModel):
     def dropped(self) -> tuple[str, ...]:
         """Tout ce qui manque, dédoublonné et trié — « que n'ai-je pas eu »."""
         return tuple(sorted({code for g in self.granules for code in g.dropped}))
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def excluded(self) -> tuple[Exclusion, ...]:
+        """Tout ce qui a été écarté par une règle, dédoublonné et trié."""
+        uniques = {e for g in self.granules for e in g.excluded}
+        return tuple(sorted(uniques, key=lambda e: (e.name, e.rule)))
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -370,6 +395,8 @@ class PipelineReport(BaseModel):
             lignes.append(f"  cause : {self.acquisition.message}")
         for g in self.granules:
             detail = f" dropped={', '.join(g.dropped)}" if g.dropped else ""
+            if g.excluded:
+                detail += f" excluded={', '.join(f'{e.name} ({e.rule})' for e in g.excluded)}"
             cause = f" [{g.error_type}]" if g.error_type else ""
             lignes.append(
                 f"  {g.source.name} : {g.verdict}{cause}, "

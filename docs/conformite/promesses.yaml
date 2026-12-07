@@ -2,7 +2,7 @@
 # Tenu a la main. La table docs/conformite.md en est ENGENDREE par
 #   X10_CONFORMITE_UPDATE=1 uv run pytest workspace-tests/test_conformite.py
 # Modele : Invariant et Verdict de docs/standards-et-outillage.yaml (EARL).
-revision: 2026-12-07.5
+revision: 2026-12-07.6
 model: 'docs/standards-et-outillage.yaml: Invariant (earl:TestCriterion) and Verdict (earl:Assertion)'
 promises:
 - identifier: PRO-001
@@ -295,6 +295,80 @@ promises:
   enforced_by:
   - packages/x10-connectors/tests/test_netcdf_cf.py::test_le_wkt_voyage_avec_le_fichier_et_gdal_le_relit
   - packages/x10-connectors/tests/test_netcdf_cf.py::test_le_wkt_decrit_la_sphere_sans_lui_preter_d_autorite
+- identifier: PRO-141
+  stage: normalisation
+  family: no_silent_loss
+  statement: Toute variable d'entrée est servie, écartée par une règle nommée — au compte rendu et dans
+    `history` —, ou perdue ; toute perte est nommée dans `dropped`, et seule une perte rend le granule
+    partiel.
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_session_goes.py::test_un_granule_goes_nomme_ses_retraits_et_reste_complet
+  - services/x10-client/tests/test_session_goes.py::test_une_variable_ni_servie_ni_ecartee_rend_le_granule_partiel
+  - services/x10-client/tests/test_session_goes.py::test_une_perte_rend_le_meme_verdict_quel_que_soit_le_format
+  - services/x10-client/tests/test_session.py::test_le_vent_derive_est_un_retrait_nomme_qui_laisse_le_granule_complet
+  - services/x10-client/tests/test_session_raster.py::test_la_perte_d_un_raster_est_nommee_dans_dropped
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_ce_que_ni_la_grille_ni_la_projection_ne_restituent_sort_en_attribut
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_chaque_variable_d_un_granule_est_servie_ou_ecartee_par_une_regle
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_une_variable_que_le_producteur_ajoute_reste_une_perte
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_le_retrait_d_un_nom_standard_hors_tableau_est_nomme
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_chaque_regle_de_retrait_ecrit_une_ligne_history
+- identifier: PRO-142
+  stage: normalisation
+  family: no_silent_loss
+  statement: Le vent dérivé n'est retiré que si u et v le reconstituent dans le même contexte ; sinon
+    il est gardé, et signalé.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_grib2.py::test_le_vent_derive_reconstituable_est_seul_ecartable
+  - packages/x10-connectors/tests/test_grib2.py::test_un_vent_derive_sans_ses_composantes_est_garde
+  - packages/x10-connectors/tests/test_grib2.py::test_un_vent_derive_d_un_autre_traitement_est_garde
+  - packages/x10-connectors/tests/test_grib2.py::test_un_vent_derive_dont_une_composante_manque_par_endroits_est_garde
+  - services/x10-client/tests/test_session.py::test_un_vent_derive_sans_composantes_est_garde_et_signale
+- identifier: PRO-143
+  stage: normalisation
+  family: no_silent_loss
+  statement: La fenêtre de balayage d'un granule est restituée, en bornes CF et en couverture ACDD.
+  sources:
+  - noaa-goes19-abi-l2
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_la_fenetre_de_balayage_est_restituee_en_bornes_cf
+- identifier: PRO-144
+  stage: normalisation
+  family: no_guessing
+  statement: Une échelle déclarée par le seul catalogue ne s'applique pas à un décalage déclaré par le
+    seul fichier ; les comptes sortent sans nom standard.
+  sources:
+  - copernicus-sentinel2-l2a
+  - nasa-hls-l30
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_geotiff.py::test_une_echelle_au_seul_catalogue_et_un_decalage_au_fichier_ne_sont_pas_meles
+  - packages/x10-connectors/tests/test_geotiff.py::test_un_decalage_sans_echelle_ne_fait_pas_une_reflectance
+- identifier: PRO-145
+  stage: plausibility
+  family: no_guessing
+  statement: Deux origines ne se comparent qu'au même instant, et une tolérance fournie s'applique telle
+    quelle ; le produit n'est comparé que là où la source l'identifie (Sentinel-2).
+  sources:
+  - imagery
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_crosscheck.py::test_deux_dates_differentes_sont_une_rupture_nommee
+  - packages/x10-connectors/tests/test_crosscheck.py::test_une_date_d_un_seul_cote_est_une_rupture
+  - packages/x10-connectors/tests/test_crosscheck.py::test_deux_produits_differents_sont_une_rupture
+  - packages/x10-connectors/tests/test_crosscheck.py::test_la_tolerance_de_l_appelant_s_applique_telle_quelle
+  - services/x10-client/tests/test_session_raster.py::test_la_confrontation_de_deux_prises_de_vue_de_dates_differentes_rompt
 - identifier: PRO-053
   stage: report
   family: usable_output
@@ -525,11 +599,14 @@ promises:
 - identifier: PRO-065
   stage: plausibility
   family: no_silent_loss
-  statement: Le fichier écrit, relu, porte exactement les valeurs et les coordonnées attendues.
+  statement: Le fichier écrit, relu, porte exactement les valeurs, les coordonnées et les bornes de temps
+    attendues.
   sources: *id001
   scope: functional
   mode: automatic
   enforced_by:
+  - packages/x10-connectors/tests/test_plausibility.py::test_des_bornes_de_temps_decalees_echouent
+  - packages/x10-connectors/tests/test_plausibility.py::test_des_bornes_de_temps_relues_identiques_passent
   - packages/x10-connectors/tests/test_plausibility.py::test_un_fichier_relu_identique_passe
   - packages/x10-connectors/tests/test_plausibility.py::test_un_fichier_altere_echoue_et_compte_les_ecarts
   - packages/x10-connectors/tests/test_plausibility.py::test_un_entier_avec_valeur_de_remplissage_se_relit_identique

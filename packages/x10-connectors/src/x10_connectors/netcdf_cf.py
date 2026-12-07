@@ -31,7 +31,7 @@ import contextlib
 import functools
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -50,7 +50,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
     import xarray as xr
 
-    from x10_models import Retrieval
+    from x10_models import Exclusion, Retrieval
 
 _log = connector_logger(__name__)
 
@@ -342,6 +342,10 @@ def convert_units(dataset: xr.Dataset, *, strict: bool = True) -> xr.Dataset:
     out = dataset.copy()
     for name, var in out.data_vars.items():
         origin = var.attrs.get("units")
+        if origin is None and ("flag_values" in var.attrs or "flag_masks" in var.attrs):
+            # **Un drapeau n'a pas d'unité, et ce n'est pas un défaut** (CF §3.5) :
+            # retirer son nom standard le privait de `status_flag` sur GOES.
+            continue
         try:
             traduite = udunits(origin)
         except UnconvertibleUnitError:
@@ -911,7 +915,7 @@ def _outillage() -> str:
     return ", ".join(pieces)
 
 
-def _history_line(precedente: str | None, *lines: str, source_format: str = "GRIB2") -> str:
+def _history_line(precedente: str | None, *lines: str) -> str:
     """Journal d'audit cumulatif, au format que CF recommande.
 
     CF demande « an audit trail for modifications to the original data », et
@@ -919,9 +923,7 @@ def _history_line(precedente: str | None, *lines: str, source_format: str = "GRI
     **ajoutent** la leur ; les nouvelles lignes vont donc **à la fin**, dans
     l'ordre chronologique, et une trace antérieure est préservée.
     """
-    horodatage = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
-    nouvelles = [*lines, f"{horodatage} : converted from {source_format} by {AGENT}"]
-    return "\n".join([precedente, *nouvelles] if precedente else nouvelles)
+    return "\n".join([precedente, *lines] if precedente else list(lines))
 
 
 def global_attributes(
@@ -932,12 +934,19 @@ def global_attributes(
     source: str | None = None,
     references: str | None = None,
     source_format: str = "GRIB2",
+    exclusions: Sequence[Exclusion] = (),
 ) -> dict[str, str]:
     """Attributs globaux à poser : les six de CF, plus les droits.
 
     `source_format` nomme le format **d'entrée** dans `history` : le GRIB2
     n'est plus le seul depuis l'imagerie, et une trace d'audit qui écrirait
     « converted from GRIB2 » sous un GeoTIFF serait fausse.
+
+    `exclusions` ajoute **une ligne `history` par règle de retrait**. CF n'a
+    aucun attribut structuré pour dire qu'une variable a été retirée ;
+    `history`, « an audit trail for modifications to the original data », est
+    le seul emplacement que la norme prévoit. Le compte rendu porte la forme
+    structurée, pour la machine.
 
     Sans `retrieval`, ni `license` ni `source` ne sont produits : **l'absence
     de provenance doit se voir dans le fichier**, et non être comblée par une
@@ -954,6 +963,10 @@ def global_attributes(
             f"from {retrieval.origin} by {retrieval.agent}"
         )
 
+    # **Dans l'ordre où les étapes ont lieu** : acquérir, convertir le format
+    # d'entrée, normaliser, puis écarter ce que la normalisation écarte.
+    acquisitions.append(f"{_maintenant()} : converted from {source_format} by {AGENT}")
+
     # **La trace de notre propre outillage**, sans laquelle une divergence
     # future est inattribuable. `GRIB_tablesVersion` dit la version des tables
     # du producteur ; rien ne disait la nôtre. Deux fichiers écrits depuis le
@@ -961,12 +974,17 @@ def global_attributes(
     # différents — c'est arrivé le 22/10/2026 — et le lecteur doit pouvoir
     # dire lequel de nous ou du producteur a bougé.
     acquisitions.append(f"{_maintenant()} : normalised by {AGENT} ({_outillage()})")
+    par_regle: dict[str, list[str]] = {}
+    for exclusion in exclusions:
+        par_regle.setdefault(str(exclusion.rule), []).append(exclusion.name)
+    acquisitions += [
+        f"{_maintenant()} : excluded {', '.join(sorted(noms))} (rule {regle}) by {AGENT}"
+        for regle, noms in sorted(par_regle.items())
+    ]
 
     attrs: dict[str, str] = {
         "Conventions": CONVENTIONS,
-        "history": _history_line(
-            dataset.attrs.get("history"), *acquisitions, source_format=source_format
-        ),
+        "history": _history_line(dataset.attrs.get("history"), *acquisitions),
     }
     if institution := dataset.attrs.get("institution"):
         attrs["institution"] = str(institution)
@@ -1077,6 +1095,7 @@ def write_netcdf(
     strict_units: bool = True,
     compress: int = COMPRESSION,
     source_format: str = "GRIB2",
+    exclusions: Sequence[Exclusion] = (),
 ) -> Path:
     """Écrit un jeu décodé en NetCDF, avec ses attributs CF et sa licence.
 
@@ -1101,6 +1120,7 @@ def write_netcdf(
             source=source,
             references=references,
             source_format=source_format,
+            exclusions=exclusions,
         ),
     }
     methodes = cell_methods(prepare)
