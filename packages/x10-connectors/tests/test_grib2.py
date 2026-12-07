@@ -30,6 +30,7 @@ from x10_connectors.grib2 import (
     WITHOUT_CF_NAME,
     apply_cf_names,
     denotes_a_rate,
+    derived_wind,
     drop_derived_wind,
     normalise,
     open_granule,
@@ -242,6 +243,46 @@ def test_la_direction_se_reconstitue_sauf_par_vent_faible(tmp_path):
     faible = force < 0.5
     if faible.any():
         assert np.max(ecart[faible]) >= np.max(ecart[etabli])
+
+
+def test_le_vent_derive_reconstituable_est_seul_ecartable(tmp_path):
+    """Les composantes sont là, au même niveau et aux mêmes échéances."""
+    ecartables, gardes = derived_wind(_jeu_vent(tmp_path, steps=(0, 1)))
+    assert sorted(ecartables) == ["wdir", "ws"]
+    assert gardes == ()
+
+
+def test_un_vent_derive_sans_ses_composantes_est_garde(tmp_path):
+    """L'écarter serait une perte : rien dans la sortie ne le reconstituerait."""
+    fichier = granule(tmp_path / "ff.grib2", [Field(category=2, number=1, values=np.full(N, 5.0))])
+    jeu = drop_derived_wind(open_granule(fichier)[0])
+    assert [triplet(v) for v in jeu.data_vars.values()] == [(0, 2, 1)]
+
+
+def test_un_vent_derive_d_un_autre_traitement_est_garde(tmp_path):
+    """Une force maximale ne se recalcule pas de composantes instantanées."""
+    champs = [
+        Field(category=2, number=2, values=np.full(N, 3.0)),
+        Field(category=2, number=3, values=np.full(N, 4.0)),
+        Field(category=2, number=1, accumulation=1, statistic=2, values=np.full(N, 9.0)),
+    ]
+    jeux = open_granule(granule(tmp_path / "max.grib2", champs))
+    gardes = {nom for jeu in jeux for nom in derived_wind(jeu)[1]}
+    ecartables = {nom for jeu in jeux for nom in derived_wind(jeu)[0]}
+    assert ecartables == set()
+    assert len(gardes) == 1
+
+
+def test_un_vent_derive_dont_une_composante_manque_par_endroits_est_garde(tmp_path):
+    """Partout où la force est valide, u et v doivent l'être aussi."""
+    champs = [
+        Field(category=2, number=2, missing=3, values=np.full(N, 3.0)),
+        Field(category=2, number=3, values=np.full(N, 4.0)),
+        Field(category=2, number=1, values=np.full(N, 5.0)),
+    ]
+    ecartables, gardes = derived_wind(open_granule(granule(tmp_path / "trou.grib2", champs))[0])
+    assert ecartables == ()
+    assert gardes == ("ws",)
 
 
 def test_ecarter_le_vent_derive_allege_sans_rien_perdre(tmp_path):
