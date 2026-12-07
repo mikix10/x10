@@ -243,3 +243,117 @@ def test_les_coordonnees_sont_des_angles_et_le_drapeau_reste_entier(gabarit: Pat
     assert jeu["x"].attrs["standard_name"] == "projection_x_angular_coordinate"
     assert jeu["x"].attrs["units"] == "rad"
     assert jeu["DQF"].dtype.kind == "i"
+
+
+# --- Ce que devient chaque variable d'un granule ---------------------------------
+
+#: Les variables relevées le 07/12/2026 sur un granule réel du canal 13, hors
+#: celles que `_fichier_abi` écrit déjà.
+VARIABLES_RELEVEES = (
+    "y_image_bounds",
+    "x_image_bounds",
+    "nominal_satellite_subpoint_lat",
+    "nominal_satellite_subpoint_lon",
+    "nominal_satellite_height",
+    "geospatial_lat_lon_extent",
+    "total_number_of_points",
+    "valid_pixel_count",
+    "outlier_pixel_count",
+    "min_brightness_temperature",
+    "max_brightness_temperature",
+    "mean_brightness_temperature",
+    "std_dev_brightness_temperature",
+    "planck_fk1",
+    "planck_fk2",
+    "planck_bc1",
+    "planck_bc2",
+    "algorithm_dynamic_input_data_container",
+    "percent_uncorrectable_GRB_errors",
+    "percent_uncorrectable_L0_errors",
+    "earth_sun_distance_anomaly_in_AU",
+    "processing_parm_version_container",
+    "algorithm_product_version_container",
+    "esun",
+    "kappa0",
+    "focal_plane_temperature_threshold_exceeded_count",
+    "maximum_focal_plane_temperature",
+    "focal_plane_temperature_threshold_increasing",
+    "focal_plane_temperature_threshold_decreasing",
+    "channel_integration_time",
+    "channel_gain_field",
+    "y_image",
+    "x_image",
+)
+
+
+def _fichier_abi_complet(chemin: Path, *, en_plus: tuple[str, ...] = ()) -> Path:
+    """Le granule synthétique, avec toutes les variables du fichier réel, et `en_plus`."""
+    minimal = _fichier_abi(chemin.with_name("minimal.nc"))
+    with xr.open_dataset(minimal) as brut:
+        brut.load()
+    for nom in (*VARIABLES_RELEVEES, *en_plus):
+        brut[nom] = xr.DataArray(np.float32(1.0))
+    debut, fin = (
+        np.datetime64("2026-11-30T12:01:17", "ns"),
+        np.datetime64("2026-11-30T12:03:56", "ns"),
+    )
+    brut["time_bounds"] = xr.DataArray(np.array([debut, fin]), dims=("number_of_time_bounds",))
+    brut["t"].attrs["bounds"] = "time_bounds"
+    epoque = {"units": "seconds since 2000-01-01 12:00:00", "dtype": "float64"}
+    brut["t"].encoding.update(epoque)
+    brut["time_bounds"].encoding.update(epoque)
+    brut["band_wavelength"] = xr.DataArray(
+        np.array([10.33], dtype="float32"), dims=("band",), attrs={"units": "um"}
+    )
+    brut.attrs["time_coverage_start"] = "2026-11-30T12:01:17.7Z"
+    brut.attrs["time_coverage_end"] = "2026-11-30T12:03:56.2Z"
+    brut.to_netcdf(chemin, engine="netcdf4")
+    return chemin
+
+
+def test_la_fenetre_de_balayage_est_restituee_en_bornes_cf(tmp_path: Path) -> None:
+    """CF §7.1 admet des bornes sur une coordonnée scalaire ; ACDD a la couverture."""
+    jeu = noaa_goes.open_granule(_fichier_abi_complet(tmp_path / CLE.rsplit("/", 1)[-1]))
+    assert jeu["time"].attrs["bounds"] == "time_bnds"
+    assert jeu["time_bnds"].dims == ("bnds",)
+    assert str(jeu["time_bnds"].values[0]).startswith("2026-11-30T12:01:17")
+    assert str(jeu["time_bnds"].values[1]).startswith("2026-11-30T12:03:56")
+    assert jeu.attrs["time_coverage_start"] == "2026-11-30T12:01:17.7Z"
+    assert jeu.attrs["time_coverage_end"] == "2026-11-30T12:03:56.2Z"
+    assert float(jeu["radiation_wavelength"]) == pytest.approx(10.33e-6)
+
+
+def test_chaque_variable_d_un_granule_est_servie_ou_ecartee_par_une_regle(
+    tmp_path: Path,
+) -> None:
+    """Le relevé du granule réel : rien ne reste sans destin, donc rien n'est perdu."""
+    chemin = _fichier_abi_complet(tmp_path / CLE.rsplit("/", 1)[-1])
+    entree, servi, ecarte = noaa_goes.account(chemin, noaa_goes.open_granule(chemin))
+    assert entree - servi - {e.name for e in ecarte} == set()
+    regles = {e.name: str(e.rule) for e in ecarte}
+    assert regles["kappa0"] == "outside_served_quantities"
+    assert regles["mean_brightness_temperature"] == "recomputable_statistic"
+    assert regles["x_image_bounds"] == "recomputable_from_grid"
+    assert {"CMI", "DQF", "t", "time_bounds", "band_wavelength"} <= servi
+
+
+def test_une_variable_que_le_producteur_ajoute_reste_une_perte(tmp_path: Path) -> None:
+    """Ni servie ni écartée : l'appelant la nomme, au lieu qu'elle disparaisse."""
+    chemin = _fichier_abi_complet(tmp_path / CLE.rsplit("/", 1)[-1], en_plus=("new_variable",))
+    entree, servi, ecarte = noaa_goes.account(chemin, noaa_goes.open_granule(chemin))
+    assert entree - servi - {e.name for e in ecarte} == {"new_variable"}
+
+
+def test_le_retrait_d_un_nom_standard_hors_tableau_est_nomme(tmp_path: Path) -> None:
+    """X10-DIV-0028, au compte rendu comme dans le fichier."""
+    chemin = _fichier_abi(tmp_path / CLE.rsplit("/", 1)[-1].replace("C13", "C02"))
+    with xr.open_dataset(chemin) as brut:
+        brut.load()
+    brut["CMI"].attrs["standard_name"] = "toa_lambertian_equivalent_albedo"
+    reecrit = tmp_path / "reecrit" / chemin.name
+    reecrit.parent.mkdir()
+    brut.to_netcdf(reecrit, engine="netcdf4")
+    _, _, ecarte = noaa_goes.account(reecrit, noaa_goes.open_granule(reecrit))
+    assert [(e.name, str(e.rule)) for e in ecarte] == [
+        ("CMI:standard_name", "not_in_cf_standard_name_table")
+    ]

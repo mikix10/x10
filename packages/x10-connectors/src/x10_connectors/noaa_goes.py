@@ -34,9 +34,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 from urllib.request import Request, build_opener
 
-from x10_models import Retrieval
+from x10_models import Exclusion, ExclusionRule, Retrieval
 
 from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
+from .netcdf_cf import BOUNDS_SUFFIX, CRS_VARIABLE, TIME_ENCODING
 from .observability import (
     connector_logger,
     failure_fields,
@@ -95,6 +96,84 @@ _KEY = re.compile(r"<(?:Key|Name)>([^<]+)</(?:Key|Name)>")
 
 #: Canaux réfléchis (1 à 6) et émis (7 à 16) : deux grandeurs physiques.
 REFLECTIVE_CHANNELS = range(1, 7)
+
+#: **Ce que devient chaque variable d'un granule**, en deux tables fermées.
+#: Mesuré le 07/12/2026 sur les canaux 2 et 13 : 41 variables, coordonnées
+#: comprises. Une variable absente des deux tables n'est ni servie ni écartée :
+#: c'est une **perte**, nommée au compte rendu, et non un oubli silencieux.
+#:
+#: Variables **servies**, sous le nom qu'elles prennent en sortie. `CMI` et
+#: `band_id` sortent sous le nom du canal, résolu à l'ouverture.
+CARRIED: dict[str, str] = {
+    "CMI": "",
+    "band_id": "",
+    "DQF": "DQF",
+    "x": "x",
+    "y": "y",
+    "t": "time",
+    "time_bounds": f"time{BOUNDS_SUFFIX}",
+    "band_wavelength": "radiation_wavelength",
+    "goes_imager_projection": CRS_VARIABLE,
+}
+
+#: Variables **écartées**, chacune par sa règle. Le verdict juge les grandeurs
+#: servies (décision du 07/12/2026) : un coefficient d'étalonnage que la
+#: sortie ne permet pas de recalculer est un retrait de périmètre, pas une
+#: perte.
+EXCLUDED: dict[str, ExclusionRule] = {
+    **dict.fromkeys(
+        (
+            "valid_pixel_count",
+            "outlier_pixel_count",
+            "total_number_of_points",
+            "min_reflectance_factor",
+            "max_reflectance_factor",
+            "mean_reflectance_factor",
+            "std_dev_reflectance_factor",
+            "min_brightness_temperature",
+            "max_brightness_temperature",
+            "mean_brightness_temperature",
+            "std_dev_brightness_temperature",
+        ),
+        ExclusionRule.RECOMPUTABLE_STATISTIC,
+    ),
+    **dict.fromkeys(
+        (
+            "x_image",
+            "y_image",
+            "x_image_bounds",
+            "y_image_bounds",
+            "geospatial_lat_lon_extent",
+            "nominal_satellite_subpoint_lat",
+            "nominal_satellite_subpoint_lon",
+            "nominal_satellite_height",
+        ),
+        ExclusionRule.RECOMPUTABLE_FROM_GRID,
+    ),
+    **dict.fromkeys(
+        (
+            "esun",
+            "kappa0",
+            "planck_fk1",
+            "planck_fk2",
+            "planck_bc1",
+            "planck_bc2",
+            "earth_sun_distance_anomaly_in_AU",
+            "algorithm_dynamic_input_data_container",
+            "processing_parm_version_container",
+            "algorithm_product_version_container",
+            "percent_uncorrectable_GRB_errors",
+            "percent_uncorrectable_L0_errors",
+            "focal_plane_temperature_threshold_exceeded_count",
+            "maximum_focal_plane_temperature",
+            "focal_plane_temperature_threshold_increasing",
+            "focal_plane_temperature_threshold_decreasing",
+            "channel_integration_time",
+            "channel_gain_field",
+        ),
+        ExclusionRule.OUTSIDE_SERVED_QUANTITIES,
+    ),
+}
 
 
 class NoaaGoesError(RuntimeError):
@@ -290,7 +369,6 @@ def open_granule(path: Path) -> xr.Dataset:
     import xarray as xr
 
     from .geotiff import CF_IMAGERY, cf_attrs
-    from .netcdf_cf import CRS_VARIABLE
 
     with xr.open_dataset(path, mask_and_scale=True) as brut:
         brut.load()
@@ -304,8 +382,7 @@ def open_granule(path: Path) -> xr.Dataset:
         raise NoaaGoesError(f"{path.name}: expected a geostationary grid mapping.")
     nom_standard = str(cmi.attrs.get("standard_name", ""))
 
-    canal = int(brut["band_id"].values.ravel()[0]) if "band_id" in brut else None
-    nom = f"C{canal:02d}" if canal is not None else "CMI"
+    nom = _channel_name(brut)
     attrs_cmi: dict[str, object] = {
         "long_name": str(cmi.attrs.get("long_name", "")),
         "grid_mapping": CRS_VARIABLE,
@@ -367,6 +444,27 @@ def open_granule(path: Path) -> xr.Dataset:
             "time": xr.Variable((), brut["t"].values, attrs=cf_attrs("time")),
         },
     )
+    # **La fenêtre de balayage est restituée, pas déclarée perdue** : CF admet
+    # des bornes sur une coordonnée scalaire (§7.1, une seule dimension, celle
+    # des sommets), et ACDD a deux attributs pour la couverture temporelle.
+    # L'instant seul ne disait plus qu'un balayage dure plusieurs minutes.
+    if "time_bounds" in brut:
+        bornes = f"time{BOUNDS_SUFFIX}"
+        jeu[bornes] = xr.Variable(("bnds",), brut["time_bounds"].values.ravel())
+        jeu["time"].attrs["bounds"] = bornes
+        echelle = {k: v for k, v in brut["t"].encoding.items() if k in TIME_ENCODING}
+        jeu["time"].encoding.update(echelle)
+        jeu[bornes].encoding.update(echelle)
+    if "band_wavelength" in brut:
+        onde = brut["band_wavelength"]
+        if str(onde.attrs.get("units", "")) == "um":
+            jeu.coords["radiation_wavelength"] = xr.Variable(
+                (),
+                # Le producteur écrit deux décimales en `float32` : sans arrondi,
+                # 0,64 µm sortirait en 0,6399999856 µm.
+                float(f"{float(onde.values.ravel()[0]):.6g}") * 1e-6,
+                attrs=cf_attrs("radiation_wavelength"),
+            )
     jeu[CRS_VARIABLE] = xr.DataArray(
         0, attrs={k: projection.attrs[k] for k in cles_projection if k in projection.attrs}
     )
@@ -379,6 +477,9 @@ def open_granule(path: Path) -> xr.Dataset:
         "x10_dataset_name": str(globaux.get("dataset_name", path.name)),
         "x10_date_created": str(globaux.get("date_created", "")),
     }
+    for cle in ("time_coverage_start", "time_coverage_end"):
+        if (valeur := globaux.get(cle)) is not None:
+            jeu.attrs[cle] = str(valeur)
     # La mention d'origine, gardée lisible et **non reprise** comme licence :
     # X10-DIV-0027.
     if (mention := globaux.get("license")) is not None:
@@ -386,9 +487,45 @@ def open_granule(path: Path) -> xr.Dataset:
     return jeu
 
 
+def _channel_name(brut: xr.Dataset) -> str:
+    """Le nom de la grandeur en sortie : le canal, ou `CMI` à défaut."""
+    canal = int(brut["band_id"].values.ravel()[0]) if "band_id" in brut else None
+    return f"C{canal:02d}" if canal is not None else "CMI"
+
+
+def account(
+    path: Path, dataset: xr.Dataset
+) -> tuple[frozenset[str], frozenset[str], tuple[Exclusion, ...]]:
+    """Ce qui est entré, ce qui est servi, ce qui est écarté : `(entrée, servi, écarté)`.
+
+    L'entrée est l'inventaire des variables du fichier, coordonnées
+    comprises. Une variable est **servie** si son nom de sortie se trouve dans
+    `dataset` — vérifié, pas supposé —, **écartée** si `EXCLUDED` lui donne une
+    règle. Ce qui reste est une perte, que l'appelant nomme.
+
+    Le retrait d'un nom standard hors du tableau CF (X10-DIV-0028) s'y ajoute :
+    la grandeur sort, sans le nom du producteur, qui reste lisible à côté.
+    """
+    import xarray as xr
+
+    with xr.open_dataset(path, decode_cf=False) as brut:
+        entree = frozenset(str(n) for n in brut.variables)
+        canal = _channel_name(brut)
+    presents = {str(n) for n in dataset.variables}
+    servi = frozenset(n for n in entree if n in CARRIED and (CARRIED[n] or canal) in presents)
+    ecarte = [Exclusion(name=n, rule=EXCLUDED[n]) for n in sorted(entree) if n in EXCLUDED]
+    if canal in dataset and "x10_source_standard_name" in dataset[canal].attrs:
+        ecarte.append(
+            Exclusion(name="CMI:standard_name", rule=ExclusionRule.NOT_IN_CF_STANDARD_NAME_TABLE)
+        )
+    return entree, servi, tuple(ecarte)
+
+
 __all__ = [
+    "CARRIED",
     "DATASET",
     "DEFAULT_MAX_BYTES",
+    "EXCLUDED",
     "HDF5_MAGIC",
     "LISTINGS",
     "MAX_LISTING_BYTES",
@@ -404,6 +541,7 @@ __all__ = [
     "NoaaGoesError",
     "Transport",
     "TransportHttp",
+    "account",
     "is_granule",
     "open_granule",
 ]
