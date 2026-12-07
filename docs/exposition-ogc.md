@@ -287,8 +287,26 @@ description de la collection (« Forecast reference time »).
 |---|---|
 | réseaux passés | non servis : la classe *Instances* d'EDR reste à 404 |
 | identité d'une livraison passée | au journal : collection, réseau, empreinte du fichier |
-| publication pendant que le serveur tourne | servie, décrite avec le réseau précédent jusqu'au redémarrage |
+| collection que plus rien ne renouvelle | retirée du dossier servi au-delà de la rétention, et nommée au compte rendu (`retired`) |
 | Records | décrit le catalogue, pas les sorties : le réseau n'y figure pas |
+
+**Écart : le serveur se configure à son démarrage, et seulement là.**
+Mesuré le 07/12/2026 sous Windows, pygeoapi 0.24, en processus :
+
+- **un réseau qui remplace le fichier d'une collection** est servi dès la
+  requête suivante — valeurs du nouveau fichier —, mais la description
+  garde le réseau du démarrage, comme l'étendue temporelle et l'emprise
+  qui bornent `..` et `*` ;
+- **un produit nouveau** n'est pas servi : 404 jusqu'au redémarrage ;
+- **une collection retirée** disparaît de la liste, et ses requêtes rendent
+  500 jusqu'au redémarrage ;
+- **sous Windows, un fichier que le serveur tient ouvert** au moment de la
+  bascule en refuse le remplacement : la sortie est retenue (`withheld`), le
+  réseau précédent reste servi, et rien ne reste dans le dossier servi. Sans
+  requête en cours, le remplacement a réussi.
+
+Un redémarrage après chaque publication donne une description juste ; le
+décider relève du déploiement.
 
 ## Ce qui n'est pas tranché ici
 

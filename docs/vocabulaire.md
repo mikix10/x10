@@ -199,9 +199,10 @@ Trois notions, que notre premier modèle confondait en un champ.
 | `selection["run"]` | CF `forecast_reference_time` | le réseau **effectivement pris**, résolu une fois par origine pour l'IFS |
 | `selection["requested_date"]`, `["requested_time"]` | — | ce qui a été demandé ; `null` laisse le réseau au résolveur |
 | `selection["sent"]` | paramètres de l'`Activity` PROV | la requête **effectivement envoyée** au client ECMWF, date et heure explicites |
-| `selection["completeness_reference"]` | — | par paquet Météo-France, le réseau contre lequel la complétude a été jugée — le même cycle la veille, à défaut le plus récent antérieur ; `null` : aucun |
-| `Publication` | `dcat:Distribution` d'une livraison | une sortie et ce que le dossier servi en a fait : `collection`, réseau, empreinte, `published` ou `withheld` |
-| `expired` | — | fichiers de réseaux antérieurs retirés de la destination, la rétention écoulée. **Pas une perte** : rien de ce que l'exécution a produit n'y figure |
+| `selection["completeness_reference"]` | — | par paquet Météo-France, le réseau contre lequel la complétude a été jugée — le même cycle, la veille ou avant ; `null` : aucun, le réseau n'est pas jugé et n'est pas publié |
+| `Publication` | `dcat:Distribution` d'une livraison | une sortie et ce que le dossier servi en a fait : `collection`, réseau, empreinte, `published`, `withheld` — retenue —, ou `retired` — retirée, que plus rien ne la renouvelait |
+| `cleanup_failures` | — | ce que la publication ou la rétention n'a pas pu faire ; ne dégrade pas le verdict |
+| `expired` | — | fichiers de réseaux antérieurs retirés de la destination, la rétention écoulée. **Pas une perte** : rien de ce que l'exécution a produit n'y figure ; une collection retirée du dossier servi est une `Publication` `retired` |
 
 **Nous sommes plus structurés qu'INSPIRE sur ce point.** GeoDCAT-AP ramène `LI_Lineage` à `dct:provenance`, c'est-à-dire un **énoncé en texte libre**. Produire cet énoncé depuis notre structure est trivial ; l'inverse serait impossible.
 
@@ -242,7 +243,7 @@ réellement, mesuré, et non ce que la norme permet.
 |---|---|---|---|
 | produit de prévision : la source, puis le nom de la sortie sans son réseau | `collection` | identifiant stable d'un réseau à l'autre, dans le dossier publié (`X10_PUBLISH`) ; il ne sert que le **dernier réseau complet** | réseaux passés non servis ; leur identité est au journal |
 | hypercube d'un granule GRIB | — (une collection par hypercube) | nommé par ce qu'il porte : type et niveau, traitement, variables — `heightAboveGround2-instant__r2-t2m` ; le rang `__00` est retiré | — |
-| réseau servi | description de la collection | « Forecast reference time: … », lu dans le fichier | décrit au démarrage du serveur |
+| réseau servi | description de la collection | « Forecast reference time: … », lu dans le fichier | décrit au démarrage du serveur : voir [exposition-ogc](exposition-ogc.md) |
 
 **Révision du 07/12/2026 : « le concédant (`creator_name`) » est contesté.** ACDD définit `creator_name` comme le nom du créateur de la donnée, pas de son concédant ; les deux coïncident souvent, pas sur une source republiée. Le nom d'attribut est maintenu en l'état.
 

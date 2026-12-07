@@ -403,18 +403,21 @@ promises:
 - identifier: PRO-163
   stage: acquisition
   family: no_silent_loss
-  statement: Sans tranche nommée, seul un réseau qui porte les tranches de sa référence — le même cycle
-    la veille — est retenu ; un réseau imposé incomplet est refusé en nommant les tranches manquantes.
+  statement: Sans tranche nommée, un réseau n'est jugé complet que s'il porte les tranches d'un réseau du
+    même cycle, la veille ou avant ; sans tel réseau, il n'est pas jugé, et n'est pas publié. Un réseau
+    imposé incomplet est refusé en nommant les tranches manquantes.
   sources:
   - meteofrance-pnt-opendata
   scope: functional
   mode: automatic
   enforced_by:
   - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_sans_tranche_nommee_un_reseau_en_production_n_est_pas_retenu
-  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_la_reference_est_le_meme_cycle_la_veille
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_la_reference_est_le_meme_cycle_et_jamais_un_autre
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_sans_reference_du_meme_cycle_le_reseau_n_est_pas_juge
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_un_reseau_juge_complet_passe_avant_un_reseau_plus_recent_non_juge
   - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_un_reseau_impose_incomplet_est_refuse_en_nommant_les_tranches_manquantes
-  note: Le plus ancien réseau listé n'a pas de référence ; il est jugé sur ses paquets, et le lignage
-    le dit (`completeness_reference` à `null`).
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_un_prefixe_qui_n_est_pas_un_reseau_est_ignore
+  - services/x10-client/tests/test_session_publication.py::test_un_reseau_sans_reference_du_meme_cycle_n_est_pas_publie
 - identifier: PRO-164
   stage: normalisation
   family: usable_output
@@ -444,6 +447,12 @@ promises:
   - services/x10-client/tests/test_session_publication.py::test_un_reseau_partiel_ne_remplace_pas_un_reseau_complet
   - services/x10-client/tests/test_session_publication.py::test_un_reseau_plus_ancien_ne_remplace_pas_le_plus_recent
   - services/x10-client/tests/test_session_publication.py::test_un_dossier_servi_qui_contient_la_destination_est_refuse
+  - services/x10-client/tests/test_session_publication.py::test_un_renommage_refuse_retient_la_sortie_sans_residu
+  - services/x10-client/tests/test_session_publication.py::test_un_reseau_publie_pendant_la_copie_n_est_pas_ecrase
+  - services/x10-client/tests/test_session_publication.py::test_une_sortie_illisible_est_retenue_sans_faire_echouer_l_execution
+  - packages/x10-connectors/tests/test_base_atomic_write.py::test_un_renommage_refuse_ne_laisse_pas_de_provisoire
+  note: La bascule n'est pas tout-ou-rien sur une exécution, et deux exécutions concurrentes d'un même
+    produit ne sont sérialisées que par une relecture du réseau servi avant le renommage.
 - identifier: PRO-166
   stage: exposure
   family: usable_output
@@ -455,8 +464,7 @@ promises:
   enforced_by:
   - services/x10-api/tests/test_collection.py::test_le_reseau_de_prevision_vient_du_fichier
   - services/x10-api/tests/test_pygeoapi_config.py::test_la_description_dit_le_reseau_servi
-  note: "Écart : le serveur décrit ses collections au démarrage ; une publication pendant qu'il tourne
-    est servie, décrite avec le réseau précédent jusqu'au redémarrage."
+  note: "Écart : le serveur décrit ses collections au démarrage (`exposition-ogc.md`)."
 - identifier: PRO-167
   stage: report
   family: no_silent_loss
@@ -482,6 +490,21 @@ promises:
   - services/x10-client/tests/test_session_publication.py::test_les_reseaux_anterieurs_a_la_retention_quittent_la_destination
   - services/x10-client/tests/test_session_publication.py::test_sans_dossier_servi_rien_n_est_publie_ni_retire
   - services/x10-client/tests/test_session_publication.py::test_la_retention_se_configure_et_refuse_zero
+  - services/x10-client/tests/test_session_publication.py::test_une_retention_illisible_est_refusee_en_la_nommant
+  - services/x10-client/tests/test_session_publication.py::test_un_echec_de_la_retention_est_inscrit_sans_faire_echouer_l_execution
+- identifier: PRO-169
+  stage: exposure
+  family: usable_output
+  statement: Une collection publiée que plus aucune exécution ne renouvelle au-delà de la rétention quitte
+    le dossier servi, et le compte rendu la nomme ; seuls les fichiers que X10 a publiés pour la source
+    sont touchés.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_session_publication.py::test_une_collection_que_plus_rien_ne_renouvelle_est_retiree
 - identifier: PRO-053
   stage: report
   family: usable_output
