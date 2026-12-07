@@ -23,6 +23,7 @@ pouvoir être traité sans acquisition du tout.
 
 from __future__ import annotations
 
+import functools
 import time
 import uuid
 from collections.abc import Callable, Mapping
@@ -40,10 +41,18 @@ from x10_connectors import (
     grib2,
     netcdf_cf,
     noaa_goes,
+    plausibility,
 )
 from x10_connectors.contract import Divergence, Divergences, output_contract
 from x10_connectors.stac import StacRequest
-from x10_models import Retrieval
+from x10_models import (
+    ConversionAssertion,
+    EarlOutcome,
+    PlausibilityTable,
+    QartodFlag,
+    QualityMeasurement,
+    Retrieval,
+)
 from x10_storage import StorageAdapter
 
 from . import journal
@@ -145,6 +154,19 @@ def _classify(error: BaseException) -> ErrorType:
     return ErrorType.OTHER
 
 
+@dataclass
+class _Assessment:
+    """Ce qu'on accumule en jugeant les sorties d'un granule. Interne au processus."""
+
+    measurements: tuple[QualityMeasurement, ...] = ()
+    assertions: tuple[ConversionAssertion, ...] = ()
+    table: PlausibilityTable | None = None
+
+    @property
+    def revision(self) -> str | None:
+        return self.table.revision if self.table else None
+
+
 @dataclass(frozen=True)
 class Session:
     """Une configuration résolue, et les opérations qu'elle permet."""
@@ -154,6 +176,11 @@ class Session:
     #: configuration s'affiche sans risque, et l'objet qui franchit le plus de
     #: frontieres est celui qui ne porte aucun secret.
     credentials: Credentials = field(default_factory=Credentials)
+
+    @functools.cached_property
+    def plausibility_table(self) -> PlausibilityTable:
+        """La table de plausibilité, lue et validée **une fois par session**."""
+        return self.settings.load_plausibility()
 
     @classmethod
     def from_env(cls, environment: dict[str, str] | None = None) -> Session:
@@ -312,8 +339,10 @@ class Session:
 
         outputs: list[Path] = []
         digests: list[str] = []
-        if options.write:
-            for index, dataset in enumerate(normalised):
+        evaluation = _Assessment()
+        for index, dataset in enumerate(normalised):
+            ecrit: Path | None = None
+            if options.write:
                 target = self.settings.destination / f"{source.stem}__{index:02d}.nc"
                 ecrit = netcdf_cf.write_netcdf(
                     dataset,
@@ -328,6 +357,7 @@ class Session:
                 # retour romprait une surface publique pour un besoin qui est
                 # celui de l'appelant.
                 digests.append(base.file_digest(ecrit))
+            self._assess(evaluation, dataset, ecrit, digests[-1] if ecrit else "", options)
 
         return GranuleReport(
             source=source,
@@ -339,6 +369,9 @@ class Session:
             contract=reference,
             verdict=verdict,
             reason=reason,
+            plausibility=evaluation.measurements,
+            conversion=evaluation.assertions,
+            plausibility_table=evaluation.revision,
         )
 
     def _normalise_raster(
@@ -386,6 +419,7 @@ class Session:
         )
         outputs: list[Path] = []
         digests: list[str] = []
+        ecrit: Path | None = None
         if options.write:
             ecrit = netcdf_cf.write_netcdf(
                 dataset,
@@ -397,6 +431,8 @@ class Session:
             )
             outputs.append(ecrit)
             digests.append(base.file_digest(ecrit))
+        evaluation = _Assessment()
+        self._assess(evaluation, dataset, ecrit, digests[-1] if ecrit else "", options)
         grandeurs = [n for n in dataset.data_vars if n != netcdf_cf.CRS_VARIABLE]
         return GranuleReport(
             source=source,
@@ -407,7 +443,91 @@ class Session:
             contract=reference,
             verdict=verdict,
             reason=reason,
+            plausibility=evaluation.measurements,
+            conversion=evaluation.assertions,
+            plausibility_table=evaluation.revision,
         )
+
+    # --- Plausibilité et preuves -----------------------------------------------
+
+    def _assess(
+        self,
+        evaluation: _Assessment,
+        dataset: xr.Dataset,
+        written: Path | None,
+        digest: str,
+        options: NormaliseOptions,
+    ) -> None:
+        """Juge une sortie et prouve ce que la chaîne en a fait.
+
+        **Ce qui est jugé est ce qui a été écrit**, relu : unités UDUNITS,
+        attributs définitifs, et l'empreinte qui désigne le fichier. Sans
+        écriture, le jeu en mémoire, unités réécrites.
+
+        **Un contrôle ne fait jamais échouer un granule.** S'il lève, la
+        mesure le dit en `UNKNOWN` : la donnée, elle, a été écrite et reste
+        bonne à prendre. Le mécanisme est dans `x10_connectors.plausibility`,
+        les valeurs dans la table que désignent les réglages.
+        """
+        if not options.plausibility:
+            return
+        table = self.plausibility_table
+        evaluation.table = table
+        import xarray
+
+        # **Deux axes, deux rattrapages.** Une panne de la preuve d'écriture ne
+        # doit pas se lire comme une donnée non jugée, ni l'inverse : chacune
+        # se dit sur son axe.
+        try:
+            if written is not None:
+                with xarray.open_dataset(written, engine="netcdf4") as relu:
+                    evaluation.measurements += plausibility.domain_consistency(
+                        relu, table, computed_on=digest
+                    )
+                    evaluation.measurements += plausibility.internal_consistency(
+                        relu, table, computed_on=digest
+                    )
+            else:
+                prepare = netcdf_cf.convert_units(dataset, strict=False)
+                evaluation.measurements += plausibility.domain_consistency(prepare, table)
+                evaluation.measurements += plausibility.internal_consistency(prepare, table)
+        except Exception as error:
+            evaluation.measurements += (
+                QualityMeasurement(
+                    criterion="plausibility",
+                    family="domain_consistency",
+                    computed_on=digest,
+                    variable="*",
+                    flag=QartodFlag.UNKNOWN,
+                    reason=f"The checks raised: {self._reportable_text(error)}",
+                ),
+            )
+
+        critere = plausibility.UNIT_IDENTITY
+        try:
+            if written is not None:
+                with xarray.open_dataset(written, engine="netcdf4") as relu:
+                    evaluation.assertions += plausibility.unit_identity(relu, subject=digest)
+                critere = plausibility.WRITE_ROUNDTRIP
+                attendu = netcdf_cf.cf_shape(
+                    netcdf_cf.convert_units(dataset, strict=options.strict_units)
+                )
+                evaluation.assertions += plausibility.write_roundtrip(
+                    attendu, written, subject=digest
+                )
+            else:
+                prepare = netcdf_cf.convert_units(dataset, strict=False)
+                evaluation.assertions += plausibility.unit_identity(prepare)
+        except Exception as error:
+            evaluation.assertions += (
+                ConversionAssertion(
+                    criterion=critere,
+                    subject=digest,
+                    variable="*",
+                    outcome=EarlOutcome.CANT_TELL,
+                    detail=f"The proof raised: {self._reportable_text(error)}",
+                ),
+            )
 
     def normalise(
         self, acquisition: ConnectorResult, *, options: NormaliseOptions | None = None

@@ -24,6 +24,7 @@ from . import (
     nasa_hls,
     netcdf_cf,
     noaa_goes,
+    plausibility,
     stac,
 )
 from .base import (
@@ -115,6 +116,7 @@ __all__ = [
     "netcdf_cf",
     "noaa_goes",
     "output_contract",
+    "plausibility",
     "safe_target",
     "stac",
     "write_netcdf",

@@ -46,6 +46,14 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from x10_connectors import ConnectorResult
+from x10_models import (
+    ConversionAssertion,
+    EarlOutcome,
+    QartodFlag,
+    QualityMeasurement,
+    worst_flag,
+    worst_outcome,
+)
 
 
 class Verdict(StrEnum):
@@ -155,6 +163,19 @@ class GranuleReport(BaseModel):
 
     #: Pourquoi ce verdict, en clair. Vide quand il n'y a rien à dire.
     reason: str = ""
+
+    #: Les mesures de plausibilité des sorties, en drapeaux QARTOD. **Un
+    #: autre axe que `verdict`** : `verdict` dit si tout ce qui est entré est
+    #: ressorti, la plausibilité si ce qui est ressorti est vraisemblable. Une
+    #: sortie complète peut être suspecte. Vide : non évalué, pas « plausible ».
+    plausibility: tuple[QualityMeasurement, ...] = ()
+
+    #: Les preuves de ce que la chaîne a fait des valeurs, en résultats EARL :
+    #: unité réécrite, fichier relu.
+    conversion: tuple[ConversionAssertion, ...] = ()
+
+    #: La révision de la table de plausibilité appliquée.
+    plausibility_table: str | None = None
 
     @model_validator(mode="after")
     def _empreintes_alignees(self) -> GranuleReport:
@@ -294,13 +315,31 @@ class PipelineReport(BaseModel):
         """Champs effectivement écrits, tous granules confondus."""
         return sum(g.fields_out for g in self.granules)
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def plausibility_flag(self) -> QartodFlag:
+        """Le plus grave des drapeaux de plausibilité ; `UNKNOWN` sans mesure.
+
+        Une exécution sans aucune mesure n'est pas plausible par défaut : elle
+        n'a pas été jugée, et le dit.
+        """
+        return worst_flag(m.flag for g in self.granules for m in g.plausibility)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def conversion_outcome(self) -> EarlOutcome:
+        """Le plus grave des résultats de preuve ; `untested` sans preuve."""
+        return worst_outcome(a.outcome for g in self.granules for a in g.conversion)
+
     # --- Rendu lisible --------------------------------------------------------
 
     def summary(self) -> str:
         """Une ligne par granule, lisible à l'œil."""
         lignes = [
             f"{self.source} — {self.verdict} — {self.granule_count} granule(s), "
-            f"{self.acquisition.bytes_downloaded / 1024 / 1024:.1f} Mio acquis"
+            f"{self.acquisition.bytes_downloaded / 1024 / 1024:.1f} Mio acquis",
+            f"  plausibilité : {self.plausibility_flag.name}, "
+            f"preuves de la chaîne : {self.conversion_outcome.value}",
         ]
         # Le journal sur la sortie d'erreur ne porte que le message, sans ses
         # champs : la cause n'est ailleurs qu'au compte rendu JSON.

@@ -1,0 +1,322 @@
+{
+  "revision": "2026-12-04.2",
+  "thresholds": [
+    {
+      "standard_name": "air_temperature",
+      "units": "K",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Thermodynamic temperature is non-negative: definition of the kelvin, SI Brochure, 9th edition (2019), 2.3.1."
+      }
+    },
+    {
+      "standard_name": "air_temperature",
+      "units": "K",
+      "max_height_m": 10.0,
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Thermodynamic temperature is non-negative: definition of the kelvin, SI Brochure, 9th edition (2019), 2.3.1."
+      },
+      "suspect_span": {
+        "lower": "183.95",
+        "upper": "329.85",
+        "basis": "empirical",
+        "source": "WMO World Weather and Climate Extremes Archive: lowest -89.2 degC, Vostok, 21/07/1983; highest 56.7 degC, Furnace Creek, 10/07/1913."
+      }
+    },
+    {
+      "standard_name": "dew_point_temperature",
+      "units": "K",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Thermodynamic temperature is non-negative: definition of the kelvin, SI Brochure, 9th edition (2019), 2.3.1."
+      }
+    },
+    {
+      "standard_name": "dew_point_temperature",
+      "units": "K",
+      "max_height_m": 10.0,
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Thermodynamic temperature is non-negative: definition of the kelvin, SI Brochure, 9th edition (2019), 2.3.1."
+      },
+      "suspect_span": {
+        "lower": "183.95",
+        "upper": "329.85",
+        "basis": "empirical",
+        "source": "Bounded by the near-surface air temperature records (WMO archive): the dew point does not exceed the air temperature."
+      }
+    },
+    {
+      "standard_name": "toa_brightness_temperature",
+      "units": "K",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Thermodynamic temperature is non-negative: definition of the kelvin, SI Brochure, 9th edition (2019), 2.3.1."
+      }
+    },
+    {
+      "standard_name": "relative_humidity",
+      "units": "%",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Ratio of two partial pressures: non-negative by definition (WMO-No. 8, vol. I, annex 4.B)."
+      }
+    },
+    {
+      "standard_name": "relative_humidity",
+      "units": "%",
+      "max_height_m": 10.0,
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Ratio of two partial pressures: non-negative by definition (WMO-No. 8, vol. I, annex 4.B)."
+      },
+      "suspect_span": {
+        "upper": "102",
+        "basis": "empirical",
+        "source": "Near the surface, supersaturation over liquid water rarely exceeds 1 % (Rogers and Yau, A Short Course in Cloud Physics, 3rd ed., 1989, ch. 6); 2 % absorbs rounding. Not applied aloft, where supersaturation over ice is common. To be confirmed by the domain expert."
+      }
+    },
+    {
+      "standard_name": "specific_humidity",
+      "units": "kg kg-1",
+      "fail_span": {
+        "lower": "0",
+        "upper": "1",
+        "basis": "physical",
+        "source": "A mass fraction lies in [0, 1] by definition."
+      }
+    },
+    {
+      "standard_name": "mass_fraction_of_cloud_ice_in_air",
+      "units": "kg kg-1",
+      "fail_span": {
+        "lower": "0",
+        "upper": "1",
+        "basis": "physical",
+        "source": "A mass fraction lies in [0, 1] by definition."
+      }
+    },
+    {
+      "standard_name": "mass_fraction_of_cloud_liquid_water_in_air",
+      "units": "kg kg-1",
+      "fail_span": {
+        "lower": "0",
+        "upper": "1",
+        "basis": "physical",
+        "source": "A mass fraction lies in [0, 1] by definition."
+      }
+    },
+    {
+      "standard_name": "low_type_cloud_area_fraction",
+      "units": "%",
+      "fail_span": {
+        "lower": "0",
+        "upper": "100",
+        "basis": "physical",
+        "source": "An area fraction lies in [0, 100] % by definition."
+      }
+    },
+    {
+      "standard_name": "medium_type_cloud_area_fraction",
+      "units": "%",
+      "fail_span": {
+        "lower": "0",
+        "upper": "100",
+        "basis": "physical",
+        "source": "An area fraction lies in [0, 100] % by definition."
+      }
+    },
+    {
+      "standard_name": "high_type_cloud_area_fraction",
+      "units": "%",
+      "fail_span": {
+        "lower": "0",
+        "upper": "100",
+        "basis": "physical",
+        "source": "An area fraction lies in [0, 100] % by definition."
+      }
+    },
+    {
+      "standard_name": "cloud_area_fraction",
+      "units": "%",
+      "fail_span": {
+        "lower": "0",
+        "upper": "100",
+        "basis": "physical",
+        "source": "An area fraction lies in [0, 100] % by definition."
+      }
+    },
+    {
+      "standard_name": "precipitation_amount",
+      "units": "kg m-2",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "An amount is non-negative by definition."
+      },
+      "suspect_span": {
+        "upper": "1825",
+        "basis": "empirical",
+        "source": "WMO World Weather and Climate Extremes Archive: greatest 24-hour rainfall, 1825 mm, Foc-Foc (La Reunion), 7-8/01/1966. An accumulation over more than 24 hours may legitimately exceed it."
+      }
+    },
+    {
+      "standard_name": "wind_speed_of_gust",
+      "units": "m s-1",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "A speed is the norm of a vector: non-negative."
+      },
+      "suspect_span": {
+        "upper": "113.2",
+        "basis": "empirical",
+        "source": "WMO World Weather and Climate Extremes Archive: highest surface wind gust (non-tornadic, 3-second), 113.2 m/s, Barrow Island, 10/04/1996."
+      }
+    },
+    {
+      "standard_name": "wind_speed",
+      "units": "m s-1",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "A speed is the norm of a vector: non-negative."
+      }
+    },
+    {
+      "standard_name": "eastward_wind",
+      "units": "m s-1",
+      "max_height_m": 10.0,
+      "suspect_span": {
+        "lower": "-113.2",
+        "upper": "113.2",
+        "basis": "empirical",
+        "source": "A component cannot exceed the speed; bounded by the WMO World Weather and Climate Extremes Archive: highest surface wind gust (non-tornadic, 3-second), 113.2 m/s, Barrow Island, 10/04/1996."
+      }
+    },
+    {
+      "standard_name": "northward_wind",
+      "units": "m s-1",
+      "max_height_m": 10.0,
+      "suspect_span": {
+        "lower": "-113.2",
+        "upper": "113.2",
+        "basis": "empirical",
+        "source": "A component cannot exceed the speed; bounded by the WMO World Weather and Climate Extremes Archive: highest surface wind gust (non-tornadic, 3-second), 113.2 m/s, Barrow Island, 10/04/1996."
+      }
+    },
+    {
+      "standard_name": "air_pressure_at_mean_sea_level",
+      "units": "Pa",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "A pressure is non-negative."
+      },
+      "suspect_span": {
+        "lower": "87000",
+        "upper": "108380",
+        "basis": "empirical",
+        "source": "WMO World Weather and Climate Extremes Archive: lowest 870 hPa, Typhoon Tip, 12/10/1979; highest 1083.8 hPa, Agata, 31/12/1968."
+      }
+    },
+    {
+      "standard_name": "surface_air_pressure",
+      "units": "Pa",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "A pressure is non-negative."
+      },
+      "suspect_span": {
+        "lower": "30000",
+        "upper": "108380",
+        "basis": "empirical",
+        "source": "Lower: ICAO standard atmosphere at the highest summit, 8849 m, about 31.4 kPa, less a margin. Upper: WMO sea-level pressure record, 1083.8 hPa."
+      }
+    },
+    {
+      "standard_name": "atmosphere_convective_available_potential_energy",
+      "units": "m2 s-2",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Integral of positive buoyancy only: non-negative by definition (AMS Glossary of Meteorology, CAPE)."
+      }
+    },
+    {
+      "standard_name": "atmosphere_boundary_layer_thickness",
+      "units": "m",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "A thickness is non-negative."
+      }
+    },
+    {
+      "standard_name": "integral_wrt_time_of_surface_downwelling_longwave_flux_in_air",
+      "units": "J m-2",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Time integral of a downwelling flux, itself non-negative."
+      }
+    },
+    {
+      "standard_name": "integral_wrt_time_of_surface_downwelling_shortwave_flux_in_air",
+      "units": "J m-2",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Time integral of a downwelling flux, itself non-negative."
+      }
+    },
+    {
+      "standard_name": "integral_wrt_time_of_surface_net_downward_shortwave_flux",
+      "units": "J m-2",
+      "fail_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "Net downward shortwave at the surface is the downwelling flux times one minus the albedo, which lies in [0, 1]: non-negative."
+      }
+    },
+    {
+      "standard_name": "surface_altitude",
+      "units": "m",
+      "suspect_span": {
+        "lower": "-460",
+        "upper": "8849",
+        "basis": "empirical",
+        "source": "Lowest land surface, the Dead Sea shore, about -439 m in 2026 and falling about 1.1 m a year (Encyclopaedia Britannica, Dead Sea); -460 m leaves about twenty years. Highest, Mount Everest, 8848.86 m (joint Nepal-China survey, 2020). Revisit before 2045."
+      }
+    },
+    {
+      "standard_name": "surface_bidirectional_reflectance",
+      "units": "1",
+      "suspect_span": {
+        "lower": "0",
+        "basis": "physical",
+        "source": "A reflectance factor is non-negative by definition; negative values come from atmospheric over-correction and are published by the producer, hence suspect rather than fail."
+      }
+    }
+  ],
+  "relations": [
+    {
+      "identifier": "dew-point-not-above-temperature",
+      "lhs": "dew_point_temperature",
+      "rhs": "air_temperature",
+      "units": "K",
+      "suspect_tolerance": "0.05",
+      "fail_tolerance": "1",
+      "source": "The dew point equals the air temperature at saturation and is below it otherwise; 1 % supersaturation shifts it by about 0.15 K, so 1 K above is not physical (WMO-No. 8, vol. I, ch. 4). The suspect tolerance, 0.05 K, absorbs the separate packing of the two fields at saturation."
+    }
+  ]
+}
