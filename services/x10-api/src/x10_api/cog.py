@@ -101,7 +101,8 @@ def convert(
     **Tout est vérifié avant la première écriture**, identifiants compris :
     un identifiant de `taken` est déjà servi, sous la licence et le titre
     d'un autre fichier. L'écraser servirait les octets de celui-ci sous les
-    droits de celui-là, sans que rien ne le signale (C1).
+    droits de celui-là, sans que rien ne le signale (C1). `taken` tient les
+    identifiants **sans casse** (`str.casefold`).
     """
     import rasterio
     from rasterio.io import MemoryFile
@@ -139,7 +140,10 @@ def convert(
             identifier = f"{source.stem}__{variable}" if len(layers) > 1 else source.stem
             if not _SAFE.match(identifier):
                 raise UnconvertibleFile(f"{source.name}: {identifier!r} is not a safe name.")
-            if identifier in taken or identifier in (p[1] for p in planned):
+            # Comparé sans la casse : sur un système de fichiers qui l'ignore
+            # (Windows, macOS), `S2.tif` et `s2.tif` sont un seul fichier.
+            key = identifier.casefold()
+            if key in taken or key in (p[1].casefold() for p in planned):
                 raise UnconvertibleFile(f"{source.name}: file identifier {identifier!r} is taken.")
             if ds.count != 1:
                 raise UnconvertibleFile(
@@ -227,7 +231,7 @@ def convert_all(
             except UnconvertibleFile as error:
                 refused[file] = str(error)
                 continue
-            seen.update(cog.identifier for cog in converted)
+            seen.update(cog.identifier.casefold() for cog in converted)
             files.extend(converted)
     return tuple(files), refused
 

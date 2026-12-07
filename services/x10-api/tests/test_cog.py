@@ -285,3 +285,16 @@ def test_chaque_canal_porte_les_memes_droits_et_la_meme_provenance(tmp_path: Pat
     description = build(service, [c])["resources"][c.identifier]["description"]
     absents = [k for k, v in attendus.items() if v not in description]
     assert absents == []
+
+
+def test_deux_identifiants_qui_ne_different_que_par_la_casse_sont_une_collision(tmp_path: Path):
+    """Sur un système de fichiers insensible à la casse, `S2__x10.tif` et
+    `s2__x10.tif` sont un seul fichier : le second écraserait le premier."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    premier = _netcdf(tmp_path / "a" / "S2__x10.nc")
+    second = _netcdf(tmp_path / "b" / "s2__x10.nc")
+
+    fichiers, refuses = convert_all([premier, second], tmp_path / "files")
+    assert [f.source for f in fichiers] == [premier]
+    assert "'s2__x10' is taken" in refuses[second]
