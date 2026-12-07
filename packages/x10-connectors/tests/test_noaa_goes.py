@@ -253,7 +253,6 @@ VARIABLES_RELEVEES = (
     "y_image_bounds",
     "x_image_bounds",
     "nominal_satellite_subpoint_lat",
-    "nominal_satellite_subpoint_lon",
     "nominal_satellite_height",
     "geospatial_lat_lon_extent",
     "total_number_of_points",
@@ -305,6 +304,12 @@ def _fichier_abi_complet(chemin: Path, *, en_plus: tuple[str, ...] = ()) -> Path
     brut["band_wavelength"] = xr.DataArray(
         np.array([10.33], dtype="float32"), dims=("band",), attrs={"units": "um"}
     )
+    brut["nominal_satellite_subpoint_lon"] = xr.DataArray(
+        np.float32(-75.2), attrs={"units": "degrees_east"}
+    )
+    brut["CMI"].attrs["cell_methods"] = "t: point area: point"
+    brut["DQF"].attrs["percent_good_pixel_qf"] = np.float32(0.9999997)
+    brut.attrs.update({"orbital_slot": "GOES-East", "scene_id": "CONUS"})
     brut.attrs["time_coverage_start"] = "2026-11-30T12:01:17.7Z"
     brut.attrs["time_coverage_end"] = "2026-11-30T12:03:56.2Z"
     brut.to_netcdf(chemin, engine="netcdf4")
@@ -357,3 +362,32 @@ def test_le_retrait_d_un_nom_standard_hors_tableau_est_nomme(tmp_path: Path) -> 
     assert [(e.name, str(e.rule)) for e in ecarte] == [
         ("CMI:standard_name", "not_in_cf_standard_name_table")
     ]
+
+
+def test_ce_que_ni_la_grille_ni_la_projection_ne_restituent_sort_en_attribut(
+    tmp_path: Path,
+) -> None:
+    """Le point subsatellite nominal (-75,2°) n'est pas l'origine de projection (-75,0°)."""
+    chemin = _fichier_abi_complet(tmp_path / CLE.rsplit("/", 1)[-1])
+    jeu = noaa_goes.open_granule(chemin)
+    assert jeu.attrs["x10_nominal_satellite_subpoint_lon"] == pytest.approx(-75.2)
+    assert jeu.attrs["x10_nominal_satellite_subpoint_lon_units"] == "degrees_east"
+    assert "x10_percent_uncorrectable_L0_errors" in jeu.attrs
+    assert jeu.attrs["x10_platform_id"] == "G19"
+    assert (jeu.attrs["x10_orbital_slot"], jeu.attrs["x10_scene_id"]) == ("GOES-East", "CONUS")
+    assert jeu["C13"].attrs["x10_source_cell_methods"] == "t: point area: point"
+    assert jeu["DQF"].attrs["percent_good_pixel_qf"] == pytest.approx(0.9999997)
+    _, servi, ecarte = noaa_goes.account(chemin, jeu)
+    assert "nominal_satellite_subpoint_lon" in servi
+    assert "nominal_satellite_subpoint_lon" not in {e.name for e in ecarte}
+
+
+def test_le_drapeau_de_qualite_garde_son_nom_standard_a_l_ecriture(tmp_path: Path) -> None:
+    """Un drapeau n'a pas d'unité (CF §3.5) : ce n'est pas une raison de taire `status_flag`."""
+    from x10_connectors.netcdf_cf import write_netcdf
+
+    jeu = noaa_goes.open_granule(_fichier_abi_complet(tmp_path / CLE.rsplit("/", 1)[-1]))
+    cible = write_netcdf(jeu, tmp_path / "sortie.nc", source_format="netCDF-4")
+    with xr.open_dataset(cible) as relu:
+        assert relu["DQF"].attrs["standard_name"] == "status_flag"
+        assert "comment" not in relu["DQF"].attrs

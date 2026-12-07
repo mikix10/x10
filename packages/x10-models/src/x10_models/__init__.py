@@ -881,7 +881,7 @@ class ExclusionRule(StrEnum):
     DERIVED_FROM_COMPONENTS = "derived_from_components"
     #: Une statistique de scène que la grandeur servie permet de recalculer.
     RECOMPUTABLE_STATISTIC = "recomputable_statistic"
-    #: Une emprise ou un point de référence que la grille servie permet de
+    #: Une emprise ou un centre d'image que la grille servie permet de
     #: recalculer.
     RECOMPUTABLE_FROM_GRID = "recomputable_from_grid"
     #: Hors des grandeurs servies : coefficient d'étalonnage, télémétrie

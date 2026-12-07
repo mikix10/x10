@@ -97,10 +97,11 @@ _KEY = re.compile(r"<(?:Key|Name)>([^<]+)</(?:Key|Name)>")
 #: Canaux réfléchis (1 à 6) et émis (7 à 16) : deux grandeurs physiques.
 REFLECTIVE_CHANNELS = range(1, 7)
 
-#: **Ce que devient chaque variable d'un granule**, en deux tables fermées.
-#: Mesuré le 07/12/2026 sur les canaux 2 et 13 : 41 variables, coordonnées
-#: comprises. Une variable absente des deux tables n'est ni servie ni écartée :
-#: c'est une **perte**, nommée au compte rendu, et non un oubli silencieux.
+#: **Ce que devient chaque variable d'un granule**, en trois tables fermées.
+#: Mesuré le 07/12/2026 sur les canaux 2 et 13 : 42 variables, coordonnées
+#: comprises. Une variable absente des trois tables n'est ni servie ni
+#: écartée : c'est une **perte**, nommée au compte rendu, et non un oubli
+#: silencieux.
 #:
 #: Variables **servies**, sous le nom qu'elles prennent en sortie. `CMI` et
 #: `band_id` sortent sous le nom du canal, résolu à l'ouverture.
@@ -114,6 +115,30 @@ CARRIED: dict[str, str] = {
     "time_bounds": f"time{BOUNDS_SUFFIX}",
     "band_wavelength": "radiation_wavelength",
     "goes_imager_projection": CRS_VARIABLE,
+}
+
+#: Variables **servies en attribut global** : une valeur par granule, que ni
+#: la grille ni la projection ne restituent. Mesuré le 07/12/2026 : le point
+#: subsatellite nominal est à -75,2°, la projection à -75,0°.
+CARRIED_AS_ATTRIBUTES: dict[str, str] = {
+    "nominal_satellite_subpoint_lat": "x10_nominal_satellite_subpoint_lat",
+    "nominal_satellite_subpoint_lon": "x10_nominal_satellite_subpoint_lon",
+    "nominal_satellite_height": "x10_nominal_satellite_height",
+    "percent_uncorrectable_GRB_errors": "x10_percent_uncorrectable_GRB_errors",
+    "percent_uncorrectable_L0_errors": "x10_percent_uncorrectable_L0_errors",
+}
+
+#: Attributs globaux du producteur **repris** : la plateforme et sa position,
+#: la scène, l'instrument, l'institution (CF) et le niveau de traitement
+#: (ACDD). Les autres décrivent la production du producteur ou le fichier
+#: d'origine, et la sortie les remplace.
+GLOBAL_ATTRIBUTES: dict[str, str] = {
+    "institution": "institution",
+    "processing_level": "processing_level",
+    "platform_ID": "x10_platform_id",
+    "orbital_slot": "x10_orbital_slot",
+    "scene_id": "x10_scene_id",
+    "instrument_ID": "x10_instrument_id",
 }
 
 #: Variables **écartées**, chacune par sa règle. Le verdict juge les grandeurs
@@ -144,9 +169,6 @@ EXCLUDED: dict[str, ExclusionRule] = {
             "x_image_bounds",
             "y_image_bounds",
             "geospatial_lat_lon_extent",
-            "nominal_satellite_subpoint_lat",
-            "nominal_satellite_subpoint_lon",
-            "nominal_satellite_height",
         ),
         ExclusionRule.RECOMPUTABLE_FROM_GRID,
     ),
@@ -162,8 +184,6 @@ EXCLUDED: dict[str, ExclusionRule] = {
             "algorithm_dynamic_input_data_container",
             "processing_parm_version_container",
             "algorithm_product_version_container",
-            "percent_uncorrectable_GRB_errors",
-            "percent_uncorrectable_L0_errors",
             "focal_plane_temperature_threshold_exceeded_count",
             "maximum_focal_plane_temperature",
             "focal_plane_temperature_threshold_increasing",
@@ -389,6 +409,11 @@ def open_granule(path: Path) -> xr.Dataset:
         "x10_radiometry": "file",
         "ancillary_variables": "DQF",
     }
+    # La méthode de cellule du producteur reste **lisible à côté**, sans être
+    # reprise : elle nomme l'axe `t`, qui sort sous le nom `time`, et l'écrivain
+    # ne déclare que ce qu'il établit lui-même (`netcdf_cf.DECLARABLE_AXES`).
+    if (methode := cmi.attrs.get("cell_methods")) is not None:
+        attrs_cmi["x10_source_cell_methods"] = str(methode)
     if nom_standard in CF_IMAGERY:
         attrs_cmi["standard_name"] = nom_standard
         attrs_cmi["units"] = CF_IMAGERY[nom_standard]
@@ -408,6 +433,8 @@ def open_granule(path: Path) -> xr.Dataset:
     if dqf.attrs.get("standard_name") in CF_IMAGERY:
         attrs_dqf["standard_name"] = dqf.attrs["standard_name"]
     attrs_dqf["grid_mapping"] = CRS_VARIABLE
+    # La part de pixels par drapeau, que le producteur calcule sur le granule.
+    attrs_dqf.update({k: v for k, v in dqf.attrs.items() if str(k).startswith("percent_")})
     if "_FillValue" in dqf.attrs:
         attrs_dqf["_FillValue"] = dqf.attrs["_FillValue"]
     cles_projection = (
@@ -480,6 +507,17 @@ def open_granule(path: Path) -> xr.Dataset:
     for cle in ("time_coverage_start", "time_coverage_end"):
         if (valeur := globaux.get(cle)) is not None:
             jeu.attrs[cle] = str(valeur)
+    for source, cible in GLOBAL_ATTRIBUTES.items():
+        if (valeur := globaux.get(source)) is not None:
+            jeu.attrs[cible] = str(valeur)
+    for source, cible in CARRIED_AS_ATTRIBUTES.items():
+        if source in brut:
+            variable = brut[source]
+            # Sept chiffres significatifs, ceux d'un `float32` : -75,2 et non
+            # -75,19999694824219.
+            jeu.attrs[cible] = float(f"{float(variable.values.ravel()[0]):.7g}")
+            if unite := variable.attrs.get("units"):
+                jeu.attrs[f"{cible}_units"] = str(unite)
     # La mention d'origine, gardée lisible et **non reprise** comme licence :
     # X10-DIV-0027.
     if (mention := globaux.get("license")) is not None:
@@ -512,7 +550,12 @@ def account(
         entree = frozenset(str(n) for n in brut.variables)
         canal = _channel_name(brut)
     presents = {str(n) for n in dataset.variables}
-    servi = frozenset(n for n in entree if n in CARRIED and (CARRIED[n] or canal) in presents)
+    servi = frozenset(
+        n
+        for n in entree
+        if (n in CARRIED and (CARRIED[n] or canal) in presents)
+        or (n in CARRIED_AS_ATTRIBUTES and CARRIED_AS_ATTRIBUTES[n] in dataset.attrs)
+    )
     ecarte = [Exclusion(name=n, rule=EXCLUDED[n]) for n in sorted(entree) if n in EXCLUDED]
     if canal in dataset and "x10_source_standard_name" in dataset[canal].attrs:
         ecarte.append(
@@ -523,9 +566,11 @@ def account(
 
 __all__ = [
     "CARRIED",
+    "CARRIED_AS_ATTRIBUTES",
     "DATASET",
     "DEFAULT_MAX_BYTES",
     "EXCLUDED",
+    "GLOBAL_ATTRIBUTES",
     "HDF5_MAGIC",
     "LISTINGS",
     "MAX_LISTING_BYTES",
