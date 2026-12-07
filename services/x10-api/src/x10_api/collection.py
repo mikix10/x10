@@ -72,6 +72,8 @@ class Collection:
     native_crs: dict[str, str] = field(default_factory=dict)
     #: Variables du fichier que le serveur ne sert pas, faute d'unités.
     unitless: tuple[str, ...] = ()
+    #: Le premier et le dernier pas de l'axe daté, en UTC à la seconde.
+    time_extent: tuple[str, str] | None = None
 
     @property
     def license_url(self) -> str | None:
@@ -188,7 +190,18 @@ def describe(path: Path) -> Collection:
             terms={k: str(ds.attrs[k]) for k in _LICENSE_TERMS if ds.attrs.get(k)},
             unitless=unitless,
             native_crs={str(k): str(v) for k, v in ds[mapping].attrs.items()},
+            time_extent=_time_extent(ds, time_axis),
         )
+
+
+def _time_extent(ds: xr.Dataset, axis: str | None) -> tuple[str, str] | None:
+    import numpy as np
+
+    if axis is None or ds.sizes[axis] == 0:
+        return None
+    values = ds.coords[axis].values
+    first, last = (str(np.datetime_as_string(v, unit="s")) for v in (values.min(), values.max()))
+    return first, last
 
 
 def _text(value: object) -> str | None:

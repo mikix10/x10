@@ -64,6 +64,14 @@ def collect(sources: Iterable[Path]) -> tuple[tuple[Collection, ...], dict[Path,
     return tuple(served), refused
 
 
+def _axes(c: Collection) -> Axes:
+    west, south, east, north = c.bbox
+    extent = {c.latitude: (str(south), str(north)), c.longitude: (str(west), str(east))}
+    if c.time is not None and c.time_extent is not None:
+        extent[c.time] = c.time_extent
+    return Axes(c.latitude, c.longitude, c.time, extent)
+
+
 def assemble(
     service: Service,
     sources: Iterable[Path],
@@ -96,7 +104,7 @@ def assemble(
     openapi.write_text(generate_openapi_document(config, "yaml"), encoding="utf-8")
     import pygeoapi.starlette_app as module
 
-    axes = {c.identifier: Axes(c.latitude, c.longitude, c.time) for c in collections}
+    axes = {c.identifier: _axes(c) for c in collections}
     served = CoverageQuery(module.APP, axes, cors=service.cors)
     return Assembly(
         app=FileRoutes(served, files, service.url, cors=service.cors),

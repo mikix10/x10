@@ -201,3 +201,212 @@ assert assembly.collections, assembly.refused
         timeout=300,
     )
     assert resultat.returncode == 0, resultat.stderr[-2000:]
+
+
+# Grammaire des requêtes, de bout en bout : chaque ligne de la table fermée,
+# servie par pygeoapi 0.24. La grille a trois pas : 00, 06 et 12 UTC.
+JOUR = "2026-12-02"
+POSITION = "/collections/2t-6h__00/position?coords=POINT(5 43)&f=json"
+CUBE = "/collections/2t-6h__00/cube?bbox=4,42,6,44&f=json"
+COUVERTURE = "/collections/2t-6h__00/coverage?bbox=5.0,43.0,5.5,43.5&f=json"
+
+
+def _pas(client: TestClient, url: str) -> list[str]:
+    rep = client.get(url)
+    assert rep.status_code == 200, (url, rep.status_code, rep.text[:200])
+    return [v[11:16] for v in rep.json()["domain"]["axes"]["t"]["values"]]
+
+
+@pytest.mark.parametrize(
+    ("datetime", "pas"),
+    [
+        (f"{JOUR}T06:00:00Z", ["06:00"]),
+        # D1 : l'heure sans secondes est lue `:00`, comme dans les exemples d'EDR.
+        (f"{JOUR}T06:00Z", ["06:00"]),
+        (f"{JOUR}T00:00:00Z/{JOUR}T06:00:00Z", ["00:00", "06:00"]),
+        (f"{JOUR}T06:00:00Z/..", ["06:00", "12:00"]),
+        (f"../{JOUR}T06:00:00Z", ["00:00", "06:00"]),
+        # Une borne vide vaut `..` (Common, permission 7 ; brouillon Coverages).
+        (f"{JOUR}T06:00:00Z/", ["06:00", "12:00"]),
+    ],
+)
+def test_edr_datetime_sert_l_instant_et_les_intervalles(
+    serveur: tuple[TestClient, Assembly], datetime: str, pas: list[str]
+):
+    """EDR 1.1 A.5.9 : un instant, ou un intervalle fermé ou ouvert par `..`."""
+    client, _ = serveur
+    assert _pas(client, f"{POSITION}&datetime={datetime}") == pas
+    assert _pas(client, f"{CUBE}&datetime={datetime}") == pas
+
+
+def test_edr_position_a_un_instant_rend_le_pas_et_non_204(
+    serveur: tuple[TestClient, Assembly],
+):
+    """pygeoapi comparait l'instant à la seule date des pas : 204 sur un pas existant."""
+    client, _ = serveur
+    assert _pas(client, f"{POSITION}&datetime={JOUR}T12:00:00Z") == ["12:00"]
+
+
+@pytest.mark.parametrize(
+    ("datetime", "cause"),
+    [
+        ("foo", "not a date-time"),
+        ("a/", "not a date-time"),
+        # Une date seule : `position` la lisait comme la journée, `cube` comme minuit.
+        (JOUR, "no time of day"),
+        (f"{JOUR}T00:00:00Z,{JOUR}T06:00:00Z", "lists are not supported"),
+        ("../..", "open at both ends"),
+        (f"{JOUR}T06:00:00%2B02:00", "not in UTC"),
+    ],
+)
+def test_edr_datetime_hors_grammaire_rend_400_et_sa_cause(
+    serveur: tuple[TestClient, Assembly], datetime: str, cause: str
+):
+    """pygeoapi rendait 500 sur `foo`, `a/` et une liste, 200 sur une date seule."""
+    client, _ = serveur
+    for url in (POSITION, CUBE):
+        rep = client.get(f"{url}&datetime={datetime}")
+        assert rep.status_code == 400, url
+        assert cause in rep.json()["description"]
+
+
+@pytest.mark.parametrize(
+    "datetime", ["2027-01-01T00:00:00Z/..", "../2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z"]
+)
+def test_edr_hors_du_domaine_rend_204_et_jamais_le_pas_extreme(
+    serveur: tuple[TestClient, Assembly], datetime: str
+):
+    """pygeoapi bornait `..` par l'axe, puis remettait l'intervalle à l'endroit."""
+    client, _ = serveur
+    assert client.get(f"{POSITION}&datetime={datetime}").status_code == 204
+
+
+@pytest.mark.parametrize(
+    ("subset", "pas"),
+    [
+        # Une valeur unique est l'instant exact, composantes omises à zéro.
+        (f'valid_time("{JOUR}")', ["00:00"]),
+        (f'valid_time("{JOUR}T06:00Z")', ["06:00"]),
+        # Dans un intervalle, la fin s'étend à sa plus petite composante.
+        (f'valid_time("{JOUR}":"{JOUR}")', ["00:00", "06:00", "12:00"]),
+        (f'valid_time("{JOUR}T06:00:00Z":"{JOUR}T06:00:00Z")', ["06:00"]),
+    ],
+)
+def test_coverages_une_valeur_est_un_instant_et_un_intervalle_s_etend(
+    serveur: tuple[TestClient, Assembly], subset: str, pas: list[str]
+):
+    """Brouillon Coverages 1.0.0rc4, /req/subsetting-temporal/subset."""
+    client, _ = serveur
+    assert _pas(client, f"{COUVERTURE}&subset={subset}") == pas
+
+
+@pytest.mark.parametrize(
+    ("requete", "pas"),
+    [
+        (f'subset=valid_time("{JOUR}T06:00:00Z":*)', ["06:00", "12:00"]),
+        (f'subset=valid_time(*:"{JOUR}T06:00:00Z")', ["00:00", "06:00"]),
+        ("subset=valid_time(*:*)", ["00:00", "06:00", "12:00"]),
+        (f"datetime={JOUR}T06:00:00Z/..", ["06:00", "12:00"]),
+        (f"datetime=../{JOUR}T06:00:00Z", ["00:00", "06:00"]),
+        (f"datetime={JOUR}T06:00:00Z/", ["06:00", "12:00"]),
+    ],
+)
+def test_coverages_l_etoile_et_le_datetime_ouvert_valent_la_borne_de_l_axe(
+    serveur: tuple[TestClient, Assembly], requete: str, pas: list[str]
+):
+    """`*` gardait la seule borne citée : un pas au lieu de deux (B1)."""
+    client, _ = serveur
+    assert _pas(client, f"{COUVERTURE}&{requete}") == pas
+
+
+def test_coverages_l_alias_time_designe_l_axe_date(serveur: tuple[TestClient, Assembly]):
+    """Brouillon Coverages : `time` exigé quand la collection publie une étendue temporelle."""
+    client, _ = serveur
+    assert _pas(client, f'{COUVERTURE}&subset=time("{JOUR}T06:00:00Z")') == ["06:00"]
+
+
+def test_coverages_des_subset_repetes_se_fusionnent(serveur: tuple[TestClient, Assembly]):
+    client, _ = serveur
+    rep = client.get(
+        "/collections/2t-6h__00/coverage?subset=latitude(43:44)"
+        f'&subset=longitude(5:6)&subset=valid_time("{JOUR}T06:00:00Z")&f=json'
+    )
+    assert rep.status_code == 200
+    axes = rep.json()["domain"]["axes"]
+    assert (axes["x"]["num"], axes["y"]["num"], len(axes["t"]["values"])) == (5, 5, 1)
+
+
+@pytest.mark.parametrize(
+    "requete",
+    [
+        f'subset=valid_time("{JOUR}T06:00:00Z")&subset=valid_time("{JOUR}T12:00:00Z")',
+        f'subset=valid_time("{JOUR}T06:00:00Z"),time("{JOUR}T12:00:00Z")',
+        "subset=latitude(43:44)&subset=latitude(42:43)",
+    ],
+)
+def test_un_meme_axe_donne_deux_fois_rend_400(serveur: tuple[TestClient, Assembly], requete: str):
+    """La dernière valeur l'emportait en silence."""
+    client, _ = serveur
+    rep = client.get(f"/collections/2t-6h__00/coverage?{requete}&f=json")
+    assert rep.status_code == 400
+    assert "more than once" in rep.json()["description"]
+
+
+@pytest.mark.parametrize(
+    ("url", "cause"),
+    [
+        (f"{POSITION}&datetime={JOUR}T12:00:00Z/{JOUR}T06:00:00Z", "after it ends"),
+        ("/collections/2t-6h__00/cube?bbox=4,44,6,42&f=json", "south is greater"),
+        (
+            f'{COUVERTURE}&subset=valid_time("{JOUR}T12:00:00Z":"{JOUR}T06:00:00Z")',
+            "after it ends",
+        ),
+        (f"{COUVERTURE}&datetime={JOUR}T12:00:00Z/{JOUR}T06:00:00Z", "after it ends"),
+        ("/collections/2t-6h__00/coverage?subset=latitude(44:43)&f=json", "after it ends"),
+        ("/collections/2t-6h__00/coverage?bbox=5,43.5,5.5,43&f=json", "south is greater"),
+    ],
+)
+def test_un_intervalle_inverse_rend_400_partout(
+    serveur: tuple[TestClient, Assembly], url: str, cause: str
+):
+    """Une règle (C4) : EDR le remettait à l'endroit en silence, Coverages rendait 204."""
+    client, _ = serveur
+    rep = client.get(url)
+    assert rep.status_code == 400
+    assert cause in rep.json()["description"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"{POSITION}&datetime={JOUR}T06:00:00Z&datetime={JOUR}T12:00:00Z",
+        f"{POSITION}&parameter-name=t2m&parameter-name=t2m",
+        f"{COUVERTURE}&datetime={JOUR}T06:00:00Z&datetime={JOUR}T12:00:00Z",
+        f"{COUVERTURE}&properties=t2m&properties=t2m",
+    ],
+)
+def test_un_parametre_repete_rend_400(serveur: tuple[TestClient, Assembly], url: str):
+    """pygeoapi n'en gardait que la dernière valeur : 200 ou 204 selon l'ordre."""
+    client, _ = serveur
+    rep = client.get(url)
+    assert rep.status_code == 400
+    assert "more than once" in rep.json()["description"]
+
+
+@pytest.mark.parametrize(
+    "chemin",
+    [
+        "/collections/2t-6h__00/instances",
+        "/collections/2t-6h__00/instances/zzz?f=json",
+        "/collections/2t-6h__00/instances/zzz/cube?bbox=4,42,6,44&f=json",
+        "/collections/2t-6h__00/instances/zzz/position?coords=POINT(5 43)&foo=bar",
+    ],
+)
+def test_les_instances_rendent_404_nomme(serveur: tuple[TestClient, Assembly], chemin: str):
+    """EDR 1.1 §9.2 : la ressource n'existe pas. pygeoapi servait sous tout identifiant."""
+    client, assembly = serveur
+    rep = client.get(chemin)
+    assert rep.status_code == 404
+    assert "Instances" in rep.json()["description"]
+    with TestClient(Starlette(routes=[Mount("/ogc", app=assembly.app)])) as monte:
+        assert monte.get(f"/ogc{chemin}").status_code == 404

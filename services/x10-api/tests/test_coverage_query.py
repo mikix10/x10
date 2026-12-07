@@ -184,3 +184,60 @@ def test_l_intergiciel_ferme_aussi_edr():
     rep = client.get("/collections/c/position?coords=POINT(5 43)&z=2")
     assert rep.status_code == 400
     assert "z" in rep.json()["description"]
+
+
+ETENDUE = Axes(
+    "latitude",
+    "longitude",
+    "valid_time",
+    {"valid_time": ("2026-12-02T00:00:00", "2026-12-02T12:00:00")},
+)
+
+
+def test_edr_un_instant_devient_un_intervalle_degenere_sur_position_seulement():
+    """`cube` sélectionne l'instant exact ; `position` le comparait à la date."""
+    position = parse_qs(
+        check_edr_query("coords=POINT(5 43)&datetime=2026-12-02T06:00z", "position")
+    )
+    assert position["datetime"] == ["2026-12-02T06:00:00Z/2026-12-02T06:00:00Z"]
+    cube = parse_qs(check_edr_query("bbox=4,42,6,44&datetime=2026-12-02T06:00Z", "cube"))
+    assert cube["datetime"] == ["2026-12-02T06:00:00Z"]
+
+
+def test_edr_un_intervalle_ouvert_se_ferme_sur_l_etendue_connue():
+    """Sans étendue, `..` est transmis ; avec elle, une borne au-delà donne un intervalle vide."""
+    sans = parse_qs(
+        check_edr_query("coords=POINT(5 43)&datetime=2026-12-02T06:00:00Z/", "position")
+    )
+    assert sans["datetime"] == ["2026-12-02T06:00:00Z/.."]
+    avec = parse_qs(
+        check_edr_query(
+            "coords=POINT(5 43)&datetime=2027-01-01T00:00:00Z/..", "position", axes=ETENDUE
+        )
+    )
+    assert avec["datetime"] == ["2027-01-01T00:00:00Z/2027-01-01T00:00:00Z"]
+
+
+def test_edr_datetime_sur_une_collection_sans_axe_date_est_refuse():
+    with pytest.raises(CoverageQueryRefused, match="no time axis"):
+        check_edr_query(
+            "coords=POINT(5 43)&datetime=2026-12-02T06:00:00Z",
+            "position",
+            axes=Axes("latitude", "longitude"),
+        )
+
+
+def test_coverages_l_etoile_sans_etendue_connue_est_refusee():
+    with pytest.raises(CoverageQueryRefused, match="extent of valid_time is not known"):
+        rewrite_query('subset=valid_time("2026-12-02T06:00:00Z":*)', AXES)
+    q = _q('subset=valid_time("2026-12-02T06:00:00Z":*)', ETENDUE)
+    assert q["subset"] == ['valid_time("2026-12-02T06:00:00":"2026-12-02T12:00:00")']
+
+
+def test_coverages_une_date_seule_est_minuit_et_l_intervalle_garde_sa_precision():
+    assert _q('subset=valid_time("2026-12-02")')["subset"] == [
+        'valid_time("2026-12-02T00:00:00":"2026-12-02T00:00:00")'
+    ]
+    assert _q('subset=valid_time("2026-12-02":"2026-12-02T06:00")')["subset"] == [
+        'valid_time("2026-12-02":"2026-12-02T06:00")'
+    ]
