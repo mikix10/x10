@@ -141,7 +141,7 @@ promises:
   mode: automatic
   enforced_by:
   - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_un_nom_local_qui_remonte_l_arborescence_est_refuse
-  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_un_parametre_qui_remonte_l_arborescence_est_refuse
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_un_parametre_hors_liste_blanche_est_refuse_avant_toute_requete
   - packages/x10-storage/tests/test_storage.py::test_une_cle_qui_sortirait_du_magasin_est_refusee
 - identifier: PRO-014.meteofrance-pnt-opendata
   stage: acquisition

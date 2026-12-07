@@ -20,6 +20,8 @@ Dépendance optionnelle : installer l'extra `ecmwf`.
 
 from __future__ import annotations
 
+import re
+import struct
 import time
 import uuid
 from dataclasses import dataclass
@@ -29,7 +31,15 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from x10_models import Agent, Retrieval, Rights
 
-from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
+from .base import (
+    AGENT,
+    BaseConnector,
+    ConnectorResult,
+    UnsafeDestinationError,
+    atomic_write,
+    run_label,
+    safe_target,
+)
 from .observability import (
     connector_logger,
     failure_fields,
@@ -129,9 +139,73 @@ ENSEMBLE_STREAMS = ("enfo", "waef")
 #: compris.
 MEMBERS = 50
 
+#: Modèle et grille demandés au client officiel. Ils figurent aussi dans le
+#: nom des granules : un nom doit dire ce qu'il porte.
+MODEL = "ifs"
+RESOLUTION = "0p25"
+
+#: Forme admise d'un paramètre. **Liste blanche, et c'est une défense** : le
+#: paramètre entre dans le nom du granule, et `../evade` au milieu d'un nom ne
+#: sort plus de la racine — il s'y résout, et le garde-fou de chemin le
+#: laisse passer.
+PARAMETER = re.compile(r"^[A-Za-z0-9_]{1,32}$")
+
 #: Plafond de volume par exécution. Généreux au regard des 2,8 Mo attendus,
 #: mais borné bien en deçà des 135 Mo du fichier complet.
 DEFAULT_MAX_BYTES = 64 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class _Attempt:
+    """Ce qu'une tentative réussie a rapporté. Interne au processus."""
+
+    artefacts: list[Path]
+    downloaded: int
+    run: datetime
+    sent: dict[str, Any]
+
+
+def _members(numbers: tuple[int, ...]) -> str:
+    """Les membres, en suites contiguës : `1to7_9`. **Jamais `1-7`**, qui se
+    lirait aussi bien (1, 7) que 1 à 7."""
+    tries = sorted(numbers)
+    suites: list[list[int]] = []
+    for n in tries:
+        if suites and n == suites[-1][-1] + 1:
+            suites[-1].append(n)
+        else:
+            suites.append([n])
+    return "_".join(str(s[0]) if len(s) == 1 else f"{s[0]}to{s[-1]}" for s in suites)
+
+
+def reference_times(content: bytes) -> tuple[datetime, ...]:
+    """La date de référence de chaque message GRIB2 d'un fichier, lue en section 1.
+
+    **Bibliothèque standard seule** : l'extra `ecmwf` n'inclut pas la pile de
+    décodage, et cette lecture ne demande que treize octets par message.
+    Section 0 : seize octets, la longueur totale du message aux octets 9 à 16.
+    Section 1 : l'année aux octets 13 et 14, puis mois, jour, heure, minute,
+    seconde (WMO GRIB2, tableau de la section 1).
+    """
+    dates: list[datetime] = []
+    position = 0
+    while position < len(content):
+        if content[position : position + 4] != b"GRIB" or len(content) < position + 35:
+            raise EcmwfIfsError(f"Not a GRIB message at byte {position}.")
+        if content[position + 7] != 2:
+            raise EcmwfIfsError(f"GRIB edition {content[position + 7]} at byte {position}.")
+        (longueur,) = struct.unpack(">Q", content[position + 8 : position + 16])
+        if longueur < 35 or position + longueur > len(content):
+            raise EcmwfIfsError(f"Truncated GRIB message at byte {position}.")
+        section = position + 16
+        if content[section + 4] != 1:
+            raise EcmwfIfsError(f"No section 1 after section 0 at byte {position}.")
+        annee, mois, jour, heure, minute, seconde = struct.unpack(
+            ">HBBBBB", content[section + 12 : section + 19]
+        )
+        dates.append(datetime(annee, mois, jour, heure, minute, seconde, tzinfo=UTC))
+        position += longueur
+    return tuple(dates)
 
 
 class OpenDataClient(Protocol):
@@ -141,11 +215,25 @@ class OpenDataClient(Protocol):
     structurellement, et les tests peuvent le substituer sans réseau.
     """
 
-    def retrieve(self, request: dict[str, Any], target: str) -> None: ...
+    def retrieve(self, request: dict[str, Any], target: str) -> object: ...
+
+    def latest(self, request: dict[str, Any]) -> datetime:
+        """Le réseau le plus récent dont **toutes** les URL demandées répondent."""
+        ...
 
 
 class EcmwfIfsError(RuntimeError):
     """Échec d'une récupération ECMWF IFS."""
+
+
+class RunNotFoundError(RuntimeError):
+    """Aucun réseau ne porte la sélection sur cette origine.
+
+    **Réessayable**, à la différence d'`EcmwfIfsError` : un miroir en retard
+    sur le portail ne porte pas encore le dernier réseau, et l'origine
+    suivante peut le porter. Le client officiel lève `ValueError` dans ce
+    cas, que la table des erreurs non réessayables arrêtait.
+    """
 
 
 #: Erreurs qui **n'entraînent pas** de repli sur une autre origine : elles
@@ -161,14 +249,20 @@ NOT_RETRYABLE = (EcmwfIfsError, ValueError, TypeError)
 class EcmwfIfsRequest:
     """Sélection à télécharger.
 
-    `date = -1` désigne la dernière exécution disponible, convention du client
-    officiel. `step` est une échéance en heures.
+    **Sans `date`, le réseau le plus récent qui porte la sélection**, résolu
+    une fois par origine ; sans `time` non plus, quelle que soit son heure.
+    `time` seul retient la dernière occurrence de cette heure. Une `date`
+    s'écrit `AAAAMMJJ` et demande son heure : la convention relative du client
+    officiel (`-1`) désignait la veille à 00 UTC, et non le dernier réseau.
+    `step` est une échéance en heures.
     """
 
     parameters: tuple[str, ...] = DEFAULT_PARAMETERS
     step: int = 0
-    time: int = 0
-    date: int = -1
+    #: Heure du réseau, en UTC. `None` : la plus récente publiée.
+    time: int | None = None
+    #: Jour du réseau, `AAAAMMJJ`. `None` : le dernier réseau publié.
+    date: int | None = None
     #: Flux demandé. `oper` est la prévision déterministe atmosphérique,
     #: `wave` son équivalent pour les vagues, `enfo` et `waef` les ensembles.
     stream: str = "oper"
@@ -190,6 +284,26 @@ class EcmwfIfsRequest:
     def __post_init__(self) -> None:
         if not self.parameters:
             raise ValueError("At least one parameter is required.")
+        refuses = sorted(p for p in self.parameters if not PARAMETER.match(p))
+        if refuses:
+            raise UnsafeDestinationError(
+                f"Parameter name(s) {refuses} are not plain identifiers "
+                f"({PARAMETER.pattern}); a parameter enters the file name."
+            )
+        if len(set(self.parameters)) != len(self.parameters):
+            raise ValueError("A parameter cannot appear twice in the selection.")
+        if self.time is not None and self.time not in (0, 6, 12, 18):
+            raise ValueError(f"Unknown run hour {self.time}. Expected 0, 6, 12 or 18 UTC.")
+        if self.date is not None:
+            if not 19000101 <= self.date <= 99991231:
+                raise ValueError(
+                    f"date={self.date}: write the day as YYYYMMDD, or omit it for the "
+                    "latest run. A relative date designates a calendar day at 00 UTC, "
+                    "not the latest run."
+                )
+            if self.time is None:
+                raise ValueError("A date designates a run only with its hour: give time too.")
+            datetime.strptime(str(self.date), "%Y%m%d")
         if not self.origins:
             raise ValueError("At least one origin is required.")
         inconnues = sorted(set(self.origins) - set(ORIGINS))
@@ -270,23 +384,21 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
             ) from exc
         client: OpenDataClient = Client(
             source=origin,
-            model="ifs",
-            resol="0p25",
+            model=MODEL,
+            resol=RESOLUTION,
             verify=True,
             maximum_retries=self.max_retries,
             retry_after=self.retry_after,
         )
         return client
 
-    def _mars_request(self, parameter: str) -> dict[str, Any]:
+    def _selection(self) -> dict[str, Any]:
+        """La sélection commune à tous les paramètres, sans date ni paramètre."""
         mars: dict[str, Any] = {
-            "date": self.request.date,
-            "time": self.request.time,
             "step": self.request.step,
             "stream": self.request.stream,
             "type": self.request.type,
             "levtype": self.request.levtype,
-            "param": parameter,
         }
         # `number` n'est pose que s'il est demande : le client officiel refuse
         # la cle sur un flux deterministe.
@@ -294,18 +406,58 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
             mars["number"] = list(self.request.numbers)
         return mars
 
-    def _download(self, root: Path, origin: str) -> tuple[list[Path], int]:
+    def _resolve(self, client: OpenDataClient) -> datetime:
+        """Le réseau à prendre sur cette origine, **une fois pour tous les paramètres**.
+
+        Laisser le client officiel le résoudre à chaque paramètre mélangeait
+        deux réseaux dans une même acquisition dès qu'une publication tombait
+        entre deux requêtes. `latest()` retient le premier réseau dont toutes
+        les URL demandées répondent : un réseau sans l'échéance demandée est
+        sauté.
+        """
+        if self.request.date is not None and self.request.time is not None:
+            jour = datetime.strptime(str(self.request.date), "%Y%m%d")
+            return jour.replace(hour=self.request.time, tzinfo=UTC)
+        demande = {**self._selection(), "param": list(self.request.parameters)}
+        if self.request.time is not None:
+            demande["time"] = self.request.time
+        try:
+            reseau = client.latest(demande)
+        except ValueError as error:
+            raise RunNotFoundError(f"No model run carries the selection: {error}") from error
+        return reseau.replace(tzinfo=UTC) if reseau.tzinfo is None else reseau.astimezone(UTC)
+
+    def granule_name(self, parameter: str, run: datetime) -> str:
+        """Le nom d'un granule : **tout ce qui le distingue d'un autre**.
+
+        Réseau, flux, type, niveau, paramètre, échéance et membres. Sans le
+        réseau, deux exécutions écrivaient le même nom et la seconde écrasait
+        la première ; sans les membres, deux sélections d'ensemble aussi.
+        """
+        nom = (
+            f"{MODEL}__{RESOLUTION}__{run_label(run)}__{self.request.stream}__"
+            f"{self.request.type}__{self.request.levtype}__{parameter}__{self.request.step}h"
+        )
+        if self.request.numbers:
+            nom += f"__m{_members(self.request.numbers)}"
+        return f"{nom}.grib2"
+
+    def _download(self, root: Path, origin: str, crees: list[Path]) -> _Attempt:
         client = self._client(origin)
+        run = self._resolve(client)
+        envoyee = {**self._selection(), "date": int(f"{run:%Y%m%d}"), "time": run.hour}
         artefacts: list[Path] = []
         downloaded = 0
         for parameter in self.request.parameters:
-            target = safe_target(root, f"{parameter}-{self.request.step}h.grib2")
+            target = safe_target(root, self.granule_name(parameter, run))
+            if not target.exists():
+                crees.append(target)
             # Le client officiel écrit lui-même, à l'emplacement qu'on lui
             # désigne : on lui désigne donc le provisoire. Le plafond est
             # vérifié **avant** publication, de sorte qu'un dépassement ne
             # laisse rien sous le nom définitif.
             with atomic_write(target) as provisoire:
-                client.retrieve(request=self._mars_request(parameter), target=str(provisoire))
+                client.retrieve(request={**envoyee, "param": parameter}, target=str(provisoire))
 
                 if not provisoire.exists():
                     raise EcmwfIfsError(f"No file produced for parameter {parameter!r}.")
@@ -316,9 +468,18 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
                         "The check runs after the write: the client does not expose the "
                         "stream, so the transfer cannot be interrupted midway."
                     )
+                # Le fichier dit son réseau : on le lit plutôt que de croire
+                # la requête. Un écart ne se publie pas.
+                lus = reference_times(provisoire.read_bytes())
+                autres = sorted({t for t in lus if t != run})
+                if autres:
+                    raise EcmwfIfsError(
+                        f"Parameter {parameter!r}: run {run_label(run)} was requested, the "
+                        f"file carries {', '.join(run_label(t) for t in autres)}."
+                    )
             downloaded += size
             artefacts.append(target)
-        return artefacts, downloaded
+        return _Attempt(artefacts, downloaded, run, envoyee)
 
     def _start_fields(self, origin: str, attempt: int) -> dict[str, Any]:
         return fetch_started_fields(
@@ -332,13 +493,15 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
             },
         )
 
-    def _tenter(self, root: Path, origin: str) -> tuple[list[Path], int]:
-        """Une tentative sur une origine. Nettoie derrière elle en cas d'échec,
-        faute de quoi un fichier partiel subsisterait avant la bascule."""
+    def _tenter(self, root: Path, origin: str) -> _Attempt:
+        """Une tentative sur une origine. En cas d'échec, retire **ce qu'elle a
+        créé, et rien d'autre** : un granule d'une autre exécution, au même
+        nom ou non, reste en place."""
+        crees: list[Path] = []
         try:
-            return self._download(root, origin)
+            return self._download(root, origin, crees)
         except Exception:
-            for reste in root.glob(f"*-{self.request.step}h.grib2"):
+            for reste in crees:
                 reste.unlink(missing_ok=True)
             raise
 
@@ -350,8 +513,7 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
         start = time.perf_counter_ns()
         origins = self.request.origins
 
-        artefacts: list[Path] = []
-        downloaded = 0
+        tentative: _Attempt | None = None
         retenue = ""
         for rang, origin in enumerate(origins, start=1):
             _log.info(
@@ -359,7 +521,7 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
                 extra=self._start_fields(origin, rang),
             )
             try:
-                artefacts, downloaded = self._tenter(root, origin)
+                tentative = self._tenter(root, origin)
             except NOT_RETRYABLE as error:
                 # Un défaut de notre fait ou de la requête : une autre origine
                 # servirait la même donnée et échouerait de la même manière.
@@ -393,6 +555,9 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
             retenue = origin
             break
 
+        if tentative is None:  # pragma: no cover - garde de typage : la boucle a levé
+            raise EcmwfIfsError("No origin was attempted.")
+        artefacts, downloaded = tentative.artefacts, tentative.downloaded
         result = ConnectorResult(
             source=SOURCE_NAME,
             outcome="success",
@@ -410,11 +575,22 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
                 retrieved_at=datetime.now(UTC),
                 dataset=SOURCE_NAME,
                 origin=retenue,
+                # Ce qui a été **demandé**, ce qui a été **envoyé**, et le
+                # réseau effectivement pris : trois choses distinctes dès que
+                # la date est laissée au résolveur.
                 selection={
                     "parameters": list(self.request.parameters),
                     "step": self.request.step,
-                    "time": self.request.time,
-                    "date": self.request.date,
+                    "run": f"{tentative.run:%Y-%m-%dT%H:%M:%SZ}",
+                    "requested_date": self.request.date,
+                    "requested_time": self.request.time,
+                    "sent": {
+                        **tentative.sent,
+                        "param": list(self.request.parameters),
+                        "model": MODEL,
+                        "resol": RESOLUTION,
+                    },
+                    "origins": list(self.request.origins),
                 },
                 agent=AGENT,
                 license=SOURCE_LICENSE,
@@ -432,8 +608,11 @@ __all__ = [
     "ENSEMBLE_STREAMS",
     "LEVTYPES",
     "MEMBERS",
+    "MODEL",
     "NOT_RETRYABLE",
     "ORIGINS",
+    "PARAMETER",
+    "RESOLUTION",
     "SOURCE_FORMAT",
     "SOURCE_KIND",
     "SOURCE_LICENSE",
@@ -447,4 +626,6 @@ __all__ = [
     "EcmwfIfsOpenDataConnector",
     "EcmwfIfsRequest",
     "OpenDataClient",
+    "RunNotFoundError",
+    "reference_times",
 ]

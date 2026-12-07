@@ -8,7 +8,7 @@ import re
 import uuid
 from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Literal
@@ -95,6 +95,38 @@ def safe_target(root: Path, name: str) -> Path:
     if not candidate.is_relative_to(root.resolve()):
         raise UnsafeDestinationError(f"Destination path outside the intended root: {name!r}")
     return candidate
+
+
+#: Le réseau dans un nom de granule : `__AAAA-MM-JJTHH-MM-SSZ`, suivi d'un
+#: autre élément `__` ou de la fin du nom. **Une seule forme pour toutes les
+#: sources de prévision** : c'est celle que Météo-France met dans ses clés, les
+#: `:` remplacés par `-` que Windows refuse. Une forme unique permet de
+#: retirer le réseau d'un nom sans savoir de quelle source il vient, donc de
+#: nommer un produit indépendamment du réseau qui le porte.
+RUN_IN_NAME = re.compile(r"__(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z(?=__|$)")
+
+
+def run_label(moment: datetime) -> str:
+    """Le réseau tel qu'il s'écrit dans un nom de granule, en UTC."""
+    return f"{moment.astimezone(UTC):%Y-%m-%dT%H-%M-%S}Z"
+
+
+def split_run(stem: str) -> tuple[str, datetime | None]:
+    """Sépare un nom de granule en `(produit, réseau)`.
+
+    Le produit est le nom **sans** le réseau : il est le même d'un réseau à
+    l'autre. Un nom qui ne porte pas de réseau — une image, un relief — est
+    rendu tel quel, avec `None`. Deux réseaux dans un même nom lèvent : on ne
+    saurait pas lequel est le bon.
+    """
+    trouves = list(RUN_IN_NAME.finditer(stem))
+    if not trouves:
+        return stem, None
+    if len(trouves) > 1:
+        raise ValueError(f"{stem!r}: the name carries several model runs.")
+    [m] = trouves
+    reseau = datetime.fromisoformat(f"{m[1]}T{m[2]}:{m[3]}:{m[4]}+00:00")
+    return stem[: m.start()] + stem[m.end() :], reseau
 
 
 #: Suffixe des fichiers en cours d'ecriture. Le point initial les masque sur
@@ -278,6 +310,7 @@ def table_fingerprint(module: ModuleType, *, exempt: Collection[str]) -> str:
 __all__ = [
     "AGENT",
     "PARTIAL_SUFFIX",
+    "RUN_IN_NAME",
     "BaseConnector",
     "ConnectorResult",
     "FingerprintUnavailableError",
@@ -287,6 +320,8 @@ __all__ = [
     "atomic_write",
     "file_digest",
     "module_constants",
+    "run_label",
     "safe_target",
+    "split_run",
     "table_fingerprint",
 ]
