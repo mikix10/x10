@@ -31,7 +31,7 @@ import contextlib
 import functools
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -50,7 +50,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
     import xarray as xr
 
-    from x10_models import Retrieval
+    from x10_models import Exclusion, Retrieval
 
 _log = connector_logger(__name__)
 
@@ -932,12 +932,19 @@ def global_attributes(
     source: str | None = None,
     references: str | None = None,
     source_format: str = "GRIB2",
+    exclusions: Sequence[Exclusion] = (),
 ) -> dict[str, str]:
     """Attributs globaux à poser : les six de CF, plus les droits.
 
     `source_format` nomme le format **d'entrée** dans `history` : le GRIB2
     n'est plus le seul depuis l'imagerie, et une trace d'audit qui écrirait
     « converted from GRIB2 » sous un GeoTIFF serait fausse.
+
+    `exclusions` ajoute **une ligne `history` par règle de retrait**. CF n'a
+    aucun attribut structuré pour dire qu'une variable a été retirée ;
+    `history`, « an audit trail for modifications to the original data », est
+    le seul emplacement que la norme prévoit. Le compte rendu porte la forme
+    structurée, pour la machine.
 
     Sans `retrieval`, ni `license` ni `source` ne sont produits : **l'absence
     de provenance doit se voir dans le fichier**, et non être comblée par une
@@ -961,6 +968,13 @@ def global_attributes(
     # différents — c'est arrivé le 22/10/2026 — et le lecteur doit pouvoir
     # dire lequel de nous ou du producteur a bougé.
     acquisitions.append(f"{_maintenant()} : normalised by {AGENT} ({_outillage()})")
+    par_regle: dict[str, list[str]] = {}
+    for exclusion in exclusions:
+        par_regle.setdefault(str(exclusion.rule), []).append(exclusion.name)
+    acquisitions += [
+        f"{_maintenant()} : excluded {', '.join(sorted(noms))} (rule {regle}) by {AGENT}"
+        for regle, noms in sorted(par_regle.items())
+    ]
 
     attrs: dict[str, str] = {
         "Conventions": CONVENTIONS,
@@ -1077,6 +1091,7 @@ def write_netcdf(
     strict_units: bool = True,
     compress: int = COMPRESSION,
     source_format: str = "GRIB2",
+    exclusions: Sequence[Exclusion] = (),
 ) -> Path:
     """Écrit un jeu décodé en NetCDF, avec ses attributs CF et sa licence.
 
@@ -1101,6 +1116,7 @@ def write_netcdf(
             source=source,
             references=references,
             source_format=source_format,
+            exclusions=exclusions,
         ),
     }
     methodes = cell_methods(prepare)

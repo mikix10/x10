@@ -13,6 +13,7 @@ import pytest
 import xarray as xr
 from fixtures_grib2 import DEFAULT_GRID, Field, granule, wind_fields
 
+from x10_connectors.base import AGENT
 from x10_connectors.grib2 import (
     CF_ACCUMULATED,
     cf_tables_revision,
@@ -46,7 +47,7 @@ from x10_connectors.netcdf_cf import (
     units_metadata,
     write_netcdf,
 )
-from x10_models import Agent, Retrieval, Rights
+from x10_models import Agent, Exclusion, ExclusionRule, Retrieval, Rights
 
 N = int(DEFAULT_GRID["ni"] * DEFAULT_GRID["nj"])
 
@@ -1232,3 +1233,22 @@ def test_le_datum_n_est_emis_que_s_il_est_declare():
     assert _datum({"GRIB_shapeOfTheEarth": "8"}) == {"horizontal_datum_name": "WGS84"}
     assert _datum({"GRIB_shapeOfTheEarth": "6"}) == {}
     assert _datum({}) == {}
+
+
+def test_chaque_regle_de_retrait_ecrit_une_ligne_history(tmp_path):
+    """CF n'a que `history` pour dire une modification : une ligne par règle."""
+    exclusions = (
+        Exclusion(name="GRIB2 (0, 2, 1)", rule=ExclusionRule.DERIVED_FROM_COMPONENTS),
+        Exclusion(name="GRIB2 (0, 2, 0)", rule=ExclusionRule.DERIVED_FROM_COMPONENTS),
+        Exclusion(name="kappa0", rule=ExclusionRule.OUTSIDE_SERVED_QUANTITIES),
+    )
+    cible = write_netcdf(
+        _jeu(tmp_path), tmp_path / "sortie.nc", retrieval=_lignage(), exclusions=exclusions
+    )
+    with xr.open_dataset(cible) as ds:
+        lignes = [ligne for ligne in ds.attrs["history"].splitlines() if "excluded" in ligne]
+    assert len(lignes) == 2
+    assert lignes[0].endswith(
+        f"excluded GRIB2 (0, 2, 0), GRIB2 (0, 2, 1) (rule derived_from_components) by {AGENT}"
+    )
+    assert "excluded kappa0 (rule outside_served_quantities)" in lignes[1]
