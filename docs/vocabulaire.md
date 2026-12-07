@@ -23,6 +23,9 @@ Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un
 | ADMS | W3C Asset Description Metadata Schema, profil DCAT des référentiels sémantiques | <https://www.w3.org/TR/vocab-adms/> |
 | SSSOM | Simple Standard for Sharing Ontological Mappings, pour les correspondances curées et leur provenance | <https://mapping-commons.github.io/sssom/> |
 | EARL | W3C Evaluation And Report Language, pour les critères de conformité et leurs verdicts | <https://www.w3.org/TR/EARL10-Schema/> |
+| DQV | W3C Data Quality Vocabulary, pour les mesures de qualité d'une donnée | <https://www.w3.org/TR/vocab-dqv/> |
+| ISO 19157 | Qualité des données géographiques : éléments et mesures. Lien vers 19157-1:2023 ; noms de classes lus dans le schéma XML 19157-2 | <https://www.iso.org/standard/78900.html> |
+| QARTOD | IOOS, contrôle qualité des données océanographiques en temps réel : drapeaux et tests | <https://ioos.noaa.gov/project/qartod/> |
 
 Les quatre derniers sont **employés par le modèle de la chaîne de normalisation**, pas par celui du catalogue. Ils ont été retenus le 19/10/2026 ; le raisonnement, y compris les raisons d'**écarter SKOS** pour la couche correspondance, est dans [standards-et-outillage.md](standards-et-outillage.md).
 
@@ -181,6 +184,52 @@ réellement, mesuré, et non ce que la norme permet.
 | paramètre que le serveur n'honore pas (`scaleSize`, `z`, `limit`…) | — | refusé en 400 en le nommant, sur Coverages et sur EDR `position` et `cube` | pygeoapi 0.24 l'ignore sans le dire |
 | `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
 | `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
+
+## Plausibilité et preuves de la chaîne
+
+Ajouté le 04/12/2026. **Deux sujets, deux vocabulaires, et aucun terme
+ajouté à l'un ni à l'autre** : une **valeur** produite se juge en drapeaux
+QARTOD, une **affirmation de la chaîne** en résultats EARL. Les noms de
+famille et de base de seuil sont les nôtres, faute de référentiel ; chacun
+déclare ci-dessous son rattachement le plus proche.
+
+| X10 | Référentiel | Provenance | Sens |
+|---|---|---|---|
+| `QartodFlag` : `GOOD` 1, `UNKNOWN` 2, `SUSPECT` 3, `FAIL` 4, `MISSING` 9 | QARTOD, `ioos_qc.qartod.QartodFlags` | **reprise exacte**, codes compris | drapeau d'une valeur |
+| `EarlOutcome` : `passed`, `failed`, `cantTell`, `inapplicable`, `untested` | `earl:OutcomeValue` | **reprise exacte** | résultat d'une affirmation de la chaîne |
+| `QualityMeasurement` | `dqv:QualityMeasurement` | reprise | une mesure de plausibilité sur une variable produite |
+| `QualityMeasurement.computed_on` | `dqv:computedOn` | reprise, **avec une liberté** : DQV y attend une ressource (`dcat:Dataset` ou `dcat:Distribution`), nous y mettons l'empreinte SHA-256 qui la désigne | l'empreinte de la sortie mesurée |
+| `QualityMeasurement.value` | `dqv:value` | reprise | la part de points suspects ou faux |
+| `ConversionAssertion` | `earl:Assertion` | reprise | une affirmation de la chaîne, vérifiée sur une exécution |
+| `ConversionAssertion.subject` | `earl:subject` | reprise | l'empreinte de la sortie |
+| `Span`, `fail_span`, `suspect_span` | QARTOD, `gross_range_test(fail_span, suspect_span)` | reprise | plage hors de laquelle une valeur est fausse, ou suspecte |
+| `Span.tolerance` | — | **inventé** | marge que le codage du producteur ajoute — un empaquetage GRIB —, sans déplacer la borne |
+| `ExternalComparison` (P5) | ISO 19157, évaluation **directe externe** de `DQ_QuantitativeAttributeAccuracy` | rattachement | tolérance entre deux sources d'une grandeur, et part de désaccord admise |
+| `PipelineReport.run_plausibility` | — | **inventé** | mesures qui portent sur plusieurs sorties d'une exécution, et n'appartiennent à aucun granule |
+| famille `domain_consistency` (P1) | ISO 19157 `DQ_DomainConsistency` | rattachement | valeur dans son domaine physique |
+| famille `internal_consistency` (P2) | OMM, « internal consistency » ; ISO 19157 `DQ_ConceptualConsistency` ou `DQ_DomainConsistency`, non tranché | **inventé**, rattaché | relation entre deux grandeurs d'un jeu |
+| familles `continuity` (P3), `field_statistic` (P4), `external_comparison` (P5) | ISO 19157 `DQ_TemporalConsistency` pour P3 (partiel), `DQ_QuantitativeAttributeAccuracy` pour P4 et P5 | **inventés**, rattachés | non encore outillées pour P3 et P4 |
+| famille `conversion` (P6) | EARL | **inventé** | affirmation de la chaîne : unité réécrite, fichier écrit |
+| `ThresholdBasis` : `physical`, `specified`, `empirical` | — ; le plus proche est la séparation QARTOD de `fail_span` et `suspect_span` | **inventé** | pourquoi une borne est où elle est. Une borne `physical` seule peut aller dans `fail_span` |
+
+**La table de conformité** ([conformite](conformite.md)) reprend le modèle
+de [standards-et-outillage.yaml](standards-et-outillage.yaml) :
+
+| X10 | Référentiel | Provenance | Sens |
+|---|---|---|---|
+| promesse (`docs/conformite/promesses.yaml`) | `earl:TestCriterion`, via `Invariant` | rattachement | ce que la chaîne s'engage à faire, à une étape, pour des sources |
+| mode `automatic`, `manual` | `earl:TestMode` | reprise | comment la promesse est vérifiée ; absent quand rien ne la vérifie |
+| résultat `passed`, `untested` | `earl:OutcomeValue` | reprise, **déduit du mode** | ce que la vérification rend ; jamais écrit à la main |
+| famille « rien ne se perd en silence », « ce qui sort est exploitable », « on ne devine pas à la place du producteur » | C1, exigence produit, C3 | **inventé** | à quel principe la promesse répond |
+
+**Trois pièges, et le mot qui les évite.**
+- **`valid_min` / `valid_max` de CF ne sont pas des bornes de plausibilité.**
+  Dans le mécanisme NUG qu'ils servent, une valeur hors plage est
+  **manquante**, pas implausible. La plausibilité ne les écrit ni ne les lit.
+- **Une borne empirique ne rend jamais `FAIL`.** Un record battu est suspect,
+  pas faux ; le modèle refuse une `fail_span` qui ne serait pas `physical`.
+- **`UNKNOWN` et `untested` ne sont jamais un succès.** Une grandeur sans seuil,
+  ou une preuve que l'outillage ne peut pas conduire, le dit.
 
 ## Extensions X10, sans équivalent
 

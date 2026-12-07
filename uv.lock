@@ -2523,6 +2523,9 @@ dependencies = [
 grib = [
     { name = "x10-connectors", extra = ["grib"] },
 ]
+quality = [
+    { name = "x10-connectors", extra = ["quality"] },
+]
 s3 = [
     { name = "x10-storage", extra = ["s3"] },
 ]
@@ -2532,11 +2535,12 @@ requires-dist = [
     { name = "x10-catalog", editable = "packages/x10-catalog" },
     { name = "x10-connectors", editable = "packages/x10-connectors" },
     { name = "x10-connectors", extras = ["grib"], marker = "extra == 'grib'", editable = "packages/x10-connectors" },
+    { name = "x10-connectors", extras = ["quality"], marker = "extra == 'quality'", editable = "packages/x10-connectors" },
     { name = "x10-models", editable = "packages/x10-models" },
     { name = "x10-storage", editable = "packages/x10-storage" },
     { name = "x10-storage", extras = ["s3"], marker = "extra == 's3'", editable = "packages/x10-storage" },
 ]
-provides-extras = ["grib", "s3"]
+provides-extras = ["grib", "quality", "s3"]
 
 [[package]]
 name = "x10-connectors"
@@ -2557,6 +2561,9 @@ grib = [
     { name = "netcdf4" },
     { name = "xarray" },
 ]
+quality = [
+    { name = "cf-units" },
+]
 stac = [
     { name = "netcdf4" },
     { name = "pystac-client" },
@@ -2566,6 +2573,7 @@ stac = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cf-units", marker = "extra == 'quality'", specifier = ">=3.3" },
     { name = "cfgrib", marker = "extra == 'grib'", specifier = ">=0.9.15" },
     { name = "eccodes", marker = "extra == 'grib'", specifier = ">=2.49" },
     { name = "eccodeslib", marker = "sys_platform != 'win32' and extra == 'grib'", specifier = ">=2.49" },
@@ -2578,7 +2586,7 @@ requires-dist = [
     { name = "xarray", marker = "extra == 'grib'", specifier = ">=2025.1" },
     { name = "xarray", marker = "extra == 'stac'", specifier = ">=2025.1" },
 ]
-provides-extras = ["stac", "ecmwf", "grib"]
+provides-extras = ["stac", "quality", "ecmwf", "grib"]
 
 [[package]]
 name = "x10-models"
@@ -2627,6 +2635,7 @@ dev = [
     { name = "pystac-client" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
     { name = "rasterio" },
     { name = "ruff" },
     { name = "tinydb" },
@@ -2652,6 +2661,7 @@ dev = [
     { name = "pystac-client", specifier = ">=0.8" },
     { name = "pytest", specifier = ">=8.2" },
     { name = "pytest-cov", specifier = ">=5" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "rasterio", specifier = ">=1.4" },
     { name = "ruff", specifier = ">=0.6" },
     { name = "tinydb", specifier = ">=4.8" },

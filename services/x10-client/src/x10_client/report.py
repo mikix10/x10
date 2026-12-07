@@ -46,6 +46,14 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from x10_connectors import ConnectorResult
+from x10_models import (
+    ConversionAssertion,
+    EarlOutcome,
+    QartodFlag,
+    QualityMeasurement,
+    worst_flag,
+    worst_outcome,
+)
 
 
 class Verdict(StrEnum):
@@ -156,6 +164,19 @@ class GranuleReport(BaseModel):
     #: Pourquoi ce verdict, en clair. Vide quand il n'y a rien à dire.
     reason: str = ""
 
+    #: Les mesures de plausibilité des sorties, en drapeaux QARTOD. **Un
+    #: autre axe que `verdict`** : `verdict` dit si tout ce qui est entré est
+    #: ressorti, la plausibilité si ce qui est ressorti est vraisemblable. Une
+    #: sortie complète peut être suspecte. Vide : non évalué, pas « plausible ».
+    plausibility: tuple[QualityMeasurement, ...] = ()
+
+    #: Les preuves de ce que la chaîne a fait des valeurs, en résultats EARL :
+    #: unité réécrite, fichier relu.
+    conversion: tuple[ConversionAssertion, ...] = ()
+
+    #: La révision de la table de plausibilité appliquée.
+    plausibility_table: str | None = None
+
     @model_validator(mode="after")
     def _empreintes_alignees(self) -> GranuleReport:
         """Deux suites parallèles se désynchronisent ; celle-ci ne peut pas.
@@ -196,6 +217,11 @@ class PipelineReport(BaseModel):
 
     #: Le détail, pour qui enquête. Tout ce qui suit s'en déduit.
     granules: tuple[GranuleReport, ...] = ()
+
+    #: Les mesures qui portent sur **plusieurs sorties** de l'exécution : une
+    #: relation dont les deux grandeurs arrivent dans deux fichiers. Elles
+    #: n'appartiennent à aucun granule.
+    run_plausibility: tuple[QualityMeasurement, ...] = ()
 
     # --- Ce qu'un consommateur lit, sans connaître les granules -------------
     #
@@ -249,10 +275,16 @@ class PipelineReport(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def selection(self) -> dict[str, Any]:
-        """Ce qui avait été demandé, remonté du lignage.
+        """La sélection retenue pour la demande, remontée du lignage.
 
         Sans elle, un compte rendu dit ce qu'on a obtenu sans dire par rapport
         à quoi.
+
+        **Ni la demande verbatim, ni une résolution garantie** : chaque
+        connecteur y inscrit ce qu'il choisit d'en dire. Météo-France y met le
+        réseau et les tranches retenus ; STAC, les prises de vue retenues, en
+        nombre au plus `max_items` ; ECMWF IFS, une partie de la demande telle
+        quelle, sans le réseau effectivement pris quand `date` est relative.
         """
         return self.acquisition.retrieval.selection if self.acquisition.retrieval else {}
 
@@ -288,13 +320,49 @@ class PipelineReport(BaseModel):
         """Champs effectivement écrits, tous granules confondus."""
         return sum(g.fields_out for g in self.granules)
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def plausibility_flag(self) -> QartodFlag:
+        """Le plus grave des drapeaux de plausibilité ; `UNKNOWN` sans mesure.
+
+        Une exécution sans aucune mesure n'est pas plausible par défaut : elle
+        n'a pas été jugée, et le dit.
+        """
+        return worst_flag(
+            [m.flag for g in self.granules for m in g.plausibility]
+            + [m.flag for m in self.run_plausibility]
+        )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def plausibility_coverage(self) -> tuple[int, int]:
+        """`(jugées, mesures)` : combien de mesures ont pu juger, sur combien.
+
+        **Le drapeau seul ne suffit pas**, mesuré le 07/12/2026 : sur presque
+        toute exécution réelle, un champ sans nom standard ou sans seuil rend
+        `UNKNOWN`, qui l'emporte à juste titre sur `GOOD`. La couverture dit
+        alors ce que le drapeau tait : douze champs jugés bons et trois non
+        jugés ne sont pas quinze non jugés.
+        """
+        mesures = [m for g in self.granules for m in g.plausibility] + list(self.run_plausibility)
+        return (sum(1 for m in mesures if m.flag is not QartodFlag.UNKNOWN), len(mesures))
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def conversion_outcome(self) -> EarlOutcome:
+        """Le plus grave des résultats de preuve ; `untested` sans preuve."""
+        return worst_outcome(a.outcome for g in self.granules for a in g.conversion)
+
     # --- Rendu lisible --------------------------------------------------------
 
     def summary(self) -> str:
         """Une ligne par granule, lisible à l'œil."""
         lignes = [
             f"{self.source} — {self.verdict} — {self.granule_count} granule(s), "
-            f"{self.acquisition.bytes_downloaded / 1024 / 1024:.1f} Mio acquis"
+            f"{self.acquisition.bytes_downloaded / 1024 / 1024:.1f} Mio acquis",
+            f"  plausibilité : {self.plausibility_flag.name} "
+            f"({self.plausibility_coverage[0]} jugées sur {self.plausibility_coverage[1]}), "
+            f"preuves de la chaîne : {self.conversion_outcome.value}",
         ]
         # Le journal sur la sortie d'erreur ne porte que le message, sans ses
         # champs : la cause n'est ailleurs qu'au compte rendu JSON.

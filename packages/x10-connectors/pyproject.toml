@@ -37,6 +37,12 @@ stac = [
   "xarray>=2025.1",
   "netCDF4>=1.7",
 ]
+# Controles de plausibilite : rapprochement des unites par UDUNITS-2, la
+# grammaire que CF impose. Sans lui, une unite doit etre identique a celle du
+# seuil, et la preuve d'identite d'unite rend `untested`. BSD-3-Clause.
+quality = [
+  "cf-units>=3.3",
+]
 # Client officiel du producteur. Optionnel : le noyau doit rester installable
 # sans la pile scientifique. Voir la section « Portee » de AGENTS.md.
 ecmwf = [

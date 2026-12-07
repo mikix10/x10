@@ -252,7 +252,7 @@ class MeteoFrancePntRequest:
     """Sélection à télécharger.
 
     `run = None` désigne le réseau le plus récent qui porte la sélection.
-    `tranches = ()` prend toutes les tranches d'échéances disponibles.
+    `time_ranges = ()` prend toutes les tranches d'échéances disponibles.
     """
 
     model: str = "arome"
@@ -268,6 +268,8 @@ class MeteoFrancePntRequest:
             raise ValueError("At least one package is required.")
         if len(set(self.packages)) != len(self.packages):
             raise ValueError("A package cannot appear twice in the selection.")
+        if len(set(self.time_ranges)) != len(self.time_ranges):
+            raise ValueError("A time range cannot appear twice in the selection.")
 
 
 class MeteoFrancePntConnector(BaseConnector):
@@ -335,11 +337,22 @@ class MeteoFrancePntConnector(BaseConnector):
         Sans réseau imposé, parcourt les réseaux du plus récent au plus ancien
         et retient le premier qui porte la sélection : le réseau le plus récent
         n'est pas toujours complet, la production étant en cours.
+
+        **Une sélection se juge sur tout ce qui est demandé** : chaque paquet,
+        et, quand des tranches sont nommées, chaque couple paquet et tranche.
+        Ne contrôler que les paquets livrait en silence une sélection
+        amputée d'une échéance. Sans tranche nommée, toutes celles présentes
+        sont prises et il n'y a rien à exiger de plus.
         """
         candidats = [self.request.run] if self.request.run else list(reversed(self.reseaux()))
         if not candidats:
             raise MeteoFrancePntError("No model run available on the object store.")
 
+        demande = {(p, t) for p in self.request.packages for t in self.request.time_ranges}
+        #: Le manque le plus court parmi les réseaux examinés : le plus récent
+        #: est souvent en cours de production, donc vide, et dirait seulement
+        #: que tout manque.
+        moindre_manque: list[str] | None = None
         for run in candidats:
             if run is None:  # pragma: no cover - garde de typage
                 continue
@@ -350,13 +363,21 @@ class MeteoFrancePntConnector(BaseConnector):
                 if o.package in self.request.packages
                 and (not self.request.time_ranges or o.time_range in self.request.time_ranges)
             )
-            missing = set(self.request.packages) - {o.package for o in retenus}
-            if retenus and not missing:
+            if demande:
+                obtenu = {(o.package, o.time_range) for o in retenus}
+                manque = sorted(f"{p}/{t}" for p, t in demande - obtenu)
+            else:
+                manque = sorted(set(self.request.packages) - {o.package for o in retenus})
+            if retenus and not manque:
                 return run, retenus
+            if moindre_manque is None or len(manque) < len(moindre_manque):
+                moindre_manque = manque
 
         raise MeteoFrancePntError(
             f"No model run carries the requested selection: model {self.request.model!r}, "
-            f"grid {self.request.grid!r}, packages {', '.join(sorted(self.request.packages))}."
+            f"grid {self.request.grid!r}, packages {', '.join(sorted(self.request.packages))}"
+            + (f", time ranges {', '.join(sorted(self.request.time_ranges))}" if demande else "")
+            + f". Least missing from any run examined: {', '.join(moindre_manque or ())}."
         )
 
     # --- Récupération ---------------------------------------------------------

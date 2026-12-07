@@ -12,6 +12,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from x10_models import PlausibilityTable
 from x10_storage import StorageAdapter, open_storage
 
 
@@ -52,6 +53,26 @@ class Settings:
     #: Plafond de volume par acquisition. `None` laisse celui du connecteur,
     #: qui en a un : ne pas en imposer un ici évite d'en avoir deux.
     max_bytes: int | None = None
+
+    #: La table de plausibilité : bornes et relations que l'application tient
+    #: pour vraisemblables. `None` prend celle que livre le client. **Le paquet
+    #: fournit le mécanisme, l'application fournit les valeurs** : remplacer la
+    #: table ne demande aucun code.
+    plausibility_table: Path | None = None
+
+    def load_plausibility(self) -> PlausibilityTable:
+        """La table à appliquer : celle désignée, ou celle du client."""
+        if self.plausibility_table is not None:
+            texte = self.plausibility_table.read_text(encoding="utf-8")
+        else:
+            from importlib import resources
+
+            texte = (
+                resources.files("x10_client")
+                .joinpath("data", "plausibility.json")
+                .read_text(encoding="utf-8")
+            )
+        return PlausibilityTable.model_validate_json(texte)
 
     def open_journal(self) -> StorageAdapter:
         """Résout le journal en magasin, ou **refuse en nommant le schéma**.
@@ -94,12 +115,33 @@ class Settings:
                 "ceiling."
             )
 
-        return cls(
+        raw_table = env.get("X10_PLAUSIBILITY", "").strip()
+        table = Path(raw_table).expanduser().resolve() if raw_table else None
+        if table is not None and not table.is_file():
+            raise MissingConfiguration(
+                f"X10_PLAUSIBILITY designates {table}, which is not a file. Remove the "
+                "variable to apply the table shipped with the client."
+            )
+
+        reglages = cls(
             destination=destination,
             state=state,
             journal=journal,
             max_bytes=max_bytes,
+            plausibility_table=table,
         )
+        # **Une table invalide refuse le départ**, comme une table absente :
+        # acceptée, elle rendrait chaque granule « non jugé » pour une faute
+        # de configuration qui ne touche pas la donnée.
+        if table is not None:
+            try:
+                reglages.load_plausibility()
+            except ValueError as error:
+                raise MissingConfiguration(
+                    f"X10_PLAUSIBILITY designates {table}, which is not a valid "
+                    f"plausibility table: {error}"
+                ) from error
+        return reglages
 
 
 __all__ = ["DEFAULT_STATE_DIR", "MissingConfiguration", "Settings"]

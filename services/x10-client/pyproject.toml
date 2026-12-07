@@ -36,6 +36,12 @@ dependencies = [
 grib = [
   "x10-connectors[grib]",
 ]
+# Controles de plausibilite : rapprochement des unites par UDUNITS-2. Sans
+# cet extra, une unite doit etre identique a celle du seuil, et la preuve
+# d'identite d'unite rend `untested`.
+quality = [
+  "x10-connectors[quality]",
+]
 # Journal sur magasin d'objets. Sans cet extra, un `X10_JOURNAL` en `s3://`
 # fait refuser le depart en nommant la commande a taper -- il n'ecrit pas le
 # journal sur le disque d'un conteneur qui l'emportera en mourant.

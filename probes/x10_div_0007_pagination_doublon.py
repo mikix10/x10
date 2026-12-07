@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from x10_client.probes import Handling, Mode, Nature, Probe, Side, Status
+from x10_client.probes import Handling, Nature, Probe, Side, Status
 
 PROBE = Probe(
     identifier="X10-DIV-0007",
@@ -37,7 +37,6 @@ PROBE = Probe(
     artefact="API catalogue, pagination",
     workaround="Déduplication à la lecture de l'inventaire.",
     handling=Handling.WORKED_AROUND,
-    mode=Mode.UNTESTED,
     replay_note="Parcourir la pagination plusieurs fois de suite et compter les "
     "doublons. Une seule exécution ne tranche rien.",
 )

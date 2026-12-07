@@ -67,6 +67,12 @@ class NormaliseOptions(BaseModel):
     #: de plus. `0` désactive la compression.
     compress: int = Field(default=COMPRESSION, ge=0, le=9)
 
+    #: Juger la plausibilité de chaque sortie, et prouver ce que la chaîne en
+    #: a fait. Actif par défaut : un contrôle qu'il faut penser à demander
+    #: n'est pas demandé. Un contrôle **signale**, il ne fait jamais échouer
+    #: un granule ; `False` sert l'exploration, où l'on veut seulement lire.
+    plausibility: bool = True
+
 
 #: Les défauts, pour n'avoir pas à construire l'objet quand on n'en change
 #: rien. Le modèle étant gelé, une instance unique est sans risque.

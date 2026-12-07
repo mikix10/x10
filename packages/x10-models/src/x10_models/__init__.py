@@ -19,8 +19,10 @@ sans rien reprendre du modèle.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
+from enum import IntEnum, StrEnum
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -576,25 +578,321 @@ class Observation(BaseModel):
     provenance: Provenance | None = None
 
 
+# --- Plausibilité et preuves de la chaîne ---------------------------------------
+#
+# **Deux sujets, deux vocabulaires, et aucun terme ajouté à l'un ni à l'autre.**
+# Une **valeur** produite se juge en drapeaux QARTOD, vocabulaire de
+# l'océanographie opérationnelle, qui connaît l'état « suspect » qu'EARL n'a
+# pas : une borne empirique dépassée ne rend pas une valeur fausse. Une
+# **affirmation de la chaîne** — une unité réécrite, un fichier écrit — se juge
+# en résultats EARL. Mêler les deux ferait lire « donnée plausible » comme
+# « logiciel correct ». Correspondances : `docs/vocabulaire.md`.
+
+
+class QartodFlag(IntEnum):
+    """Drapeau primaire QARTOD, valeurs et codes repris tels quels.
+
+    Source : `ioos_qc.qartod.QartodFlags`, et le schéma de drapeaux de l'UNESCO
+    (*Ocean Data Standards*, vol. 3). L'ordre numérique n'est **pas** l'ordre
+    de gravité : `MISSING` vaut 9. Voir `QARTOD_SEVERITY`.
+    """
+
+    GOOD = 1
+    UNKNOWN = 2
+    SUSPECT = 3
+    FAIL = 4
+    MISSING = 9
+
+
+#: Du moins grave au plus grave. `UNKNOWN` passe **devant** `GOOD` : ne pas
+#: avoir pu juger n'est pas une bonne nouvelle, et un agrégat qui mêle
+#: `GOOD` et `UNKNOWN` doit rendre `UNKNOWN`. `MISSING` reste sous `SUSPECT` :
+#: l'absence se dit déjà ailleurs, dans le compte des champs perdus.
+QARTOD_SEVERITY: tuple[QartodFlag, ...] = (
+    QartodFlag.GOOD,
+    QartodFlag.MISSING,
+    QartodFlag.UNKNOWN,
+    QartodFlag.SUSPECT,
+    QartodFlag.FAIL,
+)
+
+
+def worst_flag(flags: Iterable[QartodFlag]) -> QartodFlag:
+    """Le plus grave d'un ensemble de drapeaux ; `UNKNOWN` s'il est vide."""
+    rangs = [QARTOD_SEVERITY.index(f) for f in flags]
+    return QARTOD_SEVERITY[max(rangs)] if rangs else QartodFlag.UNKNOWN
+
+
+class EarlOutcome(StrEnum):
+    """Résultat d'une assertion, `earl:OutcomeValue` d'EARL 1.0.
+
+    W3C Working Group Note du 02/02/2017. Les cinq valeurs, sans ajout.
+    """
+
+    PASSED = "passed"
+    FAILED = "failed"
+    CANT_TELL = "cantTell"
+    INAPPLICABLE = "inapplicable"
+    UNTESTED = "untested"
+
+
+#: Du moins grave au plus grave. `untested` et `cantTell` passent devant
+#: `passed` : n'avoir rien établi n'est pas un succès.
+EARL_SEVERITY: tuple[EarlOutcome, ...] = (
+    EarlOutcome.INAPPLICABLE,
+    EarlOutcome.PASSED,
+    EarlOutcome.UNTESTED,
+    EarlOutcome.CANT_TELL,
+    EarlOutcome.FAILED,
+)
+
+
+def worst_outcome(outcomes: Iterable[EarlOutcome]) -> EarlOutcome:
+    """Le plus grave d'un ensemble de résultats ; `untested` s'il est vide."""
+    rangs = [EARL_SEVERITY.index(o) for o in outcomes]
+    return EARL_SEVERITY[max(rangs)] if rangs else EarlOutcome.UNTESTED
+
+
+#: Familles de preuves. Les noms sont **les nôtres**, faute de référentiel qui
+#: numérote des familles de plausibilité ; chacune déclare son rattachement
+#: le plus proche dans `docs/vocabulaire.md` — ISO 19157 pour les cinq
+#: premières, EARL pour la dernière.
+PlausibilityFamily = Literal[
+    "domain_consistency",  # ISO 19157 DQ_DomainConsistency
+    "internal_consistency",  # OMM « internal consistency »
+    "continuity",
+    "field_statistic",  # ISO 19157 DQ_QuantitativeAttributeAccuracy
+    "external_comparison",  # ISO 19157 DQ_QuantitativeAttributeAccuracy
+    "conversion",  # affirmation de la chaîne : EARL
+]
+
+#: D'où vient une borne. Terme **inventé**, et il ne décide pas du drapeau :
+#: c'est la plage où la borne est rangée qui le décide, comme dans QARTOD.
+#: Seule une borne `physical` **peut** aller dans `fail_span` ; toute borne
+#: peut aller dans `suspect_span`, y compris `physical` quand le producteur
+#: publie lui-même des valeurs hors domaine — une réflectance négative issue
+#: de la correction atmosphérique. Il dit seulement pourquoi elle est là.
+ThresholdBasis = Literal["physical", "specified", "empirical"]
+
+
+class Span(BaseModel):
+    """Une plage de valeurs admises, et la raison opposable de ses bornes.
+
+    Le mot est celui de QARTOD (`fail_span`, `suspect_span`). Une borne
+    absente n'est pas contrôlée de ce côté.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    lower: Decimal | None = None
+    upper: Decimal | None = None
+    basis: ThresholdBasis
+    #: Référence opposable, ou mesure datée. **Jamais vide** : une borne sans
+    #: source est une opinion.
+    source: str = Field(min_length=1)
+    #: Marge ajoutée de chaque côté, dans l'unité du seuil. **La borne reste
+    #: exacte ; la tolérance dit ce que le codage du producteur ajoute.** Un
+    #: empaquetage GRIB décale une fraction de quelques millièmes : sans
+    #: marge, une borne physique juste crierait sur chaque point, et un
+    #: contrôle qui crie toujours est un contrôle qu'on désactive. La source
+    #: dit d'où vient la marge.
+    tolerance: Decimal = Field(default=Decimal(0), ge=0)
+
+    @model_validator(mode="after")
+    def _bornes_ordonnees(self) -> Span:
+        if self.lower is None and self.upper is None:
+            raise ValueError("A span needs at least one bound.")
+        if self.lower is not None and self.upper is not None and self.lower > self.upper:
+            raise ValueError(f"Lower bound {self.lower} above upper bound {self.upper}.")
+        return self
+
+
+class DomainThreshold(BaseModel):
+    """Les plages admises pour une grandeur CF, dans une unité UDUNITS.
+
+    **Fourni par l'application, jamais par le paquet** : le mécanisme vit dans
+    `x10-connectors`, les valeurs dans une table de données.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    standard_name: str = Field(min_length=1)
+    units: str = Field(min_length=1)
+    #: Hors de cette plage, la valeur est fausse : drapeau `FAIL`.
+    fail_span: Span | None = None
+    #: Hors de cette plage, la valeur est suspecte : drapeau `SUSPECT`.
+    suspect_span: Span | None = None
+    #: Restreint la borne aux champs dont la coordonnée `height` ne dépasse
+    #: pas cette hauteur, en mètres. Un record de température **sous abri**
+    #: ne s'applique pas à 500 hPa.
+    max_height_m: float | None = None
+
+    @model_validator(mode="after")
+    def _au_moins_une_plage(self) -> DomainThreshold:
+        if self.fail_span is None and self.suspect_span is None:
+            raise ValueError(f"{self.standard_name}: a threshold needs a fail or suspect span.")
+        if self.fail_span is not None and self.fail_span.basis != "physical":
+            raise ValueError(
+                f"{self.standard_name}: a fail span must rest on a physical basis; "
+                "a specified or empirical bound only makes a value suspect."
+            )
+        return self
+
+
+class InternalRelation(BaseModel):
+    """Une relation entre deux grandeurs d'un même jeu : `lhs ≤ rhs + tolérance`.
+
+    Le point de rosée ne dépasse pas la température de l'air. Au-delà de
+    `suspect_tolerance` le point est suspect, au-delà de `fail_tolerance` il
+    est faux — toutes deux dans `units`.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    identifier: str = Field(min_length=1)
+    lhs: str = Field(min_length=1)
+    rhs: str = Field(min_length=1)
+    units: str = Field(min_length=1)
+    suspect_tolerance: Decimal = Decimal(0)
+    fail_tolerance: Decimal | None = None
+    source: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _faux_au_dela_du_suspect(self) -> InternalRelation:
+        if self.fail_tolerance is not None and self.fail_tolerance < self.suspect_tolerance:
+            raise ValueError(
+                f"{self.identifier}: the fail tolerance cannot be below the suspect tolerance."
+            )
+        return self
+
+
+class ExternalComparison(BaseModel):
+    """Ce qu'on tolère entre deux sources d'une même grandeur — P5.
+
+    Deux modèles ne s'accordent jamais point à point : un écart au-delà de
+    `tolerance` rend le point suspect, et la mesure n'est `SUSPECT` que si la
+    part de tels points dépasse `share`. **Jamais `FAIL`** : un désaccord entre
+    deux sources ne dit pas laquelle se trompe.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    standard_name: str = Field(min_length=1)
+    units: str = Field(min_length=1)
+    tolerance: Decimal = Field(gt=0)
+    share: Decimal = Field(ge=0, le=1)
+    source: str = Field(min_length=1)
+
+
+class PlausibilityTable(BaseModel):
+    """Ce qu'une application déclare plausible. Se lit depuis un fichier JSON."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Version de la table, à citer dans le compte rendu.
+    revision: str = Field(min_length=1)
+    thresholds: tuple[DomainThreshold, ...] = ()
+    relations: tuple[InternalRelation, ...] = ()
+    comparisons: tuple[ExternalComparison, ...] = ()
+
+    @model_validator(mode="after")
+    def _un_seuil_par_grandeur_et_hauteur(self) -> PlausibilityTable:
+        cles = [(t.standard_name, t.max_height_m) for t in self.thresholds]
+        doublons = {c for c in cles if cles.count(c) > 1}
+        if doublons:
+            raise ValueError(f"Duplicate thresholds: {sorted(map(str, doublons))}.")
+        return self
+
+
+class QualityMeasurement(BaseModel):
+    """Le résultat d'un contrôle de plausibilité sur une variable produite.
+
+    `dqv:QualityMeasurement` : `computed_on` est `dqv:computedOn`, `value`
+    est `dqv:value`. Le drapeau est le plus grave des points examinés.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Identifiant du critère, par exemple `domain:air_temperature`.
+    criterion: str = Field(min_length=1)
+    family: PlausibilityFamily
+    #: L'empreinte SHA-256 de la sortie, pas son chemin : seule l'empreinte
+    #: franchit une frontière. Vide quand rien n'a été écrit.
+    computed_on: str = ""
+    variable: str = Field(min_length=1)
+    flag: QartodFlag
+    #: Points examinés, et combien relèvent de chaque drapeau non nominal.
+    points: int = Field(default=0, ge=0)
+    suspect_points: int = Field(default=0, ge=0)
+    fail_points: int = Field(default=0, ge=0)
+    missing_points: int = Field(default=0, ge=0)
+    #: La part de points `FAIL` ou `SUSPECT` — la valeur mesurée.
+    value: Decimal | None = None
+    #: La source de la borne appliquée, recopiée de la table.
+    threshold_source: str | None = None
+    #: Pourquoi ce drapeau, en clair. Obligatoire pour `UNKNOWN`.
+    reason: str = ""
+
+    @model_validator(mode="after")
+    def _un_inconnu_dit_pourquoi(self) -> QualityMeasurement:
+        if self.flag is QartodFlag.UNKNOWN and not self.reason:
+            raise ValueError(f"{self.criterion}: an UNKNOWN flag must say why.")
+        return self
+
+
+class ConversionAssertion(BaseModel):
+    """Une affirmation de la chaîne, vérifiée sur une exécution : `earl:Assertion`.
+
+    Le sujet n'est pas la donnée mais ce que la chaîne en a fait — une unité
+    réécrite, un fichier écrit puis relu.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    criterion: str = Field(min_length=1)
+    #: `earl:subject` : l'empreinte de la sortie, vide si rien n'a été écrit.
+    subject: str = ""
+    variable: str = Field(min_length=1)
+    outcome: EarlOutcome
+    #: `earl:mode` : toujours `automatic` ici, la chaîne se vérifie seule.
+    mode: Literal["automatic"] = "automatic"
+    detail: str = ""
+
+
 __all__ = [
+    "EARL_SEVERITY",
+    "QARTOD_SEVERITY",
     "AccessRights",
     "Acquisition",
     "Agent",
     "AgentRole",
     "BandName",
+    "ConversionAssertion",
     "Dataset",
     "Distribution",
+    "DomainThreshold",
+    "EarlOutcome",
+    "ExternalComparison",
     "GeoPoint",
+    "InternalRelation",
     "InventorySource",
     "Observation",
     "PhysicalDomain",
     "PlatformName",
+    "PlausibilityFamily",
+    "PlausibilityTable",
     "ProcessingLevel",
     "Provenance",
+    "QartodFlag",
+    "QualityMeasurement",
     "Retrieval",
     "Rights",
     "SourceTerms",
+    "Span",
     "SpatialExtent",
+    "ThresholdBasis",
     "Variable",
     "canonical_platform",
+    "worst_flag",
+    "worst_outcome",
 ]

@@ -234,6 +234,85 @@ def test_un_reseau_incomplet_fait_reculer_vers_le_precedent(tmp_path):
     assert resultat.retrieval.selection["run"] == RESEAUX[0]
 
 
+def _sans_tranche(tranche: str, runs: tuple[str, ...]) -> dict[str, dict[str, int]]:
+    catalogue = _catalogue_complet()
+    for run in runs:
+        catalogue[run] = {c: t for c, t in catalogue[run].items() if f"__{tranche}__" not in c}
+    return catalogue
+
+
+def test_une_echeance_absente_de_tout_reseau_echoue_clairement(tmp_path):
+    """Une échéance demandée et absente n'est pas livrée en silence.
+
+    La sélection ne contrôlait que les paquets : demander `00H06H` et
+    `07H12H` rendait un succès portant la seule `00H06H`."""
+    transport = _TransportSimule(catalogue=_sans_tranche("07H12H", RESEAUX))
+    connecteur = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",), time_ranges=("00H06H", "07H12H")),
+        transport=transport,
+    )
+    with pytest.raises(MeteoFrancePntError, match="SP1/07H12H"):
+        connecteur.fetch()
+    assert transport.telecharges == []
+
+
+def test_une_echeance_absente_du_reseau_recent_fait_reculer_vers_le_precedent(tmp_path):
+    """Même règle que pour un paquet : la production du dernier réseau est
+    peut-être en cours, et le précédent porte la sélection entière."""
+    transport = _TransportSimule(catalogue=_sans_tranche("07H12H", (RESEAUX[-1],)))
+    connecteur = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",), time_ranges=("00H06H", "07H12H")),
+        transport=transport,
+    )
+    resultat = connecteur.fetch()
+    assert resultat.retrieval is not None
+    assert resultat.retrieval.selection["run"] == RESEAUX[0]
+    assert sorted(resultat.retrieval.selection["slices"]) == ["00H06H", "07H12H"]
+
+
+def test_une_echeance_en_double_est_refusee():
+    with pytest.raises(ValueError, match="twice"):
+        MeteoFrancePntRequest(packages=("SP1",), time_ranges=("00H06H", "00H06H"))
+
+
+def test_chaque_paquet_doit_porter_chaque_echeance(tmp_path):
+    """Les paquets et les tranches sont tous là, mais pas tous leurs couples :
+    SP1 n'existe qu'en `00H06H`, SP2 qu'en `07H12H`. Ce sont les couples qui
+    se téléchargent, et la sélection se juge sur eux."""
+    catalogue = {
+        run: {
+            c: t
+            for c, t in objets.items()
+            if not ("__SP1__07H12H__" in c or "__SP2__00H06H__" in c)
+        }
+        for run, objets in _catalogue_complet().items()
+    }
+    connecteur = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1", "SP2"), time_ranges=("00H06H", "07H12H")),
+        transport=_TransportSimule(catalogue=catalogue),
+    )
+    with pytest.raises(MeteoFrancePntError, match="SP1/07H12H, SP2/00H06H"):
+        connecteur.fetch()
+
+
+def test_le_message_nomme_le_moindre_manque_des_reseaux_examines(tmp_path):
+    """Le réseau le plus récent, en cours de production, peut être vide : il
+    dirait que tout manque, alors que le précédent ne manque que d'une
+    échéance — c'est elle qu'un exploitant doit lire."""
+    catalogue = _sans_tranche("07H12H", (RESEAUX[0],))
+    catalogue[RESEAUX[-1]] = {}
+    connecteur = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",), time_ranges=("00H06H", "07H12H")),
+        transport=_TransportSimule(catalogue=catalogue),
+    )
+    with pytest.raises(MeteoFrancePntError, match=r"missing from any run examined: SP1/07H12H\."):
+        connecteur.fetch()
+
+
 def test_une_selection_introuvable_echoue_clairement(tmp_path):
     transport = _TransportSimule(catalogue=_catalogue_complet())
     connecteur = MeteoFrancePntConnector(
