@@ -2,7 +2,7 @@
 # Tenu a la main. La table docs/conformite.md en est ENGENDREE par
 #   X10_CONFORMITE_UPDATE=1 uv run pytest workspace-tests/test_conformite.py
 # Modele : Invariant et Verdict de docs/standards-et-outillage.yaml (EARL).
-revision: 2026-12-07.5
+revision: 2026-12-07.6
 model: 'docs/standards-et-outillage.yaml: Invariant (earl:TestCriterion) and Verdict (earl:Assertion)'
 promises:
 - identifier: PRO-001
@@ -565,6 +565,60 @@ promises:
   enforced_by:
   - services/x10-api/tests/test_coverage_query.py::test_ce_qui_ne_se_reecrit_pas_est_refuse_en_le_nommant
   - services/x10-api/tests/test_coverage_query.py::test_un_format_que_coverages_ne_sert_pas_est_refuse
+- identifier: PRO-101
+  stage: exposure
+  family: no_silent_loss
+  statement: Chaque canal — le NetCDF, son COG, sa collection OGC API — porte les mêmes droits et la
+    même provenance, et un COG n'est jamais servi sous les droits d'un autre fichier.
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_cog.py::test_chaque_canal_porte_les_memes_droits_et_la_meme_provenance
+  - services/x10-api/tests/test_cog.py::test_un_identifiant_deja_attribue_est_refuse_sans_toucher_au_premier_cog
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_chaque_mention_ecrite_figure_dans_la_liste_que_les_canaux_publient
+- identifier: PRO-102
+  stage: exposure
+  family: no_silent_loss
+  statement: Aucune sortie n'est exposée sans droits instruits ; la collection et le COG la refusent en
+    le nommant.
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_collection.py::test_un_fichier_aux_droits_non_instruits_n_est_pas_expose
+  - services/x10-api/tests/test_collection.py::test_une_sortie_ecrite_sans_droits_est_refusee_par_chaque_canal
+  - services/x10-api/tests/test_cog.py::test_ce_qui_ne_peut_devenir_un_cog_juste_est_refuse_en_le_nommant
+  - packages/x10-connectors/tests/test_rights_attributes.py::test_chaque_source_declare_sa_forme_et_ses_droits
+- identifier: PRO-103
+  stage: exposure
+  family: no_guessing
+  statement: Seule une image, par la forme que son connecteur déclare (`cdm_data_type` = `Image`), est
+    servie en COG ; une grille, ou une forme non déclarée, est refusée en le nommant.
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_cog.py::test_ce_qui_ne_peut_devenir_un_cog_juste_est_refuse_en_le_nommant
+  - packages/x10-connectors/tests/test_rights_attributes.py::test_les_grilles_de_modele_et_les_images_sont_nommees_par_leur_forme
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_la_forme_declaree_par_le_connecteur_voyage_avec_le_fichier
+- identifier: PRO-104
+  stage: normalisation
+  family: no_guessing
+  statement: Le créateur écrit est le producteur, le concédant sort en contributeur ; une attribution
+    imposée sort complète, son gabarit d'origine lisible à côté, ou l'écriture est refusée.
+  sources:
+  - all
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_le_createur_est_le_producteur_et_le_concedant_un_contributeur
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_l_annee_de_l_attribution_est_celle_de_l_acquisition_et_le_gabarit_reste
+  - packages/x10-connectors/tests/test_netcdf_cf.py::test_sans_instant_d_acquisition_l_attribution_a_trou_est_refusee
+  - workspace-tests/test_catalogue_imagerie.py::test_le_producteur_du_catalogue_est_celui_des_droits
 - identifier: PRO-090
   stage: registry
   family: no_guessing

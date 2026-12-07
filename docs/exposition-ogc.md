@@ -107,6 +107,8 @@ servirait pas juste :
 - une grille en longitudes 0..360 ;
 - des variables sur plusieurs grilles ;
 - un fichier sans licence ;
+- un fichier dont les droits ne sont pas instruits — sans identifiant de
+  licence ni concédant (ajouté le 07/12/2026) ;
 - un identifiant déjà pris.
 
 Cela ne garantit pas que pygeoapi ouvre tout le reste. Une collection qui
@@ -123,6 +125,12 @@ toujours en clair :
 - le concédant ;
 - le texte d'attribution exigé ;
 - les conditions annexes que la chaîne a écrites dans le fichier.
+
+**Révision du 07/12/2026.** La description nomme le producteur, puis le
+concédant avec son rôle, et chaque autre attribut de droits et de
+provenance sous son nom, `history` compris. La liste est celle du
+rédacteur (`x10_connectors.rights_attributes`), la même que celle du COG :
+un test vérifie que les deux canaux portent les mêmes valeurs.
 
 S'y ajoute un lien `rel=license` **quand le fichier porte une URL**. Un
 identifiant `LicenseRef-` n'est jamais changé en lien supposé. Quand
@@ -215,10 +223,24 @@ référentiel, source). Un client SIG les lit par URL sans tout télécharger.
 - **Refusés en le nommant** : un fichier sans `crs_wkt` (dont GOES, choix de
   [formats-de-sortie](formats-de-sortie.md)), sans licence, ou une variable à plusieurs pas
   ou niveaux — un COG est un seul champ.
+- **Révision du 07/12/2026 : le COG est réservé aux images, par leur
+  forme.** Seul un fichier dont l'attribut `cdm_data_type` (ACDD) vaut
+  `Image` est converti ; une `Grid` — IFS, AROME, ARPEGE — est refusée, et un
+  fichier sans forme déclarée aussi, sorties antérieures comprises. Le
+  connecteur déclare la forme. GOES est une `Image`, et reste refusé faute
+  de `crs_wkt`. Sont aussi refusés un fichier aux droits non instruits, et
+  un identifiant déjà servi — vérifié **avant** toute écriture, de sorte
+  que le fichier déjà attribué n'est jamais remplacé.
 - **Aperçus au plus proche voisin** : une valeur d'aperçu est toujours une
   valeur du fichier.
 - **Licence et attribution** sont dans les métadonnées GDAL et
-  `TIFFTAG_COPYRIGHT` ; la date dans `TIFFTAG_DATETIME`.
+  `TIFFTAG_COPYRIGHT` ; la date dans `TIFFTAG_DATETIME`. Depuis le
+  07/12/2026, les métadonnées GDAL portent tous les attributs de droits et
+  de provenance du fichier, les mêmes que la description de collection.
+- **Aucun client SIG de bureau générique n'a de voie mesurée vers la
+  météo X10.** Le pilote `OGCAPI` de GDAL envoie `scaleSize`, refusé en 400,
+  et `/coverage` ne sert pas de GeoTIFF ; le NetCDF reste téléchargeable par
+  `f=netcdf`. La visionneuse web mesurée lit la météo par Coverages.
 - Un nom demandé n'est jamais joint à un chemin : il est cherché dans la
   liste des fichiers convertis.
 
