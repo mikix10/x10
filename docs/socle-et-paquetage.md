@@ -74,11 +74,19 @@ Même principe si un appel dans une bibliothèque non typée bloque `disallow_un
 
 Pydantic, FastAPI, xarray embarquent `py.typed` et numpy a ses stubs ; ce sont surtout les liaisons GRIB (`cfgrib`, `eccodes`) qui risquent d'exiger une dérogation.
 
+**Révision du 07/12/2026.** FastAPI est déclaré par `x10-api` sans qu'aucun module l'importe : le serveur est l'application Starlette de pygeoapi. Les dérogations par module se sont multipliées au-delà des liaisons GRIB ; leur compte est tenu dans `workspace-tests/chiffres.txt` (`typage.derogations`).
+
 ## Nommer un module par ce qu'il traite
 
 La règle et le tableau des trois couches sont dans
 [AGENTS.md](../AGENTS.md). Voici ce qui les a produits.
 
+**Révision du 07/12/2026.** [AGENTS.md](../AGENTS.md) ne porte plus de tableau : la règle de nommage y tient en une phrase — par sa fonction, par source, par format. Ce qui suit l'a produite.
+
 Un nom générique pour un travail spécifique à un format est le défaut à éviter : `decoding.py` portait 53 références au GRIB2 et `output.py` 71 au NetCDF-CF, de sorte que rien dans leur nom — ni dans celui de leurs tests — ne disait à quoi ils se rattachaient. Ils sont devenus `grib2.py` et `netcdf_cf.py`.
 
-Le sens de lecture n'est pas perdu : nous ne produisons jamais de GRIB et ne relisons jamais notre NetCDF hors tests. Le jour où nous relirons du NetCDF, le code ira dans `netcdf_cf.py` — là où `decoding`/`output` auraient imposé un arbitrage. Et la question « où vont les tests d'un modèle numérique de terrain ? » a désormais une réponse : `dem.py` ou `geotiff.py` à côté de `grib2.py`, avec `test_geotiff*.py`.
+Le sens de lecture n'est pas perdu : nous ne produisons jamais de GRIB et ne relisons jamais notre NetCDF hors tests. Le jour où nous relirons du NetCDF, le code ira dans `netcdf_cf.py` — là où `decoding`/`output` auraient imposé un arbitrage.
+
+**Révision du 07/12/2026.** Notre NetCDF est désormais relu hors tests : par `x10_api` (`collection`, `cog`), par la plausibilité de `x10-connectors` et par la session de `x10_client` — et par aucune fonction de `netcdf_cf.py`. La relecture s'est donc dispersée chez ses appelants au lieu de rejoindre le module du format. Savoir si elle doit y être regroupée reste une question ouverte.
+
+Et la question « où vont les tests d'un modèle numérique de terrain ? » a désormais une réponse : `dem.py` ou `geotiff.py` à côté de `grib2.py`, avec `test_geotiff*.py`.

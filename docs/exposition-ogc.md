@@ -67,6 +67,11 @@ sans fuseau, sous `subset` comme sous `datetime`. X10 réécrit :
 - `Z` ou `+00:00` retiré, parce que CF définit l'axe en UTC quand ses
   unités ne nomment pas de fuseau.
 
+> **Écart mesuré le 07/12/2026 : quatre cas ne suivent pas cette liste.** Un
+> intervalle temporel ouvert sous `subset` est servi comme un instant, en
+> 200 ; un `subset` répété ne garde que sa dernière partie ; une date
+> illisible rend 500 ; EDR `position` à un instant rend 204.
+
 Sont refusés en 400, toujours en nommant la cause :
 - un autre décalage horaire qu'UTC ;
 - un intervalle ouvert ou inversé ;
@@ -205,9 +210,10 @@ référentiel, source). Un client SIG les lit par URL sans tout télécharger.
 - **Le témoin est la fenêtre brute** du producteur : mesuré le 04/12/2026, le
   COG du relief GLO-30 lui est égal au bit (519 120 cellules), celui de
   Sentinel-2 égal au bit à brut × 0,0001 − 0,1 (1 106 614 cellules), même
-  géotransformation, même masque.
+  géotransformation, même masque. Le même jour, QGIS lit ces deux fichiers
+  par URL et en reconnaît le référentiel.
 - **Refusés en le nommant** : un fichier sans `crs_wkt` (dont GOES, choix de
-  `docs/formats-de-sortie.md`), sans licence, ou une variable à plusieurs pas
+  [formats-de-sortie](formats-de-sortie.md)), sans licence, ou une variable à plusieurs pas
   ou niveaux — un COG est un seul champ.
 - **Aperçus au plus proche voisin** : une valeur d'aperçu est toujours une
   valeur du fichier.

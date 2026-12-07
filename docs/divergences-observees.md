@@ -24,7 +24,8 @@ X10 fait en attendant.
 
 **C'est aussi la justification de la couche de normalisation.** Un lecteur
 qui se demande pourquoi X10 ne se contente pas de relayer des fichiers
-trouvera ici la réponse en vingt cas concrets : entre ce qu'un producteur
+trouvera ici la réponse en cas concrets — leur compte est dans
+`workspace-tests/chiffres.txt` (`ecarts.entrees`) : entre ce qu'un producteur
 sert et ce qu'un consommateur peut exploiter sans se tromper, il y a un
 travail, et il est mesurable.
 

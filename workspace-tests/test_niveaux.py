@@ -22,6 +22,11 @@ contrôle qui s'exécute vaut mieux qu'une consigne qui se lit*.
 d'un chemin, jamais son contenu. Un document local rangé sous un nom neutre
 lui échappe. C'est le contrôle de termes proscrits qui couvre cette
 moitié-là, et les deux sont nécessaires.
+
+**Révision du 07/12/2026.** Un test de contenu s'y ajoute, en fin de fichier :
+aucun fichier suivi ne renvoie à un document privé. Il ne remplace pas le
+contrôle des termes proscrits, qui protège des tiers ; il ferme la classe
+des renvois qu'un lecteur public ne peut pas suivre.
 """
 
 from __future__ import annotations
@@ -140,3 +145,42 @@ def test_le_motif_ne_deborde_pas(chemin: str) -> None:
         check=False,
     )
     assert rendu.returncode != 0, f"`{chemin}` est legitime et ne doit pas etre ignore."
+
+
+#: Les fichiers qui nomment les niveaux **par construction** : ceux qui les
+#: excluent, ce test, la page qui les explique au contributeur, et le skill
+#: qui dit où lire le hors dépôt.
+NOMMENT_LES_NIVEAUX = (
+    ".gitignore",
+    ".dockerignore",
+    "CONTRIBUTING.md",
+    "workspace-tests/test_niveaux.py",
+    ".claude/skills/historique/",
+)
+
+#: Un renvoi vers un document privé : le lecteur public ne peut pas le suivre,
+#: et le renvoi dit le nom d'un document qui n'a pas à sortir.
+RENVOI_PRIVE = ("docs-local", "hors-depot", "x10_priv")
+
+
+def test_aucun_fichier_suivi_ne_renvoie_a_un_document_prive() -> None:
+    """La moitié que le premier test ne voit pas : le **contenu**.
+
+    Mesuré le 07/12/2026 : une docstring de `x10_api.cog` renvoyait à un plan
+    privé, et aucun contrôle ne l'a vu — celui-ci ne lisait que les chemins.
+    """
+    fautifs = []
+    for chemin in _fichiers_suivis():
+        if chemin.startswith(NOMMENT_LES_NIVEAUX):
+            continue
+        fichier = RACINE / chemin
+        try:
+            texte = fichier.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        fautifs += [f"{chemin} ({motif})" for motif in RENVOI_PRIVE if motif in texte]
+
+    assert not fautifs, (
+        f"Ces fichiers suivis renvoient a un document prive : {fautifs}. "
+        "Renvoyer a une note publique, ou ne rien citer."
+    )

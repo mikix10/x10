@@ -19,7 +19,9 @@ paramètre et par échéance, requêtes HTTP Byte-Range sur les GRIB2,
 normalisation vers NetCDF-CF.
 
 Avant toute décision d'architecture : [README.md](README.md) pour
-l'architecture cible, [PLAN.md](PLAN.md) pour l'état des phases.
+l'architecture cible, [chaine-de-traitement](docs/chaine-de-traitement.md)
+pour la carte de la chaîne, [PLAN.md](PLAN.md) pour l'objectif et les axes
+en cours.
 
 ## Où vit quoi
 
@@ -41,21 +43,39 @@ contributeur n'a jamais sa place dans la seule mémoire. Les trois niveaux —
 public, privé, hors dépôt — sont dans [CONTRIBUTING.md](CONTRIBUTING.md),
 tenus par `workspace-tests/test_niveaux.py`.
 
+**Le dépôt public dit ce qui est, pas ce qui sera, et ne suit pas
+l'avancement.** [PLAN.md](PLAN.md) porte l'objectif et les axes, sans état ;
+ce que X10 sait faire est dans [README.md](README.md) ; les comptes sont
+engendrés dans `workspace-tests/chiffres.txt`. Un chiffre dans la prose est
+**daté** — une mesure à un instant, qui reste vraie — ou **renvoie** à
+`chiffres.txt`. Une fusion qui change ce que X10 sait faire met le README à
+jour dans la même demande.
+
+**Jusqu'à la v1.0, la documentation publique se rédige en minimisant sa
+maintenance.** Tant que les API ne sont pas formalisées, n'y citer aucune
+information ni aucun chiffre qu'il faudrait relire, et peut-être corriger, à
+chaque fusion : nommer le module ou la note qui tranche, et laisser le code
+et `chiffres.txt` porter le détail.
+
+**Un défaut connu s'écrit comme un écart**, daté, à côté de l'énoncé qu'il
+dément — sans « pas encore », sans « à instruire », sans récit. Ce qui sera
+fait n'a pas sa place dans le dépôt public.
+
 ## État réel du dépôt
 
-**Six sources réelles, et deux manières d'y accéder.** ECMWF open data et les
-paquets AROME/ARPEGE republiés viennent en GRIB2, que `grib2` ouvre en
-tableaux `xarray` aux noms standards CF. Sentinel-2, le relief Copernicus,
-NASA HLS et GOES-19 viennent en **raster**, cherchés dans un catalogue STAC
-et lus par plages d'octets dans des COG.
+**Six sources réelles, et trois manières d'y accéder.** ECMWF open data et
+les paquets AROME/ARPEGE republiés viennent en GRIB2, que `grib2` ouvre en
+tableaux `xarray` aux noms standards CF. Sentinel-2, le relief Copernicus et
+NASA HLS viennent en **raster**, cherchés dans un catalogue STAC et lus par
+plages d'octets dans des COG. GOES-19 vient en **netCDF-4 déjà CF**, trouvé
+par listage de compartiment, sans catalogue STAC, et lu en fichier entier.
 
-Le catalogue est peuplé depuis le 19/10/2026. Le journal des exécutions est
-persisté, et lui seul : la donnée acquise n'a pas de stockage durable.
-L'API sert les sorties d'un dossier en OGC API — EDR, Coverages,
-Records — par pygeoapi : voir [exposition-ogc](docs/exposition-ogc.md).
+**Ce que X10 sait faire aujourd'hui est dans [README.md](README.md)** ;
+ce que l'API sert, dans
+[exposition-ogc](docs/exposition-ogc.md).
 
-**Un relevé par source**, établi par la mesure et non par le descriptif du
-producteur : voir [docs/README.md](docs/README.md).
+**Les relevés des sources**, établis par la mesure et non par le descriptif
+du producteur, sont indexés par source dans [docs/README.md](docs/README.md).
 
 ## Structure
 
@@ -76,8 +96,9 @@ paquet : layout `src/`, build `hatchling`, `requires-python = ">=3.12,<3.15"`,
 `license = "BSD-3-Clause"` et sa copie de `LICENSE`, marqueur `py.typed`,
 dossier `tests/`, et toute l'API publique dans un `__all__` explicite.
 
-**Règle de dépendance** : `x10-api` → packages ; `x10-connectors`,
-`x10-storage` et `x10-catalog` → `x10-models`, qui ne dépend de rien.
+**Règle de dépendance** : `x10-api` → packages ; `x10-connectors` et
+`x10-catalog` → `x10-models`, qui ne dépend de rien ; `x10-storage` ne
+dépend d'aucun membre.
 **`x10-connectors` ne dépend pas de `x10-catalog`** et ne doit pas : un
 connecteur ignore l'existence d'un catalogue, c'est l'appelant qui résout une
 entrée et lui transmet l'ordre des origines par `CatalogEntry.origins()`.
@@ -182,6 +203,13 @@ passe avant un refus de servir, qui passe avant une imprécision de prose.
 10. **C10 — une autorité se vérifie avant d'être reprise.**
 11. **C11 — une révision reste écrite à côté de l'énoncé qu'elle corrige.**
 
+**Deux règles d'application.** À la **deuxième** occurrence d'un même
+écart, on écrit le contrôle (C9) : il ferme une classe déjà observée et
+n'anticipe aucun cas, ce n'est donc pas la mécanique générale que C8 écarte.
+Une révision (C11) porte la **date de son écriture**, et la date du fait se
+cite à l'intérieur ; une section déclarée « texte inchangé » ne se modifie
+que par révision.
+
 **Trois tensions, tranchées.** Entre *deviner* et *exposer*, ce qui cède est
 **l'affirmation, jamais le champ** : il sort sans nom, mais il sort. On
 **signale** quand la sortie peut porter l'écart, on **lève** quand elle ne le
@@ -202,8 +230,9 @@ dans [docs/README.md](docs/README.md).
 
 ## Procédures outillées (skills)
 
-Dans `.claude/skills/`. **Quatre sont versionnées** — le compte est dans
-`workspace-tests/chiffres.txt`. **Cinq ne le sont pas** : `positioning`,
+Dans `.claude/skills/`. Celles qui sont versionnées figurent au tableau
+ci-dessous, et leur compte dans `workspace-tests/chiffres.txt`. **Cinq ne le
+sont pas** : `positioning`,
 `echanges` et `deploiement` nomment des tiers ou une cible que le dépôt
 public ne nomme pas ; `debut-de-session` et `fin-de-session` ne servent aucun
 lecteur d'un clone. Elles fonctionnent : Claude Code charge les skills depuis
@@ -246,7 +275,8 @@ Ne pas introduire de dépendances lourdes du domaine — `xarray`, `cfgrib`,
 `eccodes`, `ecmwf-opendata`, `rasterio`, `pystac-client` — hors de
 `x10-connectors` et de l'extra `serve` de `x10-api`, et en extras optionnels **par ce qu'ils servent** :
 `grib` pour le décodage GRIB2, `ecmwf` pour le client ECMWF, `stac` pour la
-recherche de catalogue et la lecture de raster. **Le noyau doit rester léger
+recherche de catalogue et la lecture de raster, `quality` pour la validation
+des unités par UDUNITS. **Le noyau doit rester léger
 et installable sans pile scientifique.** Les deux piles figurent en revanche
 dans le groupe de développement : décoder et lire est du code métier, et
 l'intégration continue doit l'exercer.
@@ -255,5 +285,6 @@ l'intégration continue doit l'exercer.
 son adaptateur de magasin d'objets est derrière l'extra `s3`, dans un module
 chargé seulement quand une adresse `s3://` se présente. Même partage —
 noyau sans dépendance, extra pour l'accès, groupe de développement pour que
-la CI l'exerce. **`x10-api` en est le troisième** : `pygeoapi` et `xarray`
-derrière l'extra `serve`, importés seulement à l'assemblage du serveur.
+la CI l'exerce. **`x10-api` en est le troisième** : la pile de service —
+`pygeoapi`, `xarray`, `rasterio` — derrière l'extra `serve`, importée
+seulement à l'assemblage du serveur.

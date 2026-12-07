@@ -93,7 +93,7 @@ Doit impérativement y figurer :
 - les correctifs de sécurité, en référençant l'avis et non l'exploit ;
 - tout changement de **licence ou de provenance d'une source de données** — exigence produit, elle doit rester traçable.
 
-L'outillage de release (CHANGELOG par package, tags, notes) est différé en phase 5. D'ici là, la politique ci-dessus suffit à ce que les commits restent exploitables.
+L'outillage de release (CHANGELOG par package, tags, notes) est différé à la publication PyPI. D'ici là, la politique ci-dessus suffit à ce que les commits restent exploitables.
 
 ## 4. Vérifier la branche
 
@@ -108,6 +108,19 @@ Refuser de commiter en `HEAD` détaché — la commande sort alors en erreur. Ut
 Nommage : `<type>/<description-en-kebab-case>` — `feat/ecmwf-ifs-connector`, `fix/geopoint-bounds`, `docs/readthedocs-setup`.
 
 Si `HEAD` est sur `main` et que le changement n'est pas trivial, le signaler et proposer la branche adéquate avant de commiter.
+
+### Avant d'écrire un lot : ses contraintes de procédure
+
+Elles se lisent **avant** d'écrire, pas à la relecture :
+
+- les chemins sensibles que le lot touche — la liste `SENSIBLES` de
+  `.pre-commit-hooks/relecture_securite.py` —, chacun appelant un pied
+  `Security-Review:` ;
+- les jobs de CI que le lot fera échouer exprès, et l'étiquette de
+  contournement que chacun demandera ;
+- les fichiers engendrés — `chiffres.txt`, l'inventaire des tests,
+  `conformite.md`, `divergences.tsv` — qu'il partage avec une autre branche
+  en cours, et qui entreront en conflit.
 
 ### Brancher depuis `main`, et lire ce que la demande portera
 
@@ -174,18 +187,21 @@ La configuration concrète — valeurs, chemin de clé, commandes à rejouer sur
 
 `X10 Team` reste la mention générique et impersonnelle de `LICENSE` et du champ `authors` des `pyproject.toml`. Ne pas y substituer une identité nominative.
 
-## 5 bis. Le plan dit-il encore vrai ?
+## 5 bis. La documentation dit-elle encore vrai ?
 
 **Avant de rédiger le message**, se demander ce que ce changement dément.
 
-- une case de [PLAN.md](../../../PLAN.md) devient cochée, ou cesse de l'être ;
-- une propriété de la phase 7 change de camp ;
-- un chiffre de la prose est démenti — le régénérer, ne pas le recopier ;
-- l'état d'une phase n'est plus celui qu'elle annonce.
+- ce que X10 sait faire, dans « Ce que X10 sait faire » du
+  [README.md](../../../README.md) ;
+- un schéma de [chaine-de-traitement](../../../docs/chaine-de-traitement.md) —
+  un module, un objet, une dépendance ;
+- un axe de [PLAN.md](../../../PLAN.md) qui s'ouvre ou se ferme, ou une
+  contrainte de conception levée ;
+- un chiffre de la prose — le régénérer, ne pas le recopier.
 
-**Le plan entre dans le même commit, jamais dans le suivant.** La règle et
-ses deux cas mesurés sont dans `AGENTS.md`, « Le plan change dans le commit
-qui le dément ».
+**La correction entre dans le même commit, jamais dans le suivant.** La
+règle est dans `AGENTS.md`, « Le dépôt public dit ce qui est, pas ce qui
+sera ».
 
 Rien ne l'outille : aucun contrôle ne sait juger qu'une propriété a bougé.
 C'est pour cela que la question se pose **ici**, au seul moment où elle est

@@ -111,6 +111,12 @@ retenu : le catalogue ne construit aucune requête de producteur, parce qu'il
 n'y a que deux sources ; `x10-storage` n'est pas généralisé sur un seul
 appelant.
 
+**Révision du 07/12/2026.** Le premier exemple a vieilli : six sources sont
+intégrées, le seuil est franchi pour les requêtes de producteur, et la
+décision du catalogue est à réexaminer, non retranchée ici. Le second tient
+toujours : `x10-storage` porte trois adaptateurs depuis le 01/12/2026, mais
+un seul appelant, le journal des exécutions.
+
 Et le critère **se lève quand l'échantillon arrive** : la chaîne a traversé
 un troisième producteur le 22/10/2026 sans rien perdre, ce qui a cessé de
 rendre la clause applicable à la correspondance GRIB → CF.
