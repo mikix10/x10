@@ -925,6 +925,50 @@ def _history_line(precedente: str | None, *lines: str, source_format: str = "GRI
     return "\n".join([precedente, *nouvelles] if precedente else nouvelles)
 
 
+#: Le gabarit d'année de l'avis juridique Sentinel : « Contains modified
+#: Copernicus Sentinel data [Year] ».
+YEAR_PLACEHOLDER = "[Year]"
+
+
+class UnresolvedAttributionError(ValueError):
+    """La phrase d'attribution imposée ne peut pas être complétée."""
+
+
+def _acquisition_year(dataset: xr.Dataset) -> int | None:
+    """L'année UTC de l'instant d'acquisition, une coordonnée `time` scalaire."""
+    if "time" not in dataset.coords:
+        return None
+    instant = dataset.coords["time"]
+    if instant.ndim != 0 or instant.dtype.kind != "M":
+        return None
+    # Une coordonnée datée sans fuseau est en UTC chez X10 : la lecture du
+    # raster l'y ramène avant de perdre le fuseau.
+    return int(str(instant.values.astype("datetime64[Y]")))
+
+
+def _attribution(attribution: str, dataset: xr.Dataset) -> dict[str, str]:
+    """La phrase imposée, complétée, et son gabarit d'origine à côté.
+
+    **L'avis Sentinel ne dit pas ce que désigne `[Year]`.** X10 y lit l'année
+    d'acquisition : c'est une lecture, pas un texte du concédant, et le
+    gabarit reste lisible sous `x10_attribution_template` (C5). Une mention
+    incomplète n'acquitte pas l'obligation : sans instant d'acquisition,
+    l'écriture est refusée plutôt que la mention laissée à trou.
+    """
+    if YEAR_PLACEHOLDER not in attribution:
+        return {"acknowledgement": attribution}
+    year = _acquisition_year(dataset)
+    if year is None:
+        raise UnresolvedAttributionError(
+            f"The required attribution {attribution!r} needs the acquisition year, "
+            "and the dataset has no scalar `time` coordinate."
+        )
+    return {
+        "acknowledgement": attribution.replace(YEAR_PLACEHOLDER, str(year)),
+        "x10_attribution_template": attribution,
+    }
+
+
 def global_attributes(
     dataset: xr.Dataset,
     *,
@@ -1002,7 +1046,7 @@ def global_attributes(
         attrs["contributor_name"] = rights.licensor.name
         attrs["contributor_role"] = LICENSOR_ROLE
         if rights.attribution:
-            attrs["acknowledgement"] = rights.attribution
+            attrs.update(_attribution(rights.attribution, dataset))
         if rights.copyright_notice:
             attrs["x10_copyright_notice"] = rights.copyright_notice
         if rights.disclaimer:
@@ -1194,9 +1238,11 @@ __all__ = [
     "UNITS_METADATA_ON_SCALE",
     "UNTRANSLATED_UNIT_COMMENT",
     "WITHOUT_CELL_METHOD",
+    "YEAR_PLACEHOLDER",
     "UnconvertibleUnitError",
     "UnknownStatisticalProcessingError",
     "UnrepresentableIntervalError",
+    "UnresolvedAttributionError",
     "cell_method",
     "cell_methods",
     "cf_shape",

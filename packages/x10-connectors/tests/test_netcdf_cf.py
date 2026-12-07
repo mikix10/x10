@@ -307,13 +307,13 @@ def test_chaque_mention_ecrite_figure_dans_la_liste_que_les_canaux_publient(tmp_
 
     droits = _droits(
         producer=Agent(name="Un producteur", roles=("producer",), url="https://exemple.invalid"),
-        attribution="Une phrase.",
+        attribution="Une phrase [Year].",
         copyright_notice="Un avis.",
         disclaimer="Une exclusion.",
         additional_terms=("Un instrument.",),
     )
     lignage = _lignage(droits=droits, maj=datetime(2026, 11, 24, tzinfo=UTC))
-    attrs = global_attributes(_jeu(tmp_path), retrieval=lignage)
+    attrs = global_attributes(_prise_de_vue("2026-07-24T10:39:26"), retrieval=lignage)
     hors_cf = set(attrs) - {"Conventions", "source", "institution", "references"}
     assert hors_cf <= set(CARRIED_ATTRIBUTES)
     assert set(RIGHTS_ATTRIBUTES) <= set(attrs)
@@ -329,6 +329,30 @@ def test_un_droit_herite_du_fichier_decode_n_est_pas_reecrit(tmp_path):
     with xr.open_dataset(ecrit) as relu:
         assert "license" not in relu.attrs
         assert "creator_name" not in relu.attrs
+
+
+def _prise_de_vue(instant: str | None) -> xr.Dataset:
+    coords = {} if instant is None else {"time": ((), np.datetime64(instant, "ns"))}
+    return xr.Dataset({"red": (("y", "x"), np.zeros((2, 2), "float32"))}, coords=coords)
+
+
+def test_l_annee_de_l_attribution_est_celle_de_l_acquisition_et_le_gabarit_reste(tmp_path):
+    """L'avis Sentinel ne dit pas ce que désigne `[Year]` : X10 y lit l'année
+    d'acquisition en UTC, et garde le gabarit lisible à côté."""
+    droits = _droits(attribution="Contains modified Copernicus Sentinel data [Year]")
+    attrs = global_attributes(
+        _prise_de_vue("2023-12-31T23:30:00"), retrieval=_lignage(droits=droits)
+    )
+    assert attrs["acknowledgement"] == "Contains modified Copernicus Sentinel data 2023"
+    assert attrs["x10_attribution_template"] == droits.attribution
+
+
+def test_sans_instant_d_acquisition_l_attribution_a_trou_est_refusee(tmp_path):
+    from x10_connectors.netcdf_cf import UnresolvedAttributionError
+
+    droits = _droits(attribution="Contains modified Copernicus Sentinel data [Year]")
+    with pytest.raises(UnresolvedAttributionError, match=r"\[Year\]|acquisition year"):
+        global_attributes(_prise_de_vue(None), retrieval=_lignage(droits=droits))
 
 
 def test_un_instrument_additionnel_n_est_jamais_taise(tmp_path):

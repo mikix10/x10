@@ -26,6 +26,7 @@ RIGHTS_ATTRIBUTES = (
     "contributor_name",
     "contributor_role",
     "acknowledgement",
+    "x10_attribution_template",
     "x10_copyright_notice",
     "x10_disclaimer",
     "x10_additional_terms",

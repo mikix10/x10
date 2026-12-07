@@ -54,7 +54,8 @@ SOURCE_LICENSE_URL = (
 #: Ce que l'avis juridique impose, **mot pour mot**. La donnée que X10 livre
 #: est découpée et convertie en grandeur physique, donc « adaptée ou
 #: modifiée » au sens de l'avis : c'est la seconde formule qui s'applique.
-#: `[Year]` est celui du texte ; il désigne l'année des données.
+#: `[Year]` est celui du texte, qui ne dit pas ce qu'il désigne : le
+#: rédacteur y lit l'année d'acquisition, et garde le gabarit à côté.
 SOURCE_RIGHTS = Rights(
     producer=Agent(name=SOURCE_PRODUCER, roles=("producer",)),
     licensor=Agent(name="European Union, Copernicus programme", roles=("licensor", "owner")),
