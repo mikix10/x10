@@ -26,6 +26,13 @@ from x10_api.collection import Collection, UnservableFile, describe
 from x10_api.coverage_query import ASGIApp, Axes, CoverageQuery
 from x10_api.pygeoapi_config import Service, build, write_records
 
+#: Les fournisseurs de pygeoapi que X10 remplace par un dérivé, chargé par
+#: son chemin pointé : voir `x10_api.provider`.
+_PROVIDERS = {
+    "xarray": "x10_api.provider.XarrayCoverageProvider",
+    "xarray-edr": "x10_api.provider.XarrayEDRProvider",
+}
+
 
 @dataclass
 class Assembly:
@@ -72,6 +79,14 @@ def _axes(c: Collection) -> Axes:
     return Axes(c.latitude, c.longitude, c.time, extent)
 
 
+def _derived(config: dict[str, Any]) -> dict[str, Any]:
+    """Servir par les fournisseurs dérivés de X10, à la place de ceux de pygeoapi."""
+    for resource in config["resources"].values():
+        for provider in resource["providers"]:
+            provider["name"] = _PROVIDERS.get(provider["name"], provider["name"])
+    return config
+
+
 def assemble(
     service: Service,
     sources: Iterable[Path],
@@ -93,7 +108,7 @@ def assemble(
     # Un document JSON est un document YAML valide : pas de dépendance à
     # `yaml`, et l'écriture reste déterministe.
     config.write_text(
-        json.dumps(build(service, collections, base), indent=2, ensure_ascii=False),
+        json.dumps(_derived(build(service, collections, base)), indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
     openapi = workdir / "pygeoapi-openapi.yml"

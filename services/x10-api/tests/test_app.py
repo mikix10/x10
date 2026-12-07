@@ -410,3 +410,37 @@ def test_les_instances_rendent_404_nomme(serveur: tuple[TestClient, Assembly], c
     assert "Instances" in rep.json()["description"]
     with TestClient(Starlette(routes=[Mount("/ogc", app=assembly.app)])) as monte:
         assert monte.get(f"/ogc{chemin}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "requete", ["subset=latitude(43:44)", "bbox=5.0,43.0,5.5,43.5", "properties=t2m"]
+)
+def test_netcdf_avec_une_selection_est_servi_sur_tout_systeme(
+    serveur: tuple[TestClient, Assembly], requete: str, tmp_path: Path
+):
+    """pygeoapi rouvrait par son nom un fichier temporaire ouvert : 500 sous Windows."""
+    client, _ = serveur
+    rep = client.get(f"/collections/2t-6h__00/coverage?{requete}&f=netcdf")
+    assert rep.status_code == 200
+    (tmp_path / "rendu.nc").write_bytes(rep.content)
+    with xr.open_dataset(tmp_path / "rendu.nc") as ds:
+        assert ds.t2m.dtype == np.float32
+        assert ds.sizes["valid_time"] == 3
+
+
+@pytest.mark.parametrize(
+    ("url", "statut"),
+    [
+        # Une emprise sans nœud : pygeoapi levait sur la première coordonnée.
+        ("/collections/2t-6h__00/cube?bbox=50,10,51,11&f=json", 204),
+        # Une valeur spatiale unique : pygeoapi levait sur la borne manquante.
+        ("/collections/2t-6h__00/coverage?subset=latitude(43)&f=json", 200),
+        ("/collections/2t-6h__00/coverage?subset=latitude(43.1)&f=json", 204),
+    ],
+)
+def test_une_entree_du_client_ne_rend_jamais_500(
+    serveur: tuple[TestClient, Assembly], url: str, statut: int
+):
+    """204 est réservé à l'intersection vide ; le reste est servi ou refusé."""
+    client, _ = serveur
+    assert client.get(url).status_code == statut
