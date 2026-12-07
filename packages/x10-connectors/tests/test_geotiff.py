@@ -224,6 +224,7 @@ def test_un_granule_en_latitude_longitude_rend_lat_et_lon(tmp_path: Path) -> Non
         (1.0, 0.0, {"CATALOGUE_OFFSET": "-0.1"}),
         (1.0, 0.0, {"CATALOGUE_OFFSET": "-0.1", "CATALOGUE_OFFSET_APPLIED": "True"}),
         (1.0, -0.1, {}),
+        (1.0, -0.1, {"CATALOGUE_SCALE": "0.0001"}),
     ],
 )
 def test_un_decalage_sans_echelle_ne_fait_pas_une_reflectance(
@@ -253,3 +254,11 @@ def test_une_grille_tournee_est_refusee(tmp_path: Path) -> None:
                 transform=(10.0, 1.0, 499980.0, 0.0, -10.0, 4100040.0),
             )
         )
+
+
+def test_une_echelle_au_seul_catalogue_et_un_decalage_au_fichier_ne_sont_pas_meles() -> None:
+    """Relecture du 07/12/2026 : 1 864 sortait en 1 863,9 sous un nom de réflectance."""
+    decision = _decide(1.0, -0.1, {**TAGS_C1, "CATALOGUE_OFFSET": ""})
+    assert decision.radiometry == "undeclared"
+    assert (decision.scale, decision.offset) == (1.0, 0.0)
+    assert "not combined" in decision.signals[0]
