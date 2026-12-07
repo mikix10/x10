@@ -22,12 +22,17 @@ reçoit le jeton de l'appelant, que le client résout pour l'utilisateur qui
 l'exécute.
 
 **La licence est celle que le producteur déclare**, et elle est écrite
-comme telle : CMR-STAC pose `CC0-1.0` sur la collection `HLSL30_2.0`, avec
-`LPCLOUD` en rôle `producer` (relevé du 30/11/2026, relu le 07/12/2026). La
-politique EOSDIS vers laquelle pointe son lien `rel=license` rend 403 au
-poste de mesure : elle n'a pas été lue, et rien ne la remplace. CC0
-n'impose aucune mention ; la citation par DOI que la NASA demande est une
-demande, pas une obligation, et ne sort donc pas en `attribution`.
+comme telle : CMR-STAC pose `CC0-1.0` sur la collection `HLSL30_2.0`,
+`LPCLOUD` — le LP DAAC de la NASA — en rôle `producer`, `NASA EOSDIS` en
+`host`, et **aucun `licensor`** (relevé du 30/11/2026, relu le 07/12/2026).
+La politique EOSDIS vers laquelle pointe son lien `rel=license` rend 403 au
+poste de mesure : elle n'a pas été lue, et rien ne la remplace.
+
+**Le concédant est une lecture X10, pas un constat.** CC0 est une
+renonciation, et aucune source ne nomme qui la consent ; X10 écrit en
+concédant celui qui la déclare, le producteur. CC0 n'impose aucune
+mention ; la citation par DOI que la NASA demande est une demande, pas une
+obligation, et ne sort donc pas en `attribution`.
 """
 
 from __future__ import annotations
@@ -55,18 +60,18 @@ if TYPE_CHECKING:  # pragma: no cover
 
 SOURCE_NAME = "nasa-hls-l30"
 DATASET = "nasa-hls-l30"
-SOURCE_PRODUCER = "NASA"
+#: Le producteur que la collection STAC déclare : `LPCLOUD`, le LP DAAC.
+SOURCE_PRODUCER = "NASA Land Processes Distributed Active Archive Center (LP DAAC)"
 #: Une image : relief et réflectance se servent en COG.
 CDM_DATA_TYPE: CdmDataType = "Image"
 SOURCE_LICENSE = "CC0-1.0"
 
-#: Sur la foi de la déclaration STAC du producteur — voir la docstring.
+#: Sur la foi de la déclaration STAC du producteur. Le concédant est le
+#: déclarant de la renonciation CC0 : une lecture X10 — voir la docstring.
+_LP_DAAC = Agent(name=SOURCE_PRODUCER, roles=("producer", "licensor"))
 SOURCE_RIGHTS = Rights(
-    producer=Agent(name=SOURCE_PRODUCER, roles=("producer",)),
-    licensor=Agent(
-        name="NASA Land Processes Distributed Active Archive Center (LP DAAC)",
-        roles=("licensor",),
-    ),
+    producer=_LP_DAAC,
+    licensor=_LP_DAAC,
     license_id=SOURCE_LICENSE,
     license_url="https://creativecommons.org/publicdomain/zero/1.0/",
 )

@@ -172,7 +172,7 @@ Trois notions, que notre premier modèle confondait en un champ.
 | `Retrieval.license`, quand `rights` est absent | `license` | ACDD |
 | `Rights.license_id` (identifiant SPDX) | `x10_license_id` | X10 |
 | `Rights.producer` (un `Agent`) | `creator_name`, `creator_url` | ACDD |
-| `Rights.licensor` (un `Agent`) | `contributor_name`, et `contributor_role` = `rightsHolder` | ACDD ; rôle tiré d'ISO 19115-1 `CI_RoleCode` |
+| `Rights.licensor` (un `Agent`) | `contributor_name`, et `contributor_role` = `rightsHolder` | ACDD ; rôle tiré d'ISO 19115-1 `CI_RoleCode` — voir la limite ci-dessous |
 | `Rights.attribution`, `[Year]` complété | `acknowledgement` | ACDD |
 | `Rights.attribution`, telle que le concédant l'écrit, quand X10 la complète | `x10_attribution_template` | X10 |
 | `Rights.copyright_notice` | `x10_copyright_notice` | X10 : ACDD n'en a pas |
@@ -182,6 +182,10 @@ Trois notions, que notre premier modèle confondait en un champ.
 | `Retrieval.cdm_data_type` (`CdmDataType`) | `cdm_data_type`, `Grid` ou `Image` | ACDD |
 
 **Révision du 07/12/2026 : le créateur est le producteur.** La table écrivait `Rights.licensor` en `creator_name`, décision du 24/11/2026. ACDD définit `creator_name` comme « the person […] principally responsible for creating this data », et DCAT 3 §6.4.4 `dcterms:creator` comme « the entity responsible for producing the resource » : un moissonneur créditait donc l'Union européenne de la production de Sentinel-2. `Rights` porte désormais un `producer`, écrit en `creator_name` ; le concédant sort en contributeur, ACDD n'ayant aucun attribut de concédant. **Trois notions, trois emplacements** : le producteur (`creator_name`), le concédant (`contributor_name`), les titulaires du droit d'auteur, nommés dans l'avis que la licence impose (`acknowledgement` ou `x10_copyright_notice`).
+
+**Limite de la correspondance, écrite le 07/12/2026 : `rightsHolder` n'est pas « titulaire ».** ISO 19115-1 le définit comme la partie qui **détient ou gère** les droits (« owning or managing rights »). Pour le relief, l'ESA ne les détient pas — l'article 9 de la licence les laisse au *Provider*, Airbus — : elle les gère, par sous-licence. Le rôle est le même pour toutes les sources ; qui détient le droit d'auteur se lit dans l'avis imposé.
+
+**Concédant d'une renonciation, écrit le 07/12/2026 : une lecture X10.** Une renonciation CC0 n'a pas de concédant au sens d'une licence, et la collection STAC de HLS n'en déclare aucun. `contributor_name` y nomme le **déclarant** de la renonciation, le LP DAAC — une lecture de X10, pas un constat de la source.
 
 **Ajouté le 07/12/2026 : `[Year]`.** L'avis juridique Sentinel impose « Contains modified Copernicus Sentinel data [Year] » sans dire ce que désigne l'année. X10 y lit l'année UTC de l'acquisition — une lecture, pas un texte du concédant —, et garde le gabarit d'origine sous `x10_attribution_template`. Sans instant d'acquisition, l'écriture est refusée.
 

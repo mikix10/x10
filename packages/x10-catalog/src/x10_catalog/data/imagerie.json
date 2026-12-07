@@ -261,7 +261,7 @@
         },
         "max_step_hours": null,
         "producer": {
-          "name": "NASA",
+          "name": "NASA Land Processes Distributed Active Archive Center (LP DAAC)",
           "roles": [
             "producer"
           ],
