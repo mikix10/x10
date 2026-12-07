@@ -77,6 +77,32 @@ def test_aucun_paquet_n_importe_un_membre_de_services():
     assert fautifs == [], "un paquet importe un service : " + "; ".join(fautifs)
 
 
+#: La règle de dépendance d'`AGENTS.md`, membre par membre : ce que chaque
+#: paquet a le droit d'importer **parmi les membres**. Un connecteur ignore le
+#: catalogue, et `x10-storage` ne dépend d'aucun membre.
+IMPORTS_PERMIS = {
+    "x10-models": set(),
+    "x10-catalog": {"x10_models"},
+    "x10-connectors": {"x10_models"},
+    "x10-storage": set(),
+}
+
+
+def test_chaque_paquet_respecte_la_regle_de_dependance():
+    """Révision du 07/12/2026 : une note affirmait que « un connecteur
+    n'importe pas le catalogue » était tenu par un test. Seul le sens inverse
+    l'était. La règle entière l'est désormais, et non le seul cas relevé.
+    """
+    fautifs = []
+    for chemin in _sources_des_paquets():
+        paquet = chemin.relative_to(PAQUETS).parts[0]
+        soi = paquet.replace("-", "_")
+        membres = {m for m in _modules_importes(chemin) if m.startswith("x10_") and m != soi}
+        if interdits := membres - IMPORTS_PERMIS[paquet]:
+            fautifs.append(f"{chemin.relative_to(RACINE).as_posix()} importe {sorted(interdits)}")
+    assert fautifs == [], "règle de dépendance enfreinte : " + "; ".join(fautifs)
+
+
 def test_aucun_paquet_ne_lit_l_environnement():
     """**Le client résout, le connecteur reçoit.** Un paquet qui lirait
     l'environnement détiendrait un secret, ce que la décision « X10 ne porte

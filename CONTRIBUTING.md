@@ -113,15 +113,22 @@ analyse rouge n'empêche donc pas de fusionner — mais elle se lit.
 
 ### Ce qui est groupé, et ce qui ne l'est pas
 
-Dependabot forme **trois** groupes, et `.github/dependabot.yml` fait foi :
-l'**outillage** — ruff, mypy, pytest, pre-commit, coverage —, la **pile
-scientifique** — cfgrib, eccodes, xarray, netCDF4, cf-units, numpy, pandas —,
-et les **autres mineures**, qui ramassent le reste en mineur et correctif.
+Dependabot forme **trois** groupes pour `uv` et **un** pour les actions, et
+`.github/dependabot.yml` fait foi : l'**outillage** — ruff, mypy, pytest,
+pre-commit, coverage —, la **pile scientifique** — cfgrib, eccodes, xarray,
+netCDF4, cf-units, numpy, pandas —, les **autres mineures**, qui ramassent le
+reste en mineur et correctif, et les **mineures des actions**.
 Sans regroupement, une semaine ordinaire ouvrirait cinq demandes que personne
 ne lirait.
 
 **Les montées de majeure restent isolées, une par demande.** C'est un
-changement fonctionnel, à éprouver à part. Dependabot comprend l'épinglage
+changement fonctionnel, à éprouver à part.
+
+> **Écart mesuré le 07/12/2026.** Les groupes `outillage` et
+> `pile-scientifique` sont définis par motif, sans `update-types` : ils
+> regroupent donc **aussi** les majeures de leurs paquets. La règle ci-dessus
+> ne vaut aujourd'hui que pour les actions et les autres paquets.
+ Dependabot comprend l'épinglage
 par empreinte et déplace le commentaire de version avec le SHA : la
 discipline survit à l'automatisation.
 
@@ -148,8 +155,8 @@ passeraient sans encombre.
 Elles vivent dans **[AGENTS.md](AGENTS.md)**, à la racine. Ce fichier est
 écrit comme un guide pour l'assistant qui travaille sur le dépôt, mais son
 contenu vaut pour tout le monde : structure des paquets, règles de typage,
-choix entre Pydantic et dataclass, et surtout la section **« Décisions
-arrêtées »**, qui explique *pourquoi* le code est ainsi.
+choix entre Pydantic et dataclass, et les principes qui tranchent. Le
+*pourquoi* de chaque décision est dans les notes de [docs/](docs/README.md).
 
 Deux points à en retenir d'emblée :
 
@@ -161,8 +168,8 @@ Deux points à en retenir d'emblée :
 ## Commits et demandes de fusion
 
 - **Conventional Commits** pour les messages.
-- **Commits signés** : la branche `main` l'exige, un commit non signé ne peut
-  pas y entrer.
+- **Commits signés** : un job de CI vérifie chaque commit d'une demande, et
+  une demande qui en porte un non signé ne se fusionne pas.
 - **Pas de poussée directe sur `main`.** Tout passe par une demande de
   fusion, qui déclenche l'intégration continue. La fusion se fait par
   écrasement, l'historique restant linéaire.

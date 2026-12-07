@@ -32,6 +32,7 @@ Voir aussi [vocabulaire.md](vocabulaire.md) pour les termes eux-mêmes, et
   **Un mécanisme, deux jeux de facettes** : les facettes normalisées sont implémentées, celles de la vue source ouvriront sans rien réarchitecturer. `FACET_AXES` est fermé — un axe mal orthographié rendrait une liste vide sans le dire, donc il lève.
 
 - **Le catalogue ne construit aucune requête de producteur**, et `x10-catalog` n'importe jamais `x10-connectors` — un test le vérifie. Traduire « température à 2 m sur telle emprise » en `MeteoFrancePntRequest` exigerait un langage de sélection général, et nous avons **deux sources** : concevoir une mécanique générale sur un si petit échantillon produit une mécanique fausse. L'appelant garde la main, comme avec `CatalogEntry.origins()`.
+  **Révision du 07/12/2026.** Six sources sont désormais intégrées : le seuil de trois cas de [C8](criteres-de-choix.md) est franchi, et la décision est à réexaminer. Elle n'est pas retranchée ici.
 
 - **Une `Distribution` par origine**, et non une distribution à plusieurs URL. Chacune porte sa priorité et sa licence — un ré-exposant peut ajouter ses conditions —, ce sur quoi s'appuie la résolution. **STAC ne convient pas ici** : sa spécification pose qu'il ne doit y avoir qu'un seul `host`, ce qui exclut la redondance.
 

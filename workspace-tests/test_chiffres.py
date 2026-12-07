@@ -26,7 +26,7 @@ seule forme honnête.
 
 **Régénérer après `git add`, jamais avant.** Les comptes se lisent dans
 l'**index git** et non sur le disque — sinon un environnement virtuel gonfle
-le nombre de fichiers de test, et trois skills ignorés par git se comptent
+le nombre de fichiers de test, et cinq skills ignorés par git se comptent
 ici mais pas en intégration continue. La contrepartie est qu'un fichier neuf
 non encore indexé manque au compte : vérifié le 26/11/2026, la référence est
 partie en CI avec deux fichiers de test de retard, et c'est ce test qui l'a
@@ -128,7 +128,7 @@ def _chiffres() -> list[str]:
     lignes.append(f"sondes\t{len(list((RACINE / 'probes').glob('x10_div_*.py')))}")
 
     lignes.append(f"docs.notes\t{len(list((RACINE / 'docs').glob('*.md')))}")
-    # **Les skills se comptent dans l'index, pas sur le disque.** Trois sont
+    # **Les skills se comptent dans l'index, pas sur le disque.** Cinq sont
     # ignores par git -- ils nomment des tiers ou une cible, ou ne valent que
     # pour un poste -- et un glob en aurait compte neuf ici contre quatre en
     # integration continue. La reference aurait alors diverge entre les deux,

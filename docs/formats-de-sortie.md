@@ -299,6 +299,16 @@ comportement réel, et conduit à des conclusions inverses.
 
 ---
 
+## 8. COG, produit à l'exposition — 04/12/2026
+
+**Le second format de sortie n'est pas stocké.** Le relief et l'imagerie
+sortent aussi en COG, mais c'est `x10-api` qui les produit, à l'assemblage du
+serveur, depuis le NetCDF-CF écrit par la chaîne : la chaîne n'écrit que du
+NetCDF, et le stockage n'est pas dédoublé. Conversion, refus et témoins :
+[exposition-ogc](exposition-ogc.md).
+
+---
+
 ## Références
 
 | Ressource | Adresse |
@@ -326,8 +336,10 @@ y renvoie désormais ; le texte est inchangé.*
   **`netcdf_cf.production_source` lit ce que le GRIB déclare, et pas davantage** : statut et type de processus par les tables 1.3 et 4.3 relevées dans les définitions d'ecCodes, puis le centre. Le **nom du modèle n'y est pas** — `generatingProcessIdentifier` est un code **local au centre**, qu'aucune table publique ne traduit et qu'ecCodes ne rend pas littéralement, vérifié. Il est donc **cité** et non interprété : écrire « AROME » serait une déduction. Un code de table inconnu n'est pas traduit plutôt que deviné, et un appelant qui en sait plus passe `source=`, qui l'emporte — ce que fera le catalogue une fois peuplé.
   **Le plafond du format, à connaître** : `history` est du texte libre, sans structure. CF n'offre rien qui approche PROV-O, aucun attribut pour désigner le fichier d'origine, aucune notion d'agent ni d'activité. Notre `Retrieval` porte donc un lignage **plus riche que ce que le format sait exprimer**, et seule une partie survit dans le fichier.
   **La licence est le seul ajout.** CF n'en définit aucun attribut, or une donnée qui quitte le système sans la sienne n'est pas exploitable. L'attribut `license` est émis, son nom venant d'ACDD, mais **`ACDD-1.3` n'est pas déclaré** : nous n'émettons pas l'ensemble qu'ACDD exige, et le déclarer serait la faute même que l'on corrige sur les unités. Un attribut global supplémentaire ne rend aucun fichier non conforme à CF.
+  **Révision du 07/12/2026.** Depuis le 24/11/2026 (#88), la licence n'est plus le seul ajout : ce que les licences des sources obligent à conserver sort aussi — `x10_license_id`, `creator_name` et `creator_url`, `acknowledgement`, `x10_copyright_notice`, `x10_disclaimer`, `x10_additional_terms`, et `x10_origin_last_modified`. Les noms viennent d'ACDD quand ACDD en a un ; les autres portent le préfixe `x10_`. Le reste du paragraphe vaut toujours : `ACDD-1.3` n'est pas déclaré.
 
-- **Les options de `cfgrib` qui décident de la forme du résultat sont écrites, pas héritées.** `open_datasets` expose dix-huit paramètres ; s'en remettre à leurs défauts laisse une version mineure changer nos sorties sans que rien ne le signale. Voir `grib2.OPTIONS_CFGRIB`, où chaque valeur porte sa raison.
+- **Les options de `cfgrib` qui décident de la forme du résultat sont écrites, pas héritées.** `open_datasets` expose dix-huit paramètres *(vingt, corrigé le 19/10/2026 : voir la puce de révision ci-dessus)* ; s'en remettre à leurs défauts laisse une version mineure changer nos sorties sans que rien ne le signale. Voir `grib2.OPTIONS_CFGRIB`, où chaque valeur porte sa raison.
+  **Corrigé le 19/10/2026** : le backend en expose **vingt**, dont huit fixés et douze hérités — comptage et suite dans [triplet-et-tables-grib](triplet-et-tables-grib.md).
   **Trois défauts à connaître, relevés le 08/10/2026.** `squeeze=True` **écrase les dimensions de longueur 1** : un paquet à une échéance rendait trois axes, un paquet à deux en rendait quatre — même donnée, même code, structure différente selon le contenu du fichier. Il passe à `False`, d'où **cinq axes constants** (`time`, `step`, niveau, `latitude`, `longitude`) et une référence de structure enfin tenable. `errors='warn'` journalise un message illisible puis **poursuit** : l'appelant reçoit un tuple amputé, sans exception ni avertissement, et le compte rendu dirait `success` sur une donnée incomplète — le défaut passe à `raise`, la tolérance restant accessible par paramètre. `values_dtype` reste `float32`, délibérément : les producteurs quantifient sur 12 bits, la mantisse en porte 24.
 
 - **Le référentiel géodésique est décrit, plus supposé.** Les modèles travaillent sur une **sphère de 6 371 229 m** — `shapeOfTheEarth = 6` — et non sur WGS84. Le GRIB le déclarait, notre NetCDF le perdait. `netcdf_cf.grid_mapping` émet désormais une variable `crs` conforme à l'annexe F de CF, et renvoie **`None` plutôt qu'un défaut** quand l'information manque : supposer à la place du producteur serait la faute que l'on corrige.

@@ -7,6 +7,8 @@ Il joue pour X10 le rôle que [GeoDCAT-AP](https://semiceu.github.io/GeoDCAT-AP/
 
 **Vérifié le 02/10/2026** contre les sources liées, **complété le 19/10/2026**. Les référentiels évoluent ; redater ce document à chaque reprise.
 
+**Révision du 07/12/2026.** Les sections ajoutées depuis portent chacune leur date ; la plus récente est du 04/12/2026.
+
 Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un jeu de données. Celui de la **chaîne de normalisation** — les standards, leurs artefacts, les outils qui les interprètent et nos correspondances — est traité à part, dans [standards-et-outillage.md](standards-et-outillage.md), avec son modèle en [standards-et-outillage.yaml](standards-et-outillage.yaml).
 
 ## Référentiels
@@ -29,13 +31,15 @@ Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un
 
 Les quatre derniers sont **employés par le modèle de la chaîne de normalisation**, pas par celui du catalogue. Ils ont été retenus le 19/10/2026 ; le raisonnement, y compris les raisons d'**écarter SKOS** pour la couche correspondance, est dans [standards-et-outillage.md](standards-et-outillage.md).
 
+**Révision du 07/12/2026.** « Les quatre derniers » ne désigne plus les mêmes lignes. SKOS, ADMS, SSSOM et EARL ont été retenus le 19/10/2026 pour le modèle de la chaîne ; DQV, ISO 19157 et QARTOD le 04/12/2026, pour la plausibilité — section [Plausibilité et preuves de la chaîne](#plausibilité-et-preuves-de-la-chaîne).
+
 ## Classes
 
 | X10 | DCAT | INSPIRE / ISO 19115 | WCMP2 | STAC | PROV |
 |---|---|---|---|---|---|
 | `Dataset` | `dcat:Dataset` | ressource de type *dataset* | `dataset` | `Collection` | `prov:Entity` |
 | `granule` | `dcat:Distribution` d'un `dcat:Dataset` | *dataset* d'une *series* | *data granule*, relation `item` | `Item` | `prov:Entity` |
-| `Distribution` | `dcat:Distribution` | *Resource locator* | entrée de `properties.links` | — | — |
+| `Distribution` | `dcat:Distribution` | *Resource locator* | entrée de `properties.links` — voir la révision sous le tableau | — | — |
 | `Agent` | `dcterms:Agent` | `CI_ResponsibleParty` | entrée de `properties.contacts` | entrée de `providers` | `prov:Agent` |
 | `Retrieval` | — (renvoie à PROV) | `LI_Lineage` | — | — | `prov:Activity` + `Entity` |
 | `Registry` | `dcat:Catalog` | — | catalogue WCMP | `Catalog` | — |
@@ -45,10 +49,18 @@ Les quatre derniers sont **employés par le modèle de la chaîne de normalisati
 | `SpatialExtent` | `dcterms:spatial` | *Geographic bounding box* + *Reference system* | `geometry` | `bbox` + `proj:code` | — |
 | `Acquisition` | — | `MI_AcquisitionInformation` (ISO 19115-2) | — | `constellation`, `platform`, `instruments`, `processing:level` | — |
 
+**Révision du 07/12/2026 : WCMP2 et `Distribution`.** Le lien d'une distribution est une entrée de `links` **à la racine** du record, et non de `properties.links` : c'est la forme de WCMP2, et celle qu'émet `to_records()`.
+
+**Révision du 07/12/2026 : la correspondance `granule` ↔ `dcat:Distribution` est contestée.** En DCAT 3, un granule serait plutôt un `dcat:Dataset` membre d'une `dcat:DatasetSeries`, la `dcat:Distribution` restant une forme d'accès. La ligne est maintenue en l'état.
+
 > Les rôles d'acteur ci-dessous **ne sont pas encore rapprochés de WCMP2**.
 > Son `properties.contacts` porte bien des rôles, hérités d'OGC API – Records,
 > mais les treize cellules demandent une vérification qui n'a pas été faite.
 > Mieux vaut une colonne absente qu'une colonne devinée.
+>
+> **Révision du 07/12/2026.** `to_records()` émet pourtant ces rôles, tels
+> quels, dans `properties.contacts` : le code contredit cette note. L'écart
+> est à résoudre — vérifier les cellules ou cesser de les émettre.
 
 ### Pourquoi « granule », et pas « paquet »
 
@@ -150,6 +162,20 @@ Trois notions, que notre premier modèle confondait en un champ.
 | `Distribution.access_rights` | `dcterms:accessRights` | [*Limitations on public access*](https://inspire.ec.europa.eu/metadata-codelist/LimitationsOnPublicAccess) |
 | rôle `licensor` / `owner` | `dcterms:rightsHolder` | `owner` |
 
+**Complété le 07/12/2026 : ce que la sortie NetCDF porte des droits.** `Retrieval.rights`, un modèle `Rights`, recueille ce que la licence d'une source oblige à conserver. Chaque champ sort en attribut global ; le nom vient d'ACDD quand ACDD en a un, sinon il porte le préfixe `x10_`. Les colonnes DCAT et INSPIRE ne sont pas rapprochées pour ces champs.
+
+| X10 | Attribut NetCDF | Nom tiré de |
+|---|---|---|
+| `Rights.license_url`, à défaut `Rights.license_id` | `license` | ACDD |
+| `Retrieval.license`, quand `rights` est absent | `license` | ACDD |
+| `Rights.license_id` (identifiant SPDX) | `x10_license_id` | X10 |
+| `Rights.licensor` (un `Agent`) | `creator_name`, `creator_url` | ACDD — correspondance contestée, voir la section Exposition |
+| `Rights.attribution` | `acknowledgement` | ACDD |
+| `Rights.copyright_notice` | `x10_copyright_notice` | X10 : ACDD n'en a pas |
+| `Rights.disclaimer` | `x10_disclaimer` | X10 : ACDD n'en a pas |
+| `Rights.additional_terms` | `x10_additional_terms`, joints par « ; » | X10 |
+| déclaration de licence du producteur, quand X10 en retient une autre | `x10_source_license_statement` (GOES-19) | X10 |
+
 `access_rights` reprend **verbatim** la codelist INSPIRE : `noLimitations`, puis les huit alinéas de l'article 13 de la directive. Ce sont des motifs juridiques de restriction, non des licences — la confusion est fréquente et produit des métadonnées fausses.
 
 ## Lignage
@@ -161,6 +187,10 @@ Trois notions, que notre premier modèle confondait en un champ.
 | `origin` | `prov:used` | — |
 | `agent` | `prov:wasAssociatedWith` | — |
 | `selection` | paramètres de l'`Activity` | — |
+| `license`, `rights` | — | — |
+| `origin_last_modified` | — | — |
+
+**Complété le 07/12/2026.** Les deux dernières lignes ne sont pas rapprochées de PROV ni d'INSPIRE. `license` et `rights` sont détaillés sous « Droits et conditions » ; `origin_last_modified`, date de dernière écriture **déclarée par l'origine**, sort en `x10_origin_last_modified`.
 
 **Nous sommes plus structurés qu'INSPIRE sur ce point.** GeoDCAT-AP ramène `LI_Lineage` à `dct:provenance`, c'est-à-dire un **énoncé en texte libre**. Produire cet énoncé depuis notre structure est trivial ; l'inverse serait impossible.
 
@@ -184,6 +214,8 @@ réellement, mesuré, et non ce que la norme permet.
 | paramètre que le serveur n'honore pas (`scaleSize`, `z`, `limit`…) | — | refusé en 400 en le nommant, sur Coverages et sur EDR `position` et `cube` | pygeoapi 0.24 l'ignore sans le dire |
 | `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
 | `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
+
+**Révision du 07/12/2026 : « le concédant (`creator_name`) » est contesté.** ACDD définit `creator_name` comme le nom du créateur de la donnée, pas de son concédant ; les deux coïncident souvent, pas sur une source republiée. Le nom d'attribut est maintenu en l'état.
 
 ## Plausibilité et preuves de la chaîne
 
@@ -265,3 +297,4 @@ y renvoie désormais ; le texte est inchangé.*
   **`DataSource` est supprimé** — question en suspens depuis le premier connecteur, désormais tranchée. Le vocabulaire (`Agent`, `Dataset`, `Distribution`, `Retrieval`) vit dans `x10-models` parce que ce sont des modèles de domaine ; le registre et la politique de résolution vivent dans `x10-catalog` parce qu'un registre est un comportement, pas un type — `Registry` le porte depuis le 16/10/2026, l'écart entre cette intention et le code ayant duré deux semaines.
 
 - **L'unité téléchargeable s'appelle un `granule`, pas un « paquet ».** Le mot du producteur entre en collision deux fois : avec le **paquet Python**, et avec **GeoPackage**, norme OGC que X10 produira dès qu'il fera de la géographie. `granule` vient de l'OMM elle-même : **WCMP2 l'emploie en clause normative** — « a dataset is the primary granularity of a WCMP record describing a collection of data granules » — et pose la relation `item` pour un granule unique, comme OGC API – Records dont il est l'extension, et comme STAC. Le mot n'a aucun sens logiciel. Il ne remplace pas `Distribution`, qui dit **où aller chercher** ; un granule est ce qu'on rapporte. « Paquet » reste employé pour un produit **nommé** du producteur — le paquet SP1 —, où le mot est le sien. Correspondance complète **ci-dessus**.
+  **Révision du 07/12/2026** : la correspondance du granule avec `dcat:Distribution` est contestée — voir sous la table des classes.

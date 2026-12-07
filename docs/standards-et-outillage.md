@@ -337,6 +337,10 @@ exactement le cas qu'il faut rendre visible.
 | Les tables de correspondance sont confrontées à une table tierce de clé compatible | **non outillé** |
 | Aucune assertion n'est tracée comme révision d'une précédente | **non outillé** |
 
+**Révision du 07/12/2026.** Ce tableau est l'état du 19/10/2026. La liste
+exécutée des invariants est la table de [conformite](conformite.md),
+engendrée depuis `docs/conformite/promesses.yaml`.
+
 **Trois de ces invariants ont été outillés le 19/10/2026**, après que le
 modèle les eut nommés — ce qui est précisément son intérêt. Le relevé avait
 d'ailleurs manqué un gisement : `wind_speed` et `wind_from_direction`
@@ -466,5 +470,6 @@ y renvoie désormais ; le texte est inchangé.*
   **Quatre vocabulaires s'y ajoutent à la pierre de Rosette** — SKOS, ADMS, SSSOM et EARL. Deux méritent d'être connus : **SSSOM** sait dire qu'une correspondance a été **examinée et refusée**, ce qu'aucun autre format d'alignement n'exprime et qui est exactement le contenu de `WITHOUT_CF_NAME` et d'`AMBIGUOUS_TRIPLETS` ; **EARL** admet le verdict `untested`, qui rend visible un invariant énoncé mais non outillé.
   **SKOS est écarté pour la couche correspondance, et c'est une décision.** Sa distinction `exactMatch` / `closeMatch` ne mécanise aucun arbitrage — c'est le même jugement rangé dans un casier —, et un `closeMatch` serait **inémettable** : `standard_name` est une chaîne unique, sans qualificatif de degré. SKOS garde une place et une seule : **un outil qui publie un vocabulaire est un schéma de concepts non normatif**, ce qu'ecCodes est.
   **Le modèle est écrit, pas instancié.** Aucune génération n'est lancée, `linkml` n'entre pas aux dépendances, aucune correspondance n'est transcrite : les tables de `src/` restent la seule source exécutée. Le schéma est néanmoins validé par LinkML lui-même, et sa génération vérifiée — douze classes Pydantic importables, le 19/10/2026.
+  **Révision du 07/12/2026.** Le modèle est désormais instancié : `docs/conformite/promesses.yaml` énonce les promesses de la chaîne comme des `Invariant` (`earl:TestCriterion`) et leur vérification comme des `Verdict` (`earl:Assertion`), et `workspace-tests/test_divergences.py` lit les énumérations `VerdictMode` et `VerdictOutcome` du YAML pour les confronter au vocabulaire EARL. `linkml` n'entre toujours pas aux dépendances.
   **Et il a servi dès le lendemain de son écriture** : trois des invariants qu'il nommait `untested` sont outillés. Le contrôle qui confronte nos noms CF au tableau officiel ne balayait qu'**une table sur trois** — ni les références verticales, ni les grandeurs calculées. Pire, `wind_speed` et `wind_from_direction` étaient écrits **en dur** dans deux fonctions, donc invisibles de tout contrôle. Ils passent en table, et une **analyse du code interdit désormais qu'un nom CF réapparaisse en littéral** : la classe est fermée, pas seulement le cas.
   **Les deux disjonctions manquantes avaient la même forme et le même silence.** `cell_method` consulte `WITHOUT_CELL_METHOD` **avant** `CELL_METHODS`, et `_vertical` consulte `WITHOUT_VERTICAL_REFERENCE` avant `CF_VERTICAL` : une entrée présente des deux côtés aurait gagné sans un mot, et un cumul se serait présenté comme un instantané. Les trois paires sont désormais vérifiées, là où une seule l'était.

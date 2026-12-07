@@ -9,7 +9,7 @@ src.x10-api	1231
 src.x10-client	2982
 src.total	13721
 tests.fichiers	64
-tests.fonctions	886
+tests.fonctions	888
 lexique.termes	914
 typage.derogations	21
 ecarts.entrees	28
@@ -20,5 +20,5 @@ ecarts.mode.automatic	12
 ecarts.mode.manual	13
 ecarts.mode.none	3
 sondes	28
-docs.notes	22
+docs.notes	23
 skills.versionnes	4

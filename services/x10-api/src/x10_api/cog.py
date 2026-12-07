@@ -5,7 +5,7 @@ axe temporel ; un client SIG lit en revanche un GeoTIFF optimisé pour le web
 (COG) par plages d'octets, sans rien télécharger d'autre que ce qu'il
 affiche. Mesuré le 04/12/2026 : le fichier X10 d'un relief et d'une image
 Sentinel-2 est lu exactement par QGIS, référentiel reconnu
-(`docs-local/plan-clients-sig.md`, choix 42).
+(`docs/exposition-ogc.md`, section « Relief et imagerie »).
 
 **La conversion se fait à la diffusion, depuis le NetCDF X10** : le COG porte
 les valeurs normalisées, les mêmes que les canaux EDR et Coverages, et le
