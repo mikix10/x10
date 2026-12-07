@@ -622,6 +622,7 @@ promises:
   - packages/x10-connectors/tests/test_netcdf_cf.py::test_des_droits_sans_producteur_ne_s_ecrivent_pas
   - packages/x10-connectors/tests/test_netcdf_cf.py::test_l_annee_de_l_attribution_est_celle_de_l_acquisition_et_le_gabarit_reste
   - packages/x10-connectors/tests/test_netcdf_cf.py::test_sans_instant_d_acquisition_l_attribution_a_trou_est_refusee
+  - packages/x10-connectors/tests/test_geotiff.py::test_l_annee_de_l_attribution_suit_l_instant_utc_a_la_borne_du_fuseau
   - workspace-tests/test_catalogue_imagerie.py::test_le_producteur_du_catalogue_est_celui_des_droits
 - identifier: PRO-090
   stage: registry
