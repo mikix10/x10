@@ -351,8 +351,8 @@ class PipelineReport(BaseModel):
         **Ni la demande verbatim, ni une résolution garantie** : chaque
         connecteur y inscrit ce qu'il choisit d'en dire. Météo-France y met le
         réseau et les tranches retenus ; STAC, les prises de vue retenues, en
-        nombre au plus `max_items` ; ECMWF IFS, une partie de la demande telle
-        quelle, sans le réseau effectivement pris quand `date` est relative.
+        nombre au plus `max_items` ; ECMWF IFS, la demande, la requête
+        effectivement envoyée et le réseau résolu (`run`).
         """
         return self.acquisition.retrieval.selection if self.acquisition.retrieval else {}
 

@@ -160,7 +160,9 @@ promises:
   sources:
   - ecmwf-ifs-opendata
   scope: functional
-  note: 'La sélection recopie la demande : une `date` relative (-1) reste -1. Constaté le 07/12/2026.'
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_le_lignage_nomme_le_reseau_resolu_et_toute_la_requete
 - identifier: PRO-015.stac
   stage: acquisition
   family: usable_output
@@ -267,6 +269,7 @@ promises:
   - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_une_origine_inaccessible_entraine_un_repli
   - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_une_erreur_de_notre_fait_n_entraine_aucun_repli
   - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_un_fichier_partiel_ne_survit_pas_a_une_bascule
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_l_echec_d_une_tentative_n_efface_pas_les_granules_d_une_autre_execution
   - packages/x10-connectors/tests/test_stac.py::test_une_origine_en_echec_passe_la_main_a_la_suivante
   - packages/x10-connectors/tests/test_noaa_goes.py::test_un_hebergeur_en_panne_passe_la_main
 - identifier: PRO-035
@@ -369,6 +372,116 @@ promises:
   - packages/x10-connectors/tests/test_crosscheck.py::test_deux_produits_differents_sont_une_rupture
   - packages/x10-connectors/tests/test_crosscheck.py::test_la_tolerance_de_l_appelant_s_applique_telle_quelle
   - services/x10-client/tests/test_session_raster.py::test_la_confrontation_de_deux_prises_de_vue_de_dates_differentes_rompt
+- identifier: PRO-161
+  stage: acquisition
+  family: no_silent_loss
+  statement: Sans date demandée, le réseau IFS est résolu une fois par origine, et chaque paramètre vient
+    de ce réseau, lu dans la section 1 du fichier ; une date relative ou sans heure est refusée.
+  sources:
+  - ecmwf-ifs-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_sans_date_la_requete_n_envoie_pas_de_date_au_resolveur
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_tous_les_parametres_viennent_du_meme_reseau
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_un_message_d_un_autre_reseau_est_refuse
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_une_date_relative_ou_sans_heure_est_refusee
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_un_miroir_sans_reseau_resolu_passe_la_main
+- identifier: PRO-162
+  stage: acquisition
+  family: no_silent_loss
+  statement: Deux réseaux, ou deux sélections de membres, ne partagent aucun nom de granule ; l'échec d'une
+    tentative ne retire que ce qu'elle a créé.
+  sources:
+  - ecmwf-ifs-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_deux_reseaux_ne_partagent_aucun_nom_de_granule
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_deux_ensembles_de_membres_distincts_ne_partagent_aucun_nom
+  - packages/x10-connectors/tests/test_ecmwf_ifs.py::test_l_echec_d_une_tentative_n_efface_pas_les_granules_d_une_autre_execution
+- identifier: PRO-163
+  stage: acquisition
+  family: no_silent_loss
+  statement: Sans tranche nommée, seul un réseau qui porte les tranches de sa référence — le même cycle
+    la veille — est retenu ; un réseau imposé incomplet est refusé en nommant les tranches manquantes.
+  sources:
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_sans_tranche_nommee_un_reseau_en_production_n_est_pas_retenu
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_la_reference_est_le_meme_cycle_la_veille
+  - packages/x10-connectors/tests/test_meteofrance_pnt.py::test_un_reseau_impose_incomplet_est_refuse_en_nommant_les_tranches_manquantes
+  note: Le plus ancien réseau listé n'a pas de référence ; il est jugé sur ses paquets, et le lignage
+    le dit (`completeness_reference` à `null`).
+- identifier: PRO-164
+  stage: normalisation
+  family: usable_output
+  statement: Une sortie GRIB se nomme par son hypercube — type et niveau, traitement, variables —, jamais
+    par son rang dans le découpage ; deux sorties au même nom font échouer le granule.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - packages/x10-connectors/tests/test_grib2.py::test_deux_hypercubes_du_meme_type_de_niveau_portent_deux_noms
+  - services/x10-client/tests/test_session.py::test_les_sorties_d_un_granule_sont_nommees_par_leur_hypercube
+  - services/x10-client/tests/test_session.py::test_deux_hypercubes_au_meme_nom_font_echouer_le_granule
+- identifier: PRO-165
+  stage: exposure
+  family: no_silent_loss
+  statement: Une prévision se publie sous une adresse stable par produit, qui ne sert que le dernier réseau
+    complet ; un réseau partiel ou plus ancien ne remplace pas celui qui est servi.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_session_publication.py::test_l_adresse_d_un_produit_ne_change_pas_d_un_reseau_a_l_autre
+  - services/x10-client/tests/test_session_publication.py::test_un_reseau_partiel_ne_remplace_pas_un_reseau_complet
+  - services/x10-client/tests/test_session_publication.py::test_un_reseau_plus_ancien_ne_remplace_pas_le_plus_recent
+  - services/x10-client/tests/test_session_publication.py::test_un_dossier_servi_qui_contient_la_destination_est_refuse
+- identifier: PRO-166
+  stage: exposure
+  family: usable_output
+  statement: La description d'une collection dit le réseau de prévision qu'elle sert, lu dans le fichier.
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_collection.py::test_le_reseau_de_prevision_vient_du_fichier
+  - services/x10-api/tests/test_pygeoapi_config.py::test_la_description_dit_le_reseau_servi
+  note: "Écart : le serveur décrit ses collections au démarrage ; une publication pendant qu'il tourne
+    est servie, décrite avec le réseau précédent jusqu'au redémarrage."
+- identifier: PRO-167
+  stage: report
+  family: no_silent_loss
+  statement: Le journal porte, pour chaque sortie publiée ou retenue, sa collection, son réseau et
+    l'empreinte du fichier.
+  sources:
+  - all
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_session_publication.py::test_le_journal_porte_le_reseau_et_l_empreinte_de_chaque_livraison
+- identifier: PRO-168
+  stage: storage
+  family: usable_output
+  statement: Quand la publication est configurée, les fichiers des réseaux antérieurs à la rétention quittent
+    la destination, et le compte rendu les nomme ; sans elle, rien n'est retiré.
+  sources:
+  - ecmwf-ifs-opendata
+  - meteofrance-pnt-opendata
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-client/tests/test_session_publication.py::test_les_reseaux_anterieurs_a_la_retention_quittent_la_destination
+  - services/x10-client/tests/test_session_publication.py::test_sans_dossier_servi_rien_n_est_publie_ni_retire
+  - services/x10-client/tests/test_session_publication.py::test_la_retention_se_configure_et_refuse_zero
 - identifier: PRO-053
   stage: report
   family: usable_output

@@ -273,6 +273,23 @@ référentiel, source). Un client SIG les lit par URL sans tout télécharger.
 - Un nom demandé n'est jamais joint à un chemin : il est cherché dans la
   liste des fichiers convertis.
 
+## Une adresse par produit, le dernier réseau complet — 07/12/2026
+
+Une collection est un fichier, et son identifiant le nom du fichier. Les
+sorties d'une prévision portaient le réseau dans leur nom : chaque réseau
+était une collection nouvelle, à une adresse nouvelle. Le client publie
+désormais, dans un dossier servi distinct (`X10_PUBLISH`), le dernier réseau
+**complet** de chaque produit sous un nom sans réseau. Le réseau servi se lit
+dans le fichier (`forecast_reference_time`, coordonnée scalaire) et dans la
+description de la collection (« Forecast reference time »).
+
+| | Constat |
+|---|---|
+| réseaux passés | non servis : la classe *Instances* d'EDR reste à 404 |
+| identité d'une livraison passée | au journal : collection, réseau, empreinte du fichier |
+| publication pendant que le serveur tourne | servie, décrite avec le réseau précédent jusqu'au redémarrage |
+| Records | décrit le catalogue, pas les sorties : le réseau n'y figure pas |
+
 ## Ce qui n'est pas tranché ici
 
 - ~~**L'imagerie projetée** : aucun des deux candidats ne la sert. Elle reste
