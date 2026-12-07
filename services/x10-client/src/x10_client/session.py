@@ -26,7 +26,7 @@ from __future__ import annotations
 import functools
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -48,6 +48,8 @@ from x10_connectors.stac import StacRequest
 from x10_models import (
     ConversionAssertion,
     EarlOutcome,
+    Exclusion,
+    ExclusionRule,
     PlausibilityTable,
     QartodFlag,
     QualityMeasurement,
@@ -165,6 +167,31 @@ class _Assessment:
     @property
     def revision(self) -> str | None:
         return self.table.revision if self.table else None
+
+
+def _join(*raisons: str) -> str:
+    """Des raisons non vides, séparées comme le fait l'imagerie."""
+    return " ; ".join(r for r in raisons if r)
+
+
+def _grib_name(variable: xr.DataArray) -> str:
+    """L'identifiant lisible d'un champ GRIB, ou son nom de variable à défaut."""
+    code = grib2.identity(variable)
+    return grib2.format_identity(code) if code is not None else str(variable.name)
+
+
+def _losses(
+    incoming: Collection[str], served: Collection[str], excluded: tuple[Exclusion, ...]
+) -> tuple[str, ...]:
+    """Les **pertes** : ce qui est entré, ni servi ni écarté par une règle nommée.
+
+    **Une comparaison d'identités, la même pour tous les formats**, et non de
+    comptes. Mesuré le 07/12/2026 : AROME SP2 porte 11 paramètres et en sort
+    13 variables, un paramètre sur deux types de niveau ; comparer les comptes
+    serait faux dans les deux sens.
+    """
+    ecartes = {e.name for e in excluded}
+    return tuple(sorted(set(incoming) - set(served) - ecartes))
 
 
 @dataclass(frozen=True)
@@ -296,18 +323,18 @@ class Session:
         if source.suffix.lower() in _RASTER_SUFFIXES:
             return self._normalise_raster(source, retrieval, options)
         if noaa_goes.is_granule(source):
+            jeu = noaa_goes.open_granule(source)
             return self._normalise_cf(
                 source,
-                noaa_goes.open_granule(source),
+                jeu,
                 retrieval,
                 options,
                 verdict=Verdict.COMPLETE,
                 reason="",
                 source_format="netCDF-4",
+                accounting=noaa_goes.account(source, jeu),
             )
-        incoming = grib2.file_triplets(source)
-        dropped: tuple[str, ...] = ()
-        verdict = Verdict.COMPLETE
+        incoming = grib2.file_identities(source)
         reason = ""
 
         try:
@@ -319,17 +346,49 @@ class Session:
             # refuse une perte silencieuse, le client la **nomme** plutôt que
             # d'abandonner un granule dont le reste est bon.
             datasets = grib2.open_granule(source, errors="ignore")
-            dropped = tuple(
-                grib2.format_identity(code)
-                for code in sorted(grib2.dropped_fields(source, datasets))
-            )
-            verdict = Verdict.PARTIAL
             reason = (
-                f"{len(dropped)} parameter(s) present on input do not appear in "
-                "the decoded output: two parameters share a short name there."
+                f"{len(grib2.dropped_fields(source, datasets))} parameter(s) present on input "
+                "do not appear in the decoded output: two parameters share a short name there."
             )
 
+        # **Ce que la normalisation écarte est nommé avant d'être écarté**, jeu
+        # par jeu : la règle va au compte rendu et à `history`. Un vent dérivé
+        # sans ses composantes est gardé, et dit.
+        exclusions: list[tuple[Exclusion, ...]] = []
+        gardes: set[str] = set()
+        for dataset in datasets:
+            ecartables, orphelins = grib2.derived_wind(dataset)
+            exclusions.append(
+                tuple(
+                    Exclusion(
+                        name=_grib_name(dataset[nom]), rule=ExclusionRule.DERIVED_FROM_COMPONENTS
+                    )
+                    for nom in ecartables
+                )
+            )
+            gardes |= {_grib_name(dataset[nom]) for nom in orphelins}
+        if gardes:
+            reason = _join(
+                reason,
+                "derived wind kept, its components are not all present in the same "
+                f"context: {', '.join(sorted(gardes))}",
+            )
         normalised = tuple(grib2.normalise(dataset) for dataset in datasets)
+        excluded = tuple(
+            sorted({e for lot in exclusions for e in lot}, key=lambda e: (e.name, e.rule))
+        )
+        served = {
+            grib2.format_identity(code)
+            for dataset in normalised
+            for var in dataset.data_vars.values()
+            if (code := grib2.identity(var)) is not None
+        }
+        dropped = _losses({grib2.format_identity(c) for c in incoming}, served, excluded)
+        if dropped and not reason:
+            reason = (
+                f"{len(dropped)} parameter(s) present on input are neither served nor "
+                "excluded by a named rule."
+            )
         # Le contrat prend **le même réglage que l'écriture** : bâti sans lui,
         # il levait sur une unité intraduisible trois lignes avant que
         # `strict_units` ne soit consulté, et la tolérance paraissait sans effet.
@@ -350,6 +409,7 @@ class Session:
                     retrieval=retrieval,
                     strict_units=options.strict_units,
                     compress=options.compress,
+                    exclusions=exclusions[index],
                 )
                 outputs.append(ecrit)
                 # L'empreinte se prend **ici**, sur le fichier publié, et non
@@ -366,8 +426,9 @@ class Session:
             parameters_in=len(incoming),
             fields_out=sum(len(d.data_vars) for d in normalised),
             dropped=dropped,
+            excluded=excluded,
             contract=reference,
-            verdict=verdict,
+            verdict=Verdict.PARTIAL if dropped else Verdict.COMPLETE,
             reason=reason,
             plausibility=evaluation.measurements,
             conversion=evaluation.assertions,
@@ -408,12 +469,31 @@ class Session:
         verdict: Verdict,
         reason: str,
         source_format: str,
+        accounting: tuple[frozenset[str], frozenset[str], tuple[Exclusion, ...]] | None = None,
     ) -> GranuleReport:
         """Contracte et écrit un jeu **déjà normalisé** par son module de format.
 
         Le partage est celui du GRIB : le module de format décide de la
         grandeur, ce client contracte, écrit, empreinte et rend compte.
+
+        `accounting` est l'inventaire du module de format — `(entrée, servi,
+        écarté)` — quand l'entrée porte plus que ce qui sort. Sans lui, une
+        bande raster entre et sort sous le même nom.
         """
+        grandeurs = [
+            str(n)
+            for n in dataset.data_vars
+            if n != netcdf_cf.CRS_VARIABLE and not str(n).endswith(netcdf_cf.BOUNDS_SUFFIX)
+        ]
+        entree, servi, excluded = accounting or (frozenset(grandeurs), frozenset(grandeurs), ())
+        dropped = _losses(entree, servi, excluded)
+        if dropped:
+            verdict = Verdict.PARTIAL
+            reason = _join(
+                reason,
+                f"{len(dropped)} variable(s) present on input are neither served nor "
+                "excluded by a named rule",
+            )
         reference = contract_fingerprint(
             output_contract((dataset,), strict_units=options.strict_units).json_stable()
         )
@@ -428,18 +508,20 @@ class Session:
                 strict_units=options.strict_units,
                 compress=options.compress,
                 source_format=source_format,
+                exclusions=excluded,
             )
             outputs.append(ecrit)
             digests.append(base.file_digest(ecrit))
         evaluation = _Assessment()
         self._assess(evaluation, dataset, ecrit, digests[-1] if ecrit else "", options)
-        grandeurs = [n for n in dataset.data_vars if n != netcdf_cf.CRS_VARIABLE]
         return GranuleReport(
             source=source,
             outputs=tuple(outputs),
             output_digests=tuple(digests),
-            parameters_in=len(grandeurs),
+            parameters_in=len(entree),
             fields_out=len(grandeurs),
+            dropped=dropped,
+            excluded=excluded,
             contract=reference,
             verdict=verdict,
             reason=reason,

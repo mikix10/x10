@@ -222,3 +222,59 @@ def test_l_enchainement_n_ajoute_aucune_requete(session, tmp_path, monkeypatch):
     monkeypatch.setattr(socket, "create_connection", forbidden)
 
     assert session.run(FakeRequest()).verdict is Verdict.COMPLETE
+
+
+# --- Pertes et retraits ---------------------------------------------------------
+
+
+def test_le_vent_derive_est_un_retrait_nomme_qui_laisse_le_granule_complet(
+    session, tmp_path, monkeypatch
+):
+    """Le vent dérivé se reconstitue de u et v : retiré, nommé, et pas une perte."""
+    source = minimal_granule(tmp_path / "vent.grib2", ((2, 2), (2, 3), (2, 0), (2, 1)))
+    _wire(monkeypatch, (source,))
+
+    report = session.run(FakeRequest())
+    granule = report.granules[0]
+
+    assert report.verdict is Verdict.COMPLETE
+    assert granule.dropped == ()
+    assert [(e.name, str(e.rule)) for e in granule.excluded] == [
+        ("GRIB2 (0, 2, 0)", "derived_from_components"),
+        ("GRIB2 (0, 2, 1)", "derived_from_components"),
+    ]
+    assert report.excluded == granule.excluded
+    import xarray as xr
+
+    with xr.open_dataset(granule.outputs[0]) as ds:
+        assert "rule derived_from_components" in ds.attrs["history"]
+
+
+def test_un_vent_derive_sans_composantes_est_garde_et_signale(session, tmp_path, monkeypatch):
+    source = minimal_granule(tmp_path / "ff.grib2", ((2, 1),))
+    _wire(monkeypatch, (source,))
+
+    granule = session.run(FakeRequest()).granules[0]
+
+    assert granule.verdict is Verdict.COMPLETE
+    assert granule.excluded == ()
+    assert granule.fields_out == 1
+    assert "derived wind kept" in granule.reason
+    assert "GRIB2 (0, 2, 1)" in granule.reason
+
+
+def test_un_granule_d_edition_1_compte_ses_parametres_en_entree(session, tmp_path):
+    """L'inventaire suit l'édition : un fichier d'édition 1 n'est pas vu vide."""
+    import eccodes
+
+    h = eccodes.codes_grib_new_from_samples("GRIB1")
+    try:
+        source = tmp_path / "edition1.grib"
+        source.write_bytes(bytes(eccodes.codes_get_message(h)))
+    finally:
+        eccodes.codes_release(h)
+
+    granule = session.normalise_granule(source)
+
+    assert granule.parameters_in == 1
+    assert granule.dropped == ()
