@@ -322,24 +322,26 @@ def test_une_selection_introuvable_echoue_clairement(tmp_path):
         connecteur.fetch()
 
 
-# --- Réseau complet, jugé contre une référence -------------------------------
+# --- Réseau complet, jugé contre le même cycle -------------------------------
 
-#: La veille du même cycle, puis deux réseaux du jour : 03 UTC est en cours.
-VEILLE, MINUIT, EN_COURS = (
+#: Deux jours, deux cycles ; le 03 UTC du jour est en cours de production.
+VEILLE_00, VEILLE_03, MINUIT, EN_COURS = (
+    "2026-10-04T00:00:00Z",
     "2026-10-04T03:00:00Z",
     "2026-10-05T00:00:00Z",
     "2026-10-05T03:00:00Z",
 )
 
 
-def _production_en_cours() -> dict[str, dict[str, int]]:
-    """Trois réseaux complets en SP1, sauf le dernier, dont la seconde
-    tranche n'est pas encore publiée."""
+def _production_en_cours(*runs: str) -> dict[str, dict[str, int]]:
+    """Des réseaux complets en SP1, sauf `EN_COURS`, dont la seconde tranche
+    n'est pas encore publiée."""
     catalogue = {
         run: {_cle(run, "arome", "0025", "SP1", t): 1000 for t in ("00H06H", "07H12H")}
-        for run in (VEILLE, MINUIT, EN_COURS)
+        for run in runs or (VEILLE_00, VEILLE_03, MINUIT, EN_COURS)
     }
-    catalogue[EN_COURS] = {c: t for c, t in catalogue[EN_COURS].items() if "07H12H" not in c}
+    if EN_COURS in catalogue:
+        catalogue[EN_COURS] = {c: t for c, t in catalogue[EN_COURS].items() if "07H12H" not in c}
     return catalogue
 
 
@@ -355,13 +357,13 @@ def test_sans_tranche_nommee_un_reseau_en_production_n_est_pas_retenu(tmp_path):
     assert resultat.retrieval is not None
     assert resultat.retrieval.selection["run"] == MINUIT
     assert sorted(resultat.retrieval.selection["slices"]) == ["00H06H", "07H12H"]
-    assert resultat.retrieval.selection["completeness_reference"] == {"SP1": VEILLE}
+    assert resultat.retrieval.selection["completeness_reference"] == {"SP1": VEILLE_00}
 
 
-def test_la_reference_est_le_meme_cycle_la_veille(tmp_path):
+def test_la_reference_est_le_meme_cycle_et_jamais_un_autre(tmp_path):
     """Des cycles différents n'ont pas la même portée : 03 UTC se juge contre
-    03 UTC, même si 00 UTC est plus récent."""
-    catalogue = _production_en_cours()
+    03 UTC, même si 00 UTC est plus récent et porte une tranche de plus."""
+    catalogue = _production_en_cours(VEILLE_03, MINUIT, EN_COURS)
     catalogue[EN_COURS] = {
         _cle(EN_COURS, "arome", "0025", "SP1", t): 1000 for t in ("00H06H", "07H12H")
     }
@@ -374,7 +376,38 @@ def test_la_reference_est_le_meme_cycle_la_veille(tmp_path):
 
     assert resultat.retrieval is not None
     assert resultat.retrieval.selection["run"] == EN_COURS
-    assert resultat.retrieval.selection["completeness_reference"] == {"SP1": VEILLE}
+    assert resultat.retrieval.selection["completeness_reference"] == {"SP1": VEILLE_03}
+
+
+def test_sans_reference_du_meme_cycle_le_reseau_n_est_pas_juge(tmp_path):
+    """Aucun réseau du même cycle : rien ne permet de juger. Le réseau est pris
+    à défaut de tout réseau jugé, et le lignage le dit — l'appelant ne le
+    publie pas."""
+    resultat = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",)),
+        transport=_TransportSimule(catalogue=_production_en_cours(MINUIT, EN_COURS)),
+    ).fetch()
+
+    assert resultat.retrieval is not None
+    assert resultat.retrieval.selection["run"] == EN_COURS
+    assert resultat.retrieval.selection["completeness_reference"] == {"SP1": None}
+
+
+def test_un_reseau_juge_complet_passe_avant_un_reseau_plus_recent_non_juge(tmp_path):
+    catalogue = _production_en_cours(VEILLE_00, MINUIT)
+    catalogue[EN_COURS] = {
+        _cle(EN_COURS, "arome", "0025", "SP1", t): 1000 for t in ("00H06H", "07H12H")
+    }
+    resultat = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",)),
+        transport=_TransportSimule(catalogue=catalogue),
+    ).fetch()
+
+    assert resultat.retrieval is not None
+    assert resultat.retrieval.selection["run"] == MINUIT
+    assert resultat.retrieval.selection["completeness_reference"] == {"SP1": VEILLE_00}
 
 
 def test_un_reseau_impose_incomplet_est_refuse_en_nommant_les_tranches_manquantes(tmp_path):
@@ -397,6 +430,23 @@ def test_un_reseau_impose_complet_est_servi(tmp_path):
         transport=_TransportSimule(catalogue=_production_en_cours()),
     ).fetch()
 
+    assert resultat.retrieval is not None
+    assert resultat.retrieval.selection["run"] == MINUIT
+
+
+def test_un_prefixe_qui_n_est_pas_un_reseau_est_ignore(tmp_path):
+    """Un dossier ajouté sous `pnt/` par le moissonneur n'a ni instant ni
+    cycle : il ne doit ni lever ni être pris pour un réseau."""
+    catalogue = _production_en_cours(VEILLE_00, MINUIT)
+    catalogue["latest"] = {}
+    connecteur = MeteoFrancePntConnector(
+        tmp_path,
+        MeteoFrancePntRequest(packages=("SP1",)),
+        transport=_TransportSimule(catalogue=catalogue),
+    )
+
+    assert connecteur.reseaux() == (VEILLE_00, MINUIT)
+    resultat = connecteur.fetch()
     assert resultat.retrieval is not None
     assert resultat.retrieval.selection["run"] == MINUIT
 

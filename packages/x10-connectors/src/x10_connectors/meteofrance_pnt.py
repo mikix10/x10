@@ -34,7 +34,7 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 from urllib.request import Request, urlopen
 
@@ -114,6 +114,9 @@ VALID_KEY = re.compile(
 #: elle rate **l'objet entier**, et un granule disparaîtrait en silence. Le
 #: listage réel porte `LastModified`, `ETag` et `StorageClass` entre la clé
 #: et la taille ; leur ordre et leur présence ne nous appartiennent pas.
+#: Forme d'un réseau dans le listage, celle des clés (`VALID_KEY`).
+RUN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
 _XML_CONTENTS = re.compile(r"<Contents>(.*?)</Contents>", re.S)
 _XML_PREFIX = re.compile(r"<CommonPrefixes><Prefix>(.+?)</Prefix></CommonPrefixes>")
 
@@ -308,7 +311,9 @@ class MeteoFrancePntConnector(BaseConnector):
         """Réseaux présents sur le stockage, du plus ancien au plus récent."""
         xml = self._lister(f"{PREFIX}/", delimiter=True)
         trouves = {p.removeprefix(f"{PREFIX}/").rstrip("/") for p in _XML_PREFIX.findall(xml)}
-        return tuple(sorted(t for t in trouves if t))
+        # Un préfixe qui n'est pas un réseau — un dossier ajouté par le
+        # moissonneur — est ignoré : il n'a ni instant ni cycle.
+        return tuple(sorted(t for t in trouves if RUN.match(t)))
 
     def objects(self, run: str) -> tuple[RemoteObject, ...]:
         """Paquets disponibles pour un réseau, un modèle et une grille."""
@@ -337,73 +342,79 @@ class MeteoFrancePntConnector(BaseConnector):
         return tuple(sorted(out, key=lambda o: (o.package, o.time_range)))
 
     def _references(
-        self, run: str, runs: Sequence[str], inventaire: Callable[[str], tuple[RemoteObject, ...]]
+        self, run: str, runs: Sequence[str], listing: Callable[[str], tuple[RemoteObject, ...]]
     ) -> dict[str, str | None]:
         """Pour chaque paquet, le réseau qui dit **ce qu'un réseau complet porte**.
 
-        Le réseau de même heure, vingt-quatre heures plus tôt : les réseaux
-        d'heures différentes n'ont pas la même portée. À défaut, le plus
-        récent des réseaux antérieurs qui porte le paquet. `None` quand aucun
-        réseau antérieur ne le porte : rien ne permet alors de juger.
+        **Le même cycle seulement** — la veille, puis l'avant-veille… — qui
+        porte le paquet : des réseaux d'heures différentes n'ont pas la même
+        portée, et juger l'un contre l'autre déclarerait complet un réseau
+        amputé. `None` quand aucun réseau du même cycle ne le porte : rien ne
+        permet alors de juger.
         """
-        debut = _instant(run)
-        veille = f"{debut - timedelta(days=1):%Y-%m-%dT%H:%M:%SZ}"
-        anterieurs = sorted((r for r in runs if _instant(r) < debut), key=_instant, reverse=True)
-        if veille in anterieurs:
-            anterieurs.remove(veille)
-            anterieurs.insert(0, veille)
-        references: dict[str, str | None] = {}
-        for package in self.request.packages:
-            references[package] = next(
-                (r for r in anterieurs if any(o.package == package for o in inventaire(r))),
+        start = _instant(run)
+        same_cycle = sorted(
+            (r for r in runs if _instant(r) < start and _instant(r).time() == start.time()),
+            key=_instant,
+            reverse=True,
+        )
+        return {
+            package: next(
+                (r for r in same_cycle if any(o.package == package for o in listing(r))),
                 None,
             )
-        return references
+            for package in self.request.packages
+        }
 
     def _missing(
         self,
         run: str,
         runs: Sequence[str],
-        inventaire: Callable[[str], tuple[RemoteObject, ...]],
+        listing: Callable[[str], tuple[RemoteObject, ...]],
     ) -> tuple[tuple[RemoteObject, ...], list[str], dict[str, str | None]]:
         """Ce qu'un réseau porte de la sélection, ce qui lui en manque, et contre quoi.
 
-        **L'échéance est le grain de la complétude**, et la tranche la porte :
-        un paquet est entier quand chacune de ses tranches est là. Nommées,
+        **La tranche est le grain de la complétude** : un objet du compartiment
+        est entier ou absent, et chaque tranche porte ses échéances. Nommées,
         les tranches sont exigées telles quelles ; sinon, ce sont celles que
         porte le réseau de référence.
         """
-        retenus = tuple(
+        kept = tuple(
             o
-            for o in inventaire(run)
+            for o in listing(run)
             if o.package in self.request.packages
             and (not self.request.time_ranges or o.time_range in self.request.time_ranges)
         )
-        obtenu = {(o.package, o.time_range) for o in retenus}
+        obtained = {(o.package, o.time_range) for o in kept}
         references: dict[str, str | None] = {}
         if self.request.time_ranges:
-            attendu = {(p, t) for p in self.request.packages for t in self.request.time_ranges}
+            expected = {(p, t) for p in self.request.packages for t in self.request.time_ranges}
         else:
-            references = self._references(run, runs, inventaire)
-            attendu = {
+            references = self._references(run, runs, listing)
+            expected = {
                 (o.package, o.time_range)
                 for package, reference in references.items()
                 if reference is not None
-                for o in inventaire(reference)
+                for o in listing(reference)
                 if o.package == package
             }
-        manque = sorted(f"{p}/{t}" for p, t in attendu - obtenu)
-        manque += sorted(set(self.request.packages) - {o.package for o in retenus})
-        return retenus, manque, references
+        missing = sorted(f"{p}/{t}" for p, t in expected - obtained)
+        missing += sorted(set(self.request.packages) - {o.package for o in kept})
+        return kept, missing, references
 
     def _selection(self) -> tuple[str, tuple[RemoteObject, ...], dict[str, str | None]]:
         """Résout le réseau et les objets à prendre.
 
         Sans réseau imposé, parcourt les réseaux du plus récent au plus ancien
-        et retient le premier **complet** : le réseau le plus récent est
+        et retient le premier **jugé complet** : le réseau le plus récent est
         souvent en cours de production. Un réseau imposé et incomplet est
         **refusé**, en nommant ce qui lui manque : sous une adresse stable, un
         réseau amputé remplacerait en silence un réseau entier.
+
+        **Un réseau sans référence du même cycle n'est pas jugé**, donc pas
+        complet. Il n'est pris qu'à défaut de tout réseau jugé complet, et le
+        lignage le dit (`completeness_reference` à `None`) : l'appelant ne le
+        publie pas.
 
         **Une sélection se juge sur tout ce qui est demandé** : chaque paquet,
         et chaque tranche — nommée, ou portée par le réseau de référence.
@@ -411,32 +422,40 @@ class MeteoFrancePntConnector(BaseConnector):
         runs = self.reseaux()
         cache: dict[str, tuple[RemoteObject, ...]] = {}
 
-        def inventaire(run: str) -> tuple[RemoteObject, ...]:
+        def listing(run: str) -> tuple[RemoteObject, ...]:
             if run not in cache:
                 cache[run] = self.objects(run)
             return cache[run]
 
+        def unjudged(references: dict[str, str | None]) -> bool:
+            return not self.request.time_ranges and None in references.values()
+
         if self.request.run:
-            retenus, manque, references = self._missing(self.request.run, runs, inventaire)
-            if manque:
+            kept, missing, references = self._missing(self.request.run, runs, listing)
+            if missing:
                 raise MeteoFrancePntError(
                     f"Model run {self.request.run} is incomplete for the requested selection: "
-                    f"missing {', '.join(manque)}."
+                    f"missing {', '.join(missing)}."
                 )
-            return self.request.run, retenus, references
+            return self.request.run, kept, references
 
         if not runs:
             raise MeteoFrancePntError("No model run available on the object store.")
         #: Le manque le plus court parmi les réseaux examinés : le plus récent
         #: est souvent en cours de production, donc vide, et dirait seulement
         #: que tout manque.
-        moindre_manque: list[str] | None = None
+        least_missing: list[str] | None = None
+        fallback: tuple[str, tuple[RemoteObject, ...], dict[str, str | None]] | None = None
         for run in sorted(runs, key=_instant, reverse=True):
-            retenus, manque, references = self._missing(run, runs, inventaire)
-            if retenus and not manque:
-                return run, retenus, references
-            if moindre_manque is None or len(manque) < len(moindre_manque):
-                moindre_manque = manque
+            kept, missing, references = self._missing(run, runs, listing)
+            if kept and not missing:
+                if not unjudged(references):
+                    return run, kept, references
+                fallback = fallback or (run, kept, references)
+            if least_missing is None or len(missing) < len(least_missing):
+                least_missing = missing
+        if fallback is not None:
+            return fallback
 
         raise MeteoFrancePntError(
             f"No model run carries the requested selection: model {self.request.model!r}, "
@@ -446,7 +465,7 @@ class MeteoFrancePntConnector(BaseConnector):
                 if self.request.time_ranges
                 else ""
             )
-            + f". Least missing from any run examined: {', '.join(moindre_manque or ())}."
+            + f". Least missing from any run examined: {', '.join(least_missing or ())}."
         )
 
     # --- Récupération ---------------------------------------------------------
@@ -555,6 +574,7 @@ __all__ = [
     "DEFAULT_MAX_BYTES",
     "ORIGIN",
     "PREFIX",
+    "RUN",
     "SOURCE_FORMAT",
     "SOURCE_HARVESTER",
     "SOURCE_KIND",
