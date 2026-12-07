@@ -24,6 +24,7 @@ pouvoir être traité sans acquisition du tout.
 from __future__ import annotations
 
 import functools
+import shutil
 import time
 import uuid
 from collections.abc import Callable, Collection, Mapping
@@ -65,6 +66,8 @@ from .report import (
     ErrorType,
     GranuleReport,
     PipelineReport,
+    Publication,
+    PublicationStatus,
     Verdict,
     contract_fingerprint,
 )
@@ -178,6 +181,22 @@ def _grib_name(variable: xr.DataArray) -> str:
     """L'identifiant lisible d'un champ GRIB, ou son nom de variable à défaut."""
     code = grib2.identity(variable)
     return grib2.format_identity(code) if code is not None else str(variable.name)
+
+
+def _reference_time(path: Path) -> datetime | None:
+    """Le réseau qu'un fichier écrit porte, lu dans le fichier : il fait foi."""
+    import xarray
+
+    with xarray.open_dataset(path, engine="netcdf4", decode_timedelta=True) as jeu:
+        return netcdf_cf.forecast_reference_time(jeu)
+
+
+def _replace(source: Path, target: Path) -> None:
+    """Copie `source` sur `target`, **atomiquement** : un provisoire voisin, puis un
+    renommage. Un lecteur voit l'ancien fichier ou le nouveau, jamais un fichier
+    à moitié copié."""
+    with base.atomic_write(target) as provisoire:
+        shutil.copyfile(source, provisoire)
 
 
 def _losses(
@@ -694,8 +713,12 @@ class Session:
             )
 
         granules: tuple[GranuleReport, ...] = ()
+        publication: tuple[Publication, ...] = ()
+        expired: tuple[Path, ...] = ()
         try:
             granules = self.normalise(acquisition, options=options)
+            publication = self._publish(acquisition.source, granules)
+            expired = self._expire(granules, acquisition)
         finally:
             # Dans un `finally` : aucun chemin ne doit sauter l'accumulation,
             # sous peine de reproduire le défaut qu'on corrige.
@@ -706,9 +729,92 @@ class Session:
                 acquisition=acquisition,
                 granules=granules,
                 run_plausibility=self._assess_run(granules, options),
+                publication=publication,
+                expired=expired,
             )
             self._accumulate(report, storage)
         return report
+
+    # --- Publier le dernier réseau complet ----------------------------------
+
+    def _publish(self, source: str, granules: tuple[GranuleReport, ...]) -> tuple[Publication, ...]:
+        """Bascule les sorties d'une exécution **complète** dans le dossier servi.
+
+        **Une adresse par produit, et le dernier réseau complet derrière elle.**
+        Chaque sortie y prend le nom de son produit — la source, puis son nom
+        sans le réseau —, et le remplacement est atomique : un lecteur voit
+        l'ancien fichier ou le nouveau. Rien n'est basculé quand un granule
+        de l'exécution n'est pas complet : un réseau amputé ne remplace pas un
+        réseau entier, et le précédent reste servi. Un réseau plus ancien que
+        celui qui est servi ne le remplace pas non plus.
+
+        Ne lève pas : un échec se lit dans la raison de la sortie retenue.
+        """
+        cible = self.settings.publish
+        sorties = [
+            (g, sortie, empreinte)
+            for g in granules
+            for sortie, empreinte in zip(g.outputs, g.output_digests, strict=True)
+        ]
+        if cible is None or not sorties:
+            return ()
+        incomplets = sorted({str(g.verdict) for g in granules if g.verdict is not Verdict.COMPLETE})
+        cible.mkdir(parents=True, exist_ok=True)
+        rendu: list[Publication] = []
+        for _, sortie, empreinte in sorties:
+            produit, _reseau = base.split_run(sortie.stem)
+            collection = f"{source}__{produit}"
+            reseau = _reference_time(sortie)
+            servi = cible / f"{collection}{sortie.suffix}"
+            raison = ""
+            if incomplets:
+                raison = f"the run is not complete ({', '.join(incomplets)})"
+            elif reseau is not None and servi.exists():
+                en_service = _reference_time(servi)
+                if en_service is not None and en_service > reseau:
+                    raison = f"run {en_service:%Y-%m-%dT%H:%MZ} is served, and is more recent"
+            if not raison:
+                try:
+                    _replace(sortie, servi)
+                except OSError as error:
+                    raison = f"the switch failed: {self._reportable_text(error)}"
+            rendu.append(
+                Publication(
+                    collection=collection,
+                    output=sortie,
+                    digest=empreinte,
+                    forecast_reference_time=reseau,
+                    status=PublicationStatus.WITHHELD if raison else PublicationStatus.PUBLISHED,
+                    reason=raison,
+                )
+            )
+        return tuple(rendu)
+
+    def _expire(
+        self, granules: tuple[GranuleReport, ...], acquisition: ConnectorResult
+    ) -> tuple[Path, ...]:
+        """Retire de la destination les fichiers des réseaux **antérieurs** à la rétention.
+
+        Seulement quand la publication est configurée, et seulement les
+        fichiers dont le nom porte un réseau : une image ou un relief n'a pas
+        de réseau, et rien ne dit qu'il soit périmé. Ce que l'exécution vient
+        de produire n'est jamais retiré, quel que soit son réseau.
+        """
+        if self.settings.publish is None:
+            return ()
+        limite = datetime.now(UTC) - self.settings.retention
+        siens = {p.resolve() for g in granules for p in (g.source, *g.outputs)}
+        if acquisition.retrieval is not None:
+            siens |= {Path(a).resolve() for a in acquisition.retrieval.artefacts}
+        retires: list[Path] = []
+        for fichier in sorted(self.settings.destination.iterdir()):
+            if not fichier.is_file() or fichier.name.startswith(".") or fichier.resolve() in siens:
+                continue
+            _produit, reseau = base.split_run(fichier.stem)
+            if reseau is not None and reseau < limite:
+                fichier.unlink(missing_ok=True)
+                retires.append(fichier)
+        return tuple(retires)
 
     # --- La redondance comme contrôle ----------------------------------------
 

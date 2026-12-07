@@ -499,6 +499,27 @@ def _label_length(dataset: xr.Dataset) -> None:
     dataset["lengthOfTimeRange"].attrs.update(attrs)
 
 
+def forecast_reference_time(dataset: xr.Dataset) -> datetime | None:
+    """Le réseau d'une sortie : la coordonnée scalaire `forecast_reference_time`.
+
+    C'est la forme de l'exemple 5.14 de CF 1.12, celle que `cf_shape` écrit.
+    `None` quand le jeu n'en porte pas — une image, un relief — ou qu'il en
+    porte plusieurs : on ne choisit pas entre deux réseaux (C3).
+    """
+    import numpy as np
+
+    for coord in dataset.coords.values():
+        if coord.attrs.get("standard_name") != "forecast_reference_time":
+            continue
+        if coord.size != 1 or coord.dtype.kind != "M":
+            return None
+        valeur = np.datetime64(coord.values.reshape(-1)[0], "s")
+        if np.isnat(valeur):
+            return None
+        return datetime.fromisoformat(f"{valeur}+00:00")
+    return None
+
+
 def cf_shape(dataset: xr.Dataset) -> xr.Dataset:
     """Ramène l'axe temporel à une seule dimension, la date de validité.
 
@@ -1214,6 +1235,7 @@ __all__ = [
     "cf_shape",
     "convert_units",
     "crs_wkt",
+    "forecast_reference_time",
     "global_attributes",
     "grid_mapping",
     "is_circular",

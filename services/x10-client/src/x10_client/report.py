@@ -116,6 +116,40 @@ class ErrorType(StrEnum):
     OTHER = "other"
 
 
+class PublicationStatus(StrEnum):
+    """Ce qu'une sortie est devenue au regard du dossier servi. Vocabulaire fermé."""
+
+    #: Basculée dans le dossier servi, sous le nom stable de son produit.
+    PUBLISHED = "published"
+    #: Retenue hors du dossier servi, et la raison le dit : un réseau
+    #: incomplet ou plus ancien ne remplace pas celui qui est servi.
+    WITHHELD = "withheld"
+
+
+class Publication(BaseModel):
+    """Une sortie de l'exécution, et ce que le dossier servi en a fait.
+
+    **L'identité d'une livraison** : la collection qui la sert, le réseau
+    qu'elle porte et l'empreinte du fichier. L'adresse d'une collection reste
+    la même d'un réseau à l'autre ; c'est ce triplet, au journal, qui permet
+    de dire après coup ce qui a été servi.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    #: L'identifiant stable : la source, puis le nom de la sortie sans son
+    #: réseau.
+    collection: str
+    #: Le fichier de l'exécution, sous son nom complet.
+    output: Path
+    #: L'empreinte SHA-256 du fichier, servi ou retenu.
+    digest: str
+    #: Le réseau que porte la sortie ; `None` hors prévision.
+    forecast_reference_time: datetime | None = None
+    status: PublicationStatus
+    reason: str = ""
+
+
 def contract_fingerprint(json_stable: str) -> str:
     """Référence courte et stable d'un contrat de sortie.
 
@@ -240,6 +274,15 @@ class PipelineReport(BaseModel):
     #: relation dont les deux grandeurs arrivent dans deux fichiers. Elles
     #: n'appartiennent à aucun granule.
     run_plausibility: tuple[QualityMeasurement, ...] = ()
+
+    #: Ce que l'exécution a basculé dans le dossier servi, ou retenu. Vide
+    #: quand la publication n'est pas configurée.
+    publication: tuple[Publication, ...] = ()
+
+    #: Les fichiers de réseaux antérieurs retirés de la destination, leur
+    #: durée de rétention écoulée. **Une autre notion que `dropped`** : rien
+    #: de ce que l'exécution a produit n'y figure.
+    expired: tuple[Path, ...] = ()
 
     # --- Ce qu'un consommateur lit, sans connaître les granules -------------
     #
@@ -393,6 +436,18 @@ class PipelineReport(BaseModel):
         # champs : la cause n'est ailleurs qu'au compte rendu JSON.
         if self.acquisition.outcome != "success" and self.acquisition.message:
             lignes.append(f"  cause : {self.acquisition.message}")
+        for pub in self.publication:
+            lignes.append(
+                f"  {pub.collection} : {pub.status}"
+                + (
+                    f", réseau {pub.forecast_reference_time:%Y-%m-%dT%H:%MZ}"
+                    if pub.forecast_reference_time
+                    else ""
+                )
+                + (f" — {pub.reason}" if pub.reason else "")
+            )
+        if self.expired:
+            lignes.append(f"  {len(self.expired)} fichier(s) de réseaux antérieurs retiré(s)")
         for g in self.granules:
             detail = f" dropped={', '.join(g.dropped)}" if g.dropped else ""
             if g.excluded:
@@ -410,6 +465,8 @@ __all__ = [
     "ErrorType",
     "GranuleReport",
     "PipelineReport",
+    "Publication",
+    "PublicationStatus",
     "Verdict",
     "contract_fingerprint",
 ]

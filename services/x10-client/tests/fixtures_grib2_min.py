@@ -21,6 +21,7 @@ coquetterie, c'est ce qui évite la collision.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -29,13 +30,21 @@ eccodes = pytest.importorskip("eccodes")
 np = pytest.importorskip("numpy")
 
 
-def minimal_granule(target: Path, parameters: tuple[tuple[int, int], ...]) -> Path:
-    """Écrit un granule portant un message par `(catégorie, numéro)` donné."""
+def minimal_granule(
+    target: Path, parameters: tuple[tuple[int, int], ...], *, run: datetime | None = None
+) -> Path:
+    """Écrit un granule portant un message par `(catégorie, numéro)` donné.
+
+    `run` fixe la date de référence des messages ; sans lui, celle du gabarit.
+    """
     size_bytes = b""
     for category, number in parameters:
         h = eccodes.codes_grib_new_from_samples("regular_ll_sfc_grib2")
         try:
             eccodes.codes_set(h, "centre", 85)
+            if run is not None:
+                eccodes.codes_set(h, "dataDate", int(f"{run:%Y%m%d}"))
+                eccodes.codes_set(h, "dataTime", int(f"{run:%H%M}"))
             eccodes.codes_set(h, "Ni", 6)
             eccodes.codes_set(h, "Nj", 4)
             eccodes.codes_set(h, "latitudeOfFirstGridPointInDegrees", 50.0)

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from x10_models import PlausibilityTable
@@ -24,6 +25,13 @@ class MissingConfiguration(RuntimeError):
 #: Un point en tête : ce n'est pas de la donnée, et cela ne doit pas se
 #: confondre avec ce que l'utilisateur est venu chercher.
 DEFAULT_STATE_DIR = ".x10"
+
+#: Combien de temps un réseau antérieur reste dans la destination quand la
+#: publication est configurée. **Court, et c'est une configuration** : la
+#: durée n'est pas tranchée, et elle sert le suivi interne, pas le service.
+#: Quarante-huit heures gardent la veille du même cycle, contre laquelle la
+#: complétude d'un réseau se juge, et le réseau d'avant.
+DEFAULT_RETENTION = timedelta(hours=48)
 
 
 @dataclass(frozen=True)
@@ -59,6 +67,16 @@ class Settings:
     #: fournit le mécanisme, l'application fournit les valeurs** : remplacer la
     #: table ne demande aucun code.
     plausibility_table: Path | None = None
+
+    #: **Le dossier servi.** Le client y bascule, sous un nom stable par
+    #: produit, les sorties d'une exécution complète ; la destination garde
+    #: les sorties de chaque réseau sous leur nom complet. `None` : rien n'est
+    #: publié, et rien n'est retiré de la destination.
+    publish: Path | None = None
+
+    #: Âge au-delà duquel un réseau antérieur quitte la destination, quand
+    #: la publication est configurée. Voir `DEFAULT_RETENTION`.
+    retention: timedelta = DEFAULT_RETENTION
 
     def load_plausibility(self) -> PlausibilityTable:
         """La table à appliquer : celle désignée, ou celle du client."""
@@ -123,12 +141,36 @@ class Settings:
                 "variable to apply the table shipped with the client."
             )
 
+        raw_publish = env.get("X10_PUBLISH", "").strip()
+        publish = Path(raw_publish).expanduser().resolve() if raw_publish else None
+        # Le serveur parcourt son dossier en profondeur : une destination
+        # placée dessous y servirait chaque réseau, sous son nom complet.
+        if publish is not None and destination.is_relative_to(publish):
+            raise MissingConfiguration(
+                f"X10_PUBLISH ({publish}) contains X10_DESTINATION ({destination}); "
+                "every run would then be served. Publish to a folder of its own."
+            )
+
+        raw_retention = env.get("X10_RETENTION_HOURS", "").strip()
+        retention = DEFAULT_RETENTION
+        if raw_retention:
+            heures = int(raw_retention)
+            if heures <= 0:
+                raise MissingConfiguration(
+                    f"X10_RETENTION_HOURS is {heures}: the run just served would be "
+                    "removed from the destination at once. Remove the variable to keep "
+                    f"{DEFAULT_RETENTION.total_seconds() / 3600:.0f} hours."
+                )
+            retention = timedelta(hours=heures)
+
         reglages = cls(
             destination=destination,
             state=state,
             journal=journal,
             max_bytes=max_bytes,
             plausibility_table=table,
+            publish=publish,
+            retention=retention,
         )
         # **Une table invalide refuse le départ**, comme une table absente :
         # acceptée, elle rendrait chaque granule « non jugé » pour une faute
@@ -144,4 +186,4 @@ class Settings:
         return reglages
 
 
-__all__ = ["DEFAULT_STATE_DIR", "MissingConfiguration", "Settings"]
+__all__ = ["DEFAULT_RETENTION", "DEFAULT_STATE_DIR", "MissingConfiguration", "Settings"]
