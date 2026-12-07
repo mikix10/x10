@@ -565,6 +565,133 @@ promises:
   enforced_by:
   - services/x10-api/tests/test_coverage_query.py::test_ce_qui_ne_se_reecrit_pas_est_refuse_en_le_nommant
   - services/x10-api/tests/test_coverage_query.py::test_un_format_que_coverages_ne_sert_pas_est_refuse
+- identifier: PRO-121
+  stage: exposure
+  family: usable_output
+  statement: "EDR `datetime` (EDR 1.1, A.5.9) sert l'instant RFC 3339, l'heure sans secondes lue `:00`, et l'intervalle fermé ou ouvert par `..` ou par une borne vide."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_edr_datetime_sert_l_instant_et_les_intervalles
+- identifier: PRO-122
+  stage: exposure
+  family: no_silent_loss
+  statement: "EDR `position` à un instant rend ce pas, et non 204."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_edr_position_a_un_instant_rend_le_pas_et_non_204
+  - services/x10-api/tests/test_coverage_query.py::test_edr_un_instant_devient_un_intervalle_degenere_sur_position_seulement
+- identifier: PRO-123
+  stage: exposure
+  family: no_guessing
+  statement: "EDR `datetime` hors de la grammaire est refusé en 400 nommé : texte illisible, date seule, autre fuseau qu'UTC, liste (admise par EDR 1.2, non servie), intervalle ouvert aux deux bouts."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_edr_datetime_hors_grammaire_rend_400_et_sa_cause
+  - services/x10-api/tests/test_coverage_query.py::test_edr_datetime_sur_une_collection_sans_axe_date_est_refuse
+- identifier: PRO-124
+  stage: exposure
+  family: no_silent_loss
+  statement: "Un intervalle EDR ouvert au-delà du domaine rend 204, jamais le pas extrême."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_edr_hors_du_domaine_rend_204_et_jamais_le_pas_extreme
+  - services/x10-api/tests/test_coverage_query.py::test_edr_un_intervalle_ouvert_se_ferme_sur_l_etendue_connue
+- identifier: PRO-125
+  stage: exposure
+  family: no_guessing
+  statement: "Coverages (brouillon 1.0.0rc4) : une valeur temporelle unique est l'instant exact, composantes omises à zéro ; dans un intervalle, la fin s'étend à sa plus petite composante."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_coverages_une_valeur_est_un_instant_et_un_intervalle_s_etend
+  - services/x10-api/tests/test_coverage_query.py::test_coverages_une_date_seule_est_minuit_et_l_intervalle_garde_sa_precision
+- identifier: PRO-126
+  stage: exposure
+  family: usable_output
+  statement: "Coverages (brouillon 1.0.0rc4) : `*` vaut la borne de l'axe, en bas comme en haut, et `datetime` ouvert est servi."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_coverages_l_etoile_et_le_datetime_ouvert_valent_la_borne_de_l_axe
+  - services/x10-api/tests/test_coverage_query.py::test_coverages_l_etoile_sans_etendue_connue_est_refusee
+- identifier: PRO-127
+  stage: exposure
+  family: usable_output
+  statement: "Coverages (brouillon 1.0.0rc4) : `time` désigne l'axe daté, et des `subset` répétés sur des axes distincts se fusionnent."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_coverages_l_alias_time_designe_l_axe_date
+  - services/x10-api/tests/test_app.py::test_coverages_des_subset_repetes_se_fusionnent
+- identifier: PRO-128
+  stage: exposure
+  family: no_silent_loss
+  statement: "Un même axe donné deux fois, ou un paramètre répété, est refusé en 400 : aucune valeur n'en écarte une autre en silence."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_un_meme_axe_donne_deux_fois_rend_400
+  - services/x10-api/tests/test_app.py::test_un_parametre_repete_rend_400
+- identifier: PRO-129
+  stage: exposure
+  family: no_silent_loss
+  statement: "Un intervalle inversé est refusé en 400, en EDR comme en Coverages, en `subset`, `datetime` ou `bbox`."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_un_intervalle_inverse_rend_400_partout
+- identifier: PRO-130
+  stage: exposure
+  family: no_guessing
+  statement: "`/collections/{c}/instances` et tout ce qui est dessous rendent 404 nommé, sous préfixe de montage compris : la classe Instances d'EDR 1.1 n'est pas servie."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_les_instances_rendent_404_nomme
+- identifier: PRO-131
+  stage: exposure
+  family: usable_output
+  statement: "Coverages `f=netcdf` avec une sélection est servi sur tout système, aux types du fichier."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_netcdf_avec_une_selection_est_servi_sur_tout_systeme
+- identifier: PRO-132
+  stage: exposure
+  family: no_silent_loss
+  statement: "Aucune entrée du client ne rend 500 ; 204 est réservé à l'intersection vide."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_une_entree_du_client_ne_rend_jamais_500
 - identifier: PRO-090
   stage: registry
   family: no_guessing

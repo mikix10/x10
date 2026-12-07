@@ -215,6 +215,16 @@ réellement, mesuré, et non ce que la norme permet.
 | `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
 | `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
 
+**Révision du 07/12/2026 : la grammaire des requêtes.** Quatre notions entrent, et la ligne de l'axe daté gagne un alias. La table servie est dans [exposition-ogc](exposition-ogc.md#la-grammaire-servie-et-sa-norme).
+
+| X10 | OGC API | Tel que servi | Écart |
+|---|---|---|---|
+| axe `valid_time` | `time(…)` sous `subset` (Coverages 1.0.0rc4, brouillon) | alias de l'axe daté, quel que soit son nom dans le fichier | — |
+| instant demandé | `date-time` RFC 3339 (EDR `datetime`) ; valeur unique sous `subset` (Coverages) | EDR : date-heure complète, l'heure sans secondes lue `:00` ; Coverages : l'instant exact, composantes omises à zéro | une date seule est refusée sur EDR, minuit sur Coverages |
+| intervalle ouvert | `..` ou borne vide (EDR, `datetime` Coverages) ; `*` (`subset` Coverages) | borné par l'étendue de l'axe | — |
+| intersection vide | 204 (EDR 1.1 §9.2 ; Coverages « 204 or 404 ») | 204, et seulement elle | — |
+| instance d'une collection | `/collections/{c}/instances` (EDR, classe *Instances*) | 404 nommé | classe non servie : une collection par fichier |
+
 **Révision du 07/12/2026 : « le concédant (`creator_name`) » est contesté.** ACDD définit `creator_name` comme le nom du créateur de la donnée, pas de son concédant ; les deux coïncident souvent, pas sur une source republiée. Le nom d'attribut est maintenu en l'état.
 
 ## Plausibilité et preuves de la chaîne
