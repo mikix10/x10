@@ -155,6 +155,23 @@ def test_un_hebergeur_en_panne_passe_la_main(tmp_path: Path, gabarit: Path) -> N
     assert [u.split("/")[2] for u in transport.telecharges] == ["storage.googleapis.com"]
 
 
+def test_l_acquisition_porte_les_clauses_nodd(tmp_path: Path, gabarit: Path) -> None:
+    """X10 modifie la donnée : les deux clauses NODD qui obligent qui la
+    rediffuse voyagent avec elle."""
+    resultat = noaa_goes.GoesAbiConnector(
+        tmp_path / "sortie",
+        noaa_goes.GoesAbiRequest(channel=13, day="2026-11-30", hour=12),
+        transport=FauxTransport(gabarit),
+    ).fetch()
+    assert resultat.retrieval is not None
+    droits = resultat.retrieval.rights
+    assert droits is not None
+    assert droits.producer.name == noaa_goes.SOURCE_PRODUCER
+    termes = " ".join(droits.additional_terms)
+    assert "not permissible to state or imply endorsement" in termes
+    assert "original, unaltered NOAA data" in termes
+
+
 def test_une_page_html_n_est_pas_un_netcdf(tmp_path: Path, gabarit: Path) -> None:
     with pytest.raises(noaa_goes.NoaaGoesError, match="did not serve a netCDF-4"):
         noaa_goes.GoesAbiConnector(

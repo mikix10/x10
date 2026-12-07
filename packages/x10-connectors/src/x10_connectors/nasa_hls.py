@@ -21,15 +21,20 @@ par la source, et la bande se désigne par sa clé d'actif.
 reçoit le jeton de l'appelant, que le client résout pour l'utilisateur qui
 l'exécute.
 
-**La licence** : la NASA déclare les données HLS sans restriction, et
-CMR-STAC pose `CC0-1.0` sur la collection (relevé du 30/11/2026). Le texte
-de la politique n'a pas été relu : `rights` vaut `None`, comme pour le
-relief.
+**La licence est celle que le producteur déclare**, et elle est écrite
+comme telle : CMR-STAC pose `CC0-1.0` sur la collection `HLSL30_2.0`, avec
+`LPCLOUD` en rôle `producer` (relevé du 30/11/2026, relu le 07/12/2026). La
+politique EOSDIS vers laquelle pointe son lien `rel=license` rend 403 au
+poste de mesure : elle n'a pas été lue, et rien ne la remplace. CC0
+n'impose aucune mention ; la citation par DOI que la NASA demande est une
+demande, pas une obligation, et ne sort donc pas en `attribution`.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+
+from x10_models import Agent, Rights
 
 from .stac import (
     DEFAULT_MAX_BYTES,
@@ -52,6 +57,17 @@ SOURCE_NAME = "nasa-hls-l30"
 DATASET = "nasa-hls-l30"
 SOURCE_PRODUCER = "NASA"
 SOURCE_LICENSE = "CC0-1.0"
+
+#: Sur la foi de la déclaration STAC du producteur — voir la docstring.
+SOURCE_RIGHTS = Rights(
+    producer=Agent(name=SOURCE_PRODUCER, roles=("producer",)),
+    licensor=Agent(
+        name="NASA Land Processes Distributed Active Archive Center (LP DAAC)",
+        roles=("licensor",),
+    ),
+    license_id=SOURCE_LICENSE,
+    license_url="https://creativecommons.org/publicdomain/zero/1.0/",
+)
 
 #: L'identifiant que le client doit résoudre pour cette source : l'émetteur,
 #: et la part. C'est lui, et non le connecteur, qui lit l'environnement.
@@ -86,7 +102,7 @@ SOURCE = StacSource(
     name=SOURCE_NAME,
     dataset=DATASET,
     license=SOURCE_LICENSE,
-    rights=None,
+    rights=SOURCE_RIGHTS,
     origins=ORIGINS,
     bands=BANDS,
     constellation="landsat",
@@ -136,6 +152,7 @@ __all__ = [
     "SOURCE_LICENSE",
     "SOURCE_NAME",
     "SOURCE_PRODUCER",
+    "SOURCE_RIGHTS",
     "HlsL30Connector",
     "HlsL30Request",
 ]

@@ -19,8 +19,12 @@ pas comme licence, mais **le garde lisible à côté**, sous
 `x10_source_license_statement` : l'exploitabilité l'emporte à condition que
 la forme d'origine reste lisible.
 
-**La licence n'est pas instruite** : données du gouvernement américain,
-dont la politique n'a pas été relue. `rights` vaut `None`.
+**La licence est celle de la diffusion ouverte de la NOAA (NODD)**, relue le
+07/12/2026 sur la fiche du programme : la donnée « can be used as desired »,
+mais il est interdit de suggérer un soutien de la NOAA, et une donnée
+modifiée ne doit pas passer pour la donnée d'origine. X10 la modifie — il
+la découpe et la réécrit —, donc ces deux clauses voyagent avec elle ;
+l'attribution que la NOAA *demande* ne vaut que pour une donnée inaltérée.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 from urllib.request import Request, build_opener
 
-from x10_models import Retrieval
+from x10_models import Agent, Retrieval, Rights
 
 from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
 from .observability import (
@@ -54,6 +58,23 @@ SOURCE_NAME = "noaa-goes19-abi-l2"
 DATASET = "noaa-goes19-abi-l2-cmipc"
 SOURCE_PRODUCER = "NOAA"
 SOURCE_LICENSE = "LicenseRef-NOAA-Open-Data-Dissemination"
+#: La fiche du programme, où ses conditions sont écrites.
+SOURCE_LICENSE_URL = "https://registry.opendata.aws/noaa-goes/"
+
+_NOAA = Agent(name=SOURCE_PRODUCER, roles=("producer", "licensor"), url="https://www.noaa.gov")
+#: Les deux clauses NODD qui obligent qui modifie et rediffuse, mot pour mot.
+SOURCE_RIGHTS = Rights(
+    producer=_NOAA,
+    licensor=_NOAA,
+    license_id=SOURCE_LICENSE,
+    license_url=SOURCE_LICENSE_URL,
+    additional_terms=(
+        "NOAA Open Data Dissemination: it is not permissible to state or imply "
+        "endorsement by or affiliation with NOAA.",
+        "NOAA Open Data Dissemination: If you modify NOAA data, you may not state or "
+        "imply that it is original, unaltered NOAA data.",
+    ),
+)
 
 #: Les trois origines, **dans l'ordre de préférence**. La première sert aussi
 #: au listage : les trois portent les mêmes clés.
@@ -259,6 +280,7 @@ class GoesAbiConnector(BaseConnector):
                     },
                     agent=AGENT,
                     license=SOURCE_LICENSE,
+                    rights=SOURCE_RIGHTS,
                 ),
             )
             _log.info("GOES retrieval finished", extra=fetch_finished_fields(resultat))
@@ -396,8 +418,10 @@ __all__ = [
     "PRODUCT",
     "REFLECTIVE_CHANNELS",
     "SOURCE_LICENSE",
+    "SOURCE_LICENSE_URL",
     "SOURCE_NAME",
     "SOURCE_PRODUCER",
+    "SOURCE_RIGHTS",
     "VALID_KEY",
     "GoesAbiConnector",
     "GoesAbiRequest",

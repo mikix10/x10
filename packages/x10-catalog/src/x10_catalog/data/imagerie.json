@@ -192,7 +192,7 @@
         },
         "max_step_hours": null,
         "producer": {
-          "name": "European Space Agency",
+          "name": "Airbus Defence and Space GmbH",
           "roles": [
             "producer"
           ],

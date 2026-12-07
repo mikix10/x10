@@ -7,11 +7,17 @@ en `s3://`. Le compartiment est public et se lit en `https` sans compte :
 mesuré le 01/12/2026, `206 image/tiff` sur l'adresse mondiale comme sur
 l'adresse régionale.
 
-**La licence n'est pas instruite, et la sortie le dit.** Le catalogue
-déclare `proprietary` (X10-DIV-0025) et renvoie vers une annexe que nous
-n'avons pas pu lire depuis le poste de mesure le 01/12/2026. Plutôt qu'une
-mention reconstituée de mémoire, `rights` vaut `None` : `Retrieval` est
-conçu pour que cette absence se voie.
+**La licence vient de son texte, pas du catalogue.** La collection STAC
+déclare `proprietary` (X10-DIV-0029) et renvoie vers l'annexe
+« Mission-specific » de la licence utilisateur CSCDA de l'ESA. Sa version du
+15/02/2024, relue le 07/12/2026, contient la « Licence for Copernicus DEM
+instance COP-DEM-GLO-30-F Global 30m Full, Free & Open ». **Qui est qui,
+comme le texte le désigne** : le *Provider* est Airbus Defence and Space
+GmbH, qui a produit le WorldDEM « derived from the TanDEM-X Mission data » ;
+le *Licensor* est « the entity offering these terms […] in the framework of
+the European Union Copernicus Programme », soit l'ESA, dont c'est la
+licence utilisateur et que l'origine déclare `licensor` ; les titulaires du
+droit d'auteur, DLR et Airbus, sont nommés dans l'avis de l'article 6(b).
 
 Le jeu est statique : la recherche ne filtre pas sur le temps.
 """
@@ -19,6 +25,8 @@ Le jeu est statique : la recherche ne filtre pas sur le temps.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+
+from x10_models import Agent, Rights
 
 from .stac import (
     DEFAULT_MAX_BYTES,
@@ -39,10 +47,46 @@ if TYPE_CHECKING:  # pragma: no cover
 
 SOURCE_NAME = "copernicus-dem-glo30"
 DATASET = "copernicus-dem-glo30"
-SOURCE_PRODUCER = "European Space Agency"
-#: Identifiant local : la licence du Copernicus DEM n'a pas d'identifiant
-#: SPDX, et son texte n'a pas été relu — voir la docstring du module.
+#: Le *Provider* de la licence, qui a produit le WorldDEM-30.
+SOURCE_PRODUCER = "Airbus Defence and Space GmbH"
+#: Identifiant local : la licence du Copernicus DEM n'a pas d'identifiant SPDX.
 SOURCE_LICENSE = "LicenseRef-Copernicus-DEM"
+#: L'annexe que l'origine désigne par son lien `rel=license`.
+SOURCE_LICENSE_URL = (
+    "https://spacedata.copernicus.eu/documents/20126/0/CSCDA_ESA_Mission-specific+Annex.pdf"
+)
+
+#: Ce que l'article 6 impose, **mot pour mot**. La donnée que X10 livre est
+#: découpée et réécrite, donc « adapted or modified » : c'est l'avis 6(b) qui
+#: s'applique, et non 6(a). La phrase 6(c) doit figurer dans « any legal
+#: warning or notice » ; 6(d) et 6(e) obligent qui rediffuse, et voyagent
+#: donc avec la donnée.
+SOURCE_RIGHTS = Rights(
+    producer=Agent(name=SOURCE_PRODUCER, roles=("producer",)),
+    licensor=Agent(name="European Space Agency (ESA)", roles=("licensor",)),
+    license_id=SOURCE_LICENSE,
+    license_url=SOURCE_LICENSE_URL,
+    attribution=(
+        "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence "
+        "and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; "
+        "all rights reserved"
+    ),
+    disclaimer=(
+        "The organisations in charge of the Copernicus programme by law or by delegation "
+        "do not incur any liability for any use of the Copernicus WorldDEM-30"
+    ),
+    additional_terms=(
+        "Copernicus WorldDEM-30 licence, Article 6(d): User shall make sure not to convey "
+        "the impression to the General Public that the user's activities are officially "
+        "endorsed by the Provider, the Licensor or any other legal entities in charge of "
+        "the Copernicus programme or the delivery of Copernicus data and information under "
+        "the Copernicus programme.",
+        "Copernicus WorldDEM-30 licence, Article 6(e): Where the user grants to any "
+        "Subsequent User the rights to distribute or communicate to the General Public the "
+        "Copernicus WorldDEM-30, modified or not, he shall ensure that its Subsequent Users "
+        "are bound by the above obligations.",
+    ),
+)
 
 #: Le compartiment public, à son adresse `https` mesurée.
 BUCKET = "copernicus-dem-30m"
@@ -68,7 +112,7 @@ SOURCE = StacSource(
     name=SOURCE_NAME,
     dataset=DATASET,
     license=SOURCE_LICENSE,
-    rights=None,
+    rights=SOURCE_RIGHTS,
     origins=ORIGINS,
     bands=BANDS,
     constellation="tandem-x",
@@ -115,8 +159,10 @@ __all__ = [
     "ORIGINS",
     "SOURCE",
     "SOURCE_LICENSE",
+    "SOURCE_LICENSE_URL",
     "SOURCE_NAME",
     "SOURCE_PRODUCER",
+    "SOURCE_RIGHTS",
     "CopernicusDemConnector",
     "CopernicusDemRequest",
 ]

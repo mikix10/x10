@@ -225,3 +225,12 @@ def test_le_dialogue_le_rouge_sur_rhodes_aboutit_a_deux_jeux() -> None:
     assert noaa_goes.DATASET not in {
         e.dataset.identifier for e in relu.matches(Query(extent=rhodes))
     }
+
+
+def test_le_producteur_du_catalogue_est_celui_des_droits() -> None:
+    """Le catalogue et le fichier nomment le même producteur : sinon l'un des
+    deux crédite à tort, et c'est le fichier qui part chez l'utilisateur."""
+    relu = Registry.from_file(REFERENCE)
+    for module in (copernicus_sentinel2, copernicus_dem, nasa_hls, noaa_goes):
+        (entree,) = [e for e in relu.entries if e.dataset.identifier == module.DATASET]
+        assert entree.dataset.producer.name == module.SOURCE_RIGHTS.producer.name, module.DATASET

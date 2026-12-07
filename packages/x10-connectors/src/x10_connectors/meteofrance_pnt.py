@@ -82,7 +82,9 @@ SOURCE_RIGHTS = Rights(
     producer=_METEO_FRANCE,
     licensor=_METEO_FRANCE,
     license_id=SOURCE_LICENSE,
-    license_url="https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+    # Le texte de la licence, à l'adresse que data.gouv.fr cite. L'ancienne
+    # page du concédant renvoie depuis vers l'accueil de data.gouv.fr.
+    license_url="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf",
 )
 
 BASE_URL = "https://meteofrance-pnt.s3.rbx.io.cloud.ovh.net"
