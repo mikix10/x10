@@ -1,9 +1,8 @@
 # Qualité des sorties — plausibilité, preuves de la chaîne, table de conformité
 
-**Mesuré le 07/12/2026** sur cinq des six sources intégrées : IFS d'ECMWF,
-AROME 0,025° et ARPEGE 0,25° de Météo-France, Sentinel-2 L2A, Copernicus DEM
-et GOES-19 ABI. NASA HLS n'a pas été mesuré, faute de jeton Earthdata dans
-l'environnement de mesure.
+**Mesuré le 07/12/2026** sur les six sources intégrées : IFS d'ECMWF,
+AROME 0,025° et ARPEGE 0,25° de Météo-France, Sentinel-2 L2A, Copernicus DEM,
+NASA HLS L30 et GOES-19 ABI.
 
 ## Ce qui est arrêté
 
@@ -75,7 +74,9 @@ déclarée, **jamais faux** : il ne dit pas laquelle des sources se trompe.
 Trois passages le 07/12/2026, sur de petites sélections : un réseau IFS
 (six paramètres de surface, échéance 6 h), AROME 0,025° SP1 et SP2 (tranche
 00H06H), ARPEGE 0,25° SP1 (000H024H), une fenêtre Sentinel-2 et Copernicus
-DEM au large de Marseille, deux canaux GOES-19.
+DEM au large de Marseille, deux canaux GOES-19 ; un quatrième, le même jour,
+pour NASA HLS sur la même fenêtre — 15,7 % de réflectances négatives en
+rouge, 41,3 % en proche infrarouge.
 
 | Source | Verdict | Plausibilité | Preuves de la chaîne |
 |---|---|---|---|
@@ -83,6 +84,7 @@ DEM au large de Marseille, deux canaux GOES-19.
 | AROME 0,025° | `complete` | `GOOD` une fois la tolérance d'empaquetage posée ; P2 évalué entre SP1 et SP2 | `passed` |
 | ARPEGE 0,25° | `complete` | `GOOD` sur les grandeurs à seuil | `passed` |
 | Sentinel-2 L2A | `complete` | `SUSPECT` : réflectances négatives, voir plus bas | `passed` |
+| NASA HLS L30 | `complete` | `SUSPECT` : réflectances négatives, comme Sentinel-2 | `passed` |
 | Copernicus DEM | `complete` | `GOOD` | `passed` |
 | GOES-19 ABI | `complete` | `GOOD` en infrarouge ; le canal visible n'a pas de nom standard | `passed` |
 
