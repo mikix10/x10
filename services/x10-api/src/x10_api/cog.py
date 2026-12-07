@@ -19,7 +19,9 @@ diffusion » (`docs/formats-de-sortie.md`).
 - un fichier sans licence ;
 - une variable à plus de deux dimensions utiles (plusieurs pas, plusieurs
   niveaux) : un COG est une image, la découper serait choisir pour le client ;
-- une grille au-delà de `MAX_CELLS` cellules.
+- une grille au-delà de `MAX_CELLS` cellules ;
+- un identifiant déjà servi : le refus tombe avant toute écriture, et le
+  fichier déjà attribué n'est pas touché.
 
 **Les aperçus réduits sont calculés au plus proche voisin**, jamais par
 moyenne ni interpolation : une valeur d'aperçu est toujours une valeur du
@@ -29,7 +31,7 @@ fichier (C3 : on ne lisse pas une donnée mesurée sans le dire).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -88,8 +90,16 @@ def _instant(source: Path) -> str | None:
     return None
 
 
-def convert(source: Path, workdir: Path) -> tuple[CogFile, ...]:
-    """Écrire un COG par variable de `source` dans `workdir`, ou lever la cause."""
+def convert(
+    source: Path, workdir: Path, *, taken: Collection[str] = frozenset()
+) -> tuple[CogFile, ...]:
+    """Écrire un COG par variable de `source` dans `workdir`, ou lever la cause.
+
+    **Tout est vérifié avant la première écriture**, identifiants compris :
+    un identifiant de `taken` est déjà servi, sous la licence et le titre
+    d'un autre fichier. L'écraser servirait les octets de celui-ci sous les
+    droits de celui-là, sans que rien ne le signale (C1).
+    """
     import rasterio
     from rasterio.io import MemoryFile
     from rasterio.shutil import copy
@@ -107,16 +117,15 @@ def convert(source: Path, workdir: Path) -> tuple[CogFile, ...]:
     licence = globals_.get("license")
     if not licence:
         raise UnconvertibleFile(f"{source.name}: no license attribute.")
-    instant = _instant(source)
-    stamp = _datetime_tag(instant) if instant else None
-    out: list[CogFile] = []
+    planned: list[tuple[str, str, str]] = []
     for layer in layers:
         with rasterio.open(layer) as ds:
-            band_tags = ds.tags(1)
-            variable = band_tags.get("NETCDF_VARNAME") or layer.rsplit(":", 1)[-1]
+            variable = ds.tags(1).get("NETCDF_VARNAME") or layer.rsplit(":", 1)[-1]
             identifier = f"{source.stem}__{variable}" if len(layers) > 1 else source.stem
             if not _SAFE.match(identifier):
                 raise UnconvertibleFile(f"{source.name}: {identifier!r} is not a safe name.")
+            if identifier in taken or identifier in (p[1] for p in planned):
+                raise UnconvertibleFile(f"{source.name}: file identifier {identifier!r} is taken.")
             if ds.count != 1:
                 raise UnconvertibleFile(
                     f"{source.name}: {variable} has {ds.count} layers (time or level); "
@@ -126,6 +135,13 @@ def convert(source: Path, workdir: Path) -> tuple[CogFile, ...]:
                 raise UnconvertibleFile(f"{source.name}: {variable} exceeds {MAX_CELLS} cells.")
             if ds.crs is None:
                 raise UnconvertibleFile(f"{source.name}: GDAL reads no reference system.")
+        planned.append((layer, identifier, variable))
+    instant = _instant(source)
+    stamp = _datetime_tag(instant) if instant else None
+    out: list[CogFile] = []
+    for layer, identifier, variable in planned:
+        with rasterio.open(layer) as ds:
+            band_tags = ds.tags(1)
             values = ds.read(1)
             profile = {
                 "driver": "GTiff",
@@ -192,16 +208,12 @@ def convert_all(
     for source in sources:
         for file in sorted(source.rglob("*.nc")) if source.is_dir() else [source]:
             try:
-                converted = convert(file, workdir)
+                converted = convert(file, workdir, taken=seen)
             except UnconvertibleFile as error:
                 refused[file] = str(error)
                 continue
-            for cog in converted:
-                if cog.identifier in seen:
-                    refused[file] = f"{file.name}: file identifier {cog.identifier!r} is taken."
-                    continue
-                seen.add(cog.identifier)
-                files.append(cog)
+            seen.update(cog.identifier for cog in converted)
+            files.extend(converted)
     return tuple(files), refused
 
 

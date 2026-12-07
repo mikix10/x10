@@ -8,6 +8,7 @@ cellule (CF) et coins (GeoTIFF).
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +20,7 @@ from rasterio.crs import CRS
 from rasterio.transform import from_origin
 from starlette.testclient import TestClient
 
-from x10_api.cog import COG_MEDIA_TYPE, FileRoutes, UnconvertibleFile, convert
+from x10_api.cog import COG_MEDIA_TYPE, FileRoutes, UnconvertibleFile, convert, convert_all
 
 X0, Y0, RES = 686400.0, 4800000.0, 10.0
 LICENCE = "https://creativecommons.org/publicdomain/zero/1.0/"
@@ -178,3 +179,28 @@ def test_une_plage_d_octets_est_servie_seule(tmp_path: Path):
 @pytest.mark.parametrize("nom", ["inconnu.tif", "..%2Fs2__x10.nc", "s2__x10.nc"])
 def test_un_nom_hors_de_la_liste_n_est_jamais_joint_a_un_chemin(tmp_path: Path, nom: str):
     assert _client(tmp_path).get(f"/files/{nom}").status_code == 404
+
+
+def _empreinte(chemin: Path) -> str:
+    return hashlib.sha256(chemin.read_bytes()).hexdigest()
+
+
+def test_un_identifiant_deja_attribue_est_refuse_sans_toucher_au_premier_cog(tmp_path: Path):
+    """Écrire avant de détecter la collision servirait les octets du second
+    fichier sous la licence et le titre du premier."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    premier = _netcdf(tmp_path / "a" / "s2__x10.nc")
+    second = tmp_path / "b" / "s2__x10.nc"
+    with xr.open_dataset(premier) as ds:
+        autre = ds.load()
+    autre["red"] = autre["red"] + 100.0
+    autre.to_netcdf(second)
+
+    (cog,), _ = convert_all([premier], tmp_path / "files")
+    empreinte = _empreinte(cog.path)
+
+    fichiers, refuses = convert_all([premier, second], tmp_path / "files")
+    assert [f.source for f in fichiers] == [premier]
+    assert "'s2__x10' is taken" in refuses[second]
+    assert _empreinte(fichiers[0].path) == empreinte
