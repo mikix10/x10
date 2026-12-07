@@ -124,6 +124,9 @@ class PublicationStatus(StrEnum):
     #: Retenue hors du dossier servi, et la raison le dit : un réseau
     #: incomplet ou plus ancien ne remplace pas celui qui est servi.
     WITHHELD = "withheld"
+    #: Retirée du dossier servi : son réseau a dépassé la rétention sans
+    #: qu'aucune exécution le remplace — produit arrêté, ou renommé.
+    RETIRED = "retired"
 
 
 class Publication(BaseModel):
@@ -140,7 +143,8 @@ class Publication(BaseModel):
     #: L'identifiant stable : la source, puis le nom de la sortie sans son
     #: réseau.
     collection: str
-    #: Le fichier de l'exécution, sous son nom complet.
+    #: Le fichier de l'exécution, sous son nom complet ; pour une collection
+    #: retirée, le fichier qui était servi.
     output: Path
     #: L'empreinte SHA-256 du fichier, servi ou retenu.
     digest: str
@@ -283,6 +287,11 @@ class PipelineReport(BaseModel):
     #: durée de rétention écoulée. **Une autre notion que `dropped`** : rien
     #: de ce que l'exécution a produit n'y figure.
     expired: tuple[Path, ...] = ()
+
+    #: Ce que la publication ou la rétention n'a pas pu faire — un fichier
+    #: illisible, une suppression refusée. **Ne dégrade pas le verdict** :
+    #: la donnée de l'exécution n'en est pas touchée, mais l'écart se lit.
+    cleanup_failures: tuple[str, ...] = ()
 
     # --- Ce qu'un consommateur lit, sans connaître les granules -------------
     #
@@ -448,6 +457,7 @@ class PipelineReport(BaseModel):
             )
         if self.expired:
             lignes.append(f"  {len(self.expired)} fichier(s) de réseaux antérieurs retiré(s)")
+        lignes.extend(f"  nettoyage : {failure}" for failure in self.cleanup_failures)
         for g in self.granules:
             detail = f" dropped={', '.join(g.dropped)}" if g.dropped else ""
             if g.excluded:

@@ -24,6 +24,7 @@ pouvoir être traité sans acquisition du tout.
 from __future__ import annotations
 
 import functools
+import re
 import shutil
 import time
 import uuid
@@ -187,16 +188,39 @@ def _reference_time(path: Path) -> datetime | None:
     """Le réseau qu'un fichier écrit porte, lu dans le fichier : il fait foi."""
     import xarray
 
-    with xarray.open_dataset(path, engine="netcdf4", decode_timedelta=True) as jeu:
-        return netcdf_cf.forecast_reference_time(jeu)
+    with xarray.open_dataset(path, engine="netcdf4", decode_timedelta=True) as dataset:
+        return netcdf_cf.forecast_reference_time(dataset)
 
 
-def _replace(source: Path, target: Path) -> None:
-    """Copie `source` sur `target`, **atomiquement** : un provisoire voisin, puis un
-    renommage. Un lecteur voit l'ancien fichier ou le nouveau, jamais un fichier
-    à moitié copié."""
-    with base.atomic_write(target) as provisoire:
-        shutil.copyfile(source, provisoire)
+class _Superseded(Exception):
+    """Un réseau plus récent est servi : la bascule n'a pas lieu."""
+
+
+def _more_recent(served: Path, run: datetime | None) -> datetime | None:
+    """Le réseau servi, s'il est plus récent que `run` ; `None` sinon."""
+    if run is None or not served.exists():
+        return None
+    current = _reference_time(served)
+    return current if current is not None and current > run else None
+
+
+def _switch(output: Path, served: Path, run: datetime | None) -> str:
+    """Copie `output` sur `served`, **atomiquement** : un provisoire voisin, puis un
+    renommage. Rend la raison de ne pas l'avoir fait, ou `""`.
+
+    Le réseau servi est relu **juste avant le renommage** : une exécution
+    concurrente a pu publier entre-temps un réseau plus récent.
+    """
+    if (current := _more_recent(served, run)) is not None:
+        return f"run {current:%Y-%m-%dT%H:%MZ} is served, and is more recent"
+    try:
+        with base.atomic_write(served) as provisional:
+            shutil.copyfile(output, provisional)
+            if (current := _more_recent(served, run)) is not None:
+                raise _Superseded(f"run {current:%Y-%m-%dT%H:%MZ} was served meanwhile")
+    except _Superseded as superseded:
+        return str(superseded)
+    return ""
 
 
 def _losses(
@@ -417,11 +441,11 @@ class Session:
         # **Un hypercube se nomme par ce qu'il porte**, pas par son rang dans le
         # découpage de `cfgrib` : le rang change quand le découpage change, et
         # le nom de sortie devient un identifiant de collection.
-        etiquettes = [grib2.hypercube_label(dataset) for dataset in normalised]
-        if doublons := sorted({e for e in etiquettes if etiquettes.count(e) > 1}):
+        labels = [grib2.hypercube_label(dataset) for dataset in normalised]
+        if duplicates := sorted({e for e in labels if labels.count(e) > 1}):
             raise ValueError(
                 f"{source.name}: several hypercubes would share an output name: "
-                f"{', '.join(doublons)}."
+                f"{', '.join(duplicates)}."
             )
 
         outputs: list[Path] = []
@@ -430,7 +454,7 @@ class Session:
         for index, dataset in enumerate(normalised):
             ecrit: Path | None = None
             if options.write:
-                target = self.settings.destination / f"{source.stem}__{etiquettes[index]}.nc"
+                target = self.settings.destination / f"{source.stem}__{labels[index]}.nc"
                 ecrit = netcdf_cf.write_netcdf(
                     dataset,
                     target,
@@ -713,12 +737,13 @@ class Session:
             )
 
         granules: tuple[GranuleReport, ...] = ()
-        publication: tuple[Publication, ...] = ()
-        expired: tuple[Path, ...] = ()
+        publication: list[Publication] = []
+        expired: list[Path] = []
+        failures: list[str] = []
         try:
             granules = self.normalise(acquisition, options=options)
-            publication = self._publish(acquisition.source, granules)
-            expired = self._expire(granules, acquisition)
+            self._publish(acquisition, granules, publication, failures)
+            self._expire(granules, acquisition, expired, failures)
         finally:
             # Dans un `finally` : aucun chemin ne doit sauter l'accumulation,
             # sous peine de reproduire le défaut qu'on corrige.
@@ -729,92 +754,168 @@ class Session:
                 acquisition=acquisition,
                 granules=granules,
                 run_plausibility=self._assess_run(granules, options),
-                publication=publication,
-                expired=expired,
+                publication=tuple(publication),
+                expired=tuple(expired),
+                cleanup_failures=tuple(failures),
             )
             self._accumulate(report, storage)
         return report
 
     # --- Publier le dernier réseau complet ----------------------------------
 
-    def _publish(self, source: str, granules: tuple[GranuleReport, ...]) -> tuple[Publication, ...]:
+    def _publish(
+        self,
+        acquisition: ConnectorResult,
+        granules: tuple[GranuleReport, ...],
+        publication: list[Publication],
+        failures: list[str],
+    ) -> None:
         """Bascule les sorties d'une exécution **complète** dans le dossier servi.
 
         **Une adresse par produit, et le dernier réseau complet derrière elle.**
         Chaque sortie y prend le nom de son produit — la source, puis son nom
-        sans le réseau —, et le remplacement est atomique : un lecteur voit
-        l'ancien fichier ou le nouveau. Rien n'est basculé quand un granule
-        de l'exécution n'est pas complet : un réseau amputé ne remplace pas un
-        réseau entier, et le précédent reste servi. Un réseau plus ancien que
-        celui qui est servi ne le remplace pas non plus.
+        sans le réseau —, et chaque remplacement est atomique : un lecteur voit
+        l'ancien fichier ou le nouveau. Rien n'est basculé quand un granule de
+        l'exécution n'est pas complet, ni quand la source n'a pas pu juger la
+        complétude du réseau : le précédent reste servi. Un réseau plus ancien
+        que celui qui est servi ne le remplace pas non plus.
+
+        **La bascule n'est pas tout-ou-rien** : un échec sur une sortie la
+        retient, et laisse basculées celles qui l'ont été. Chacune est inscrite
+        dans `publication` au fil de la boucle, pour qu'aucune bascule faite ne
+        manque au journal.
+
+        **Deux exécutions concurrentes d'un même produit ne sont pas
+        sérialisées** au-delà d'une relecture du réseau servi juste avant le
+        renommage.
 
         Ne lève pas : un échec se lit dans la raison de la sortie retenue.
         """
-        cible = self.settings.publish
-        sorties = [
-            (g, sortie, empreinte)
+        served_dir = self.settings.publish
+        if served_dir is None:
+            return
+        source = acquisition.source
+        outputs = [
+            (output, digest)
             for g in granules
-            for sortie, empreinte in zip(g.outputs, g.output_digests, strict=True)
+            for output, digest in zip(g.outputs, g.output_digests, strict=True)
         ]
-        if cible is None or not sorties:
-            return ()
-        incomplets = sorted({str(g.verdict) for g in granules if g.verdict is not Verdict.COMPLETE})
-        cible.mkdir(parents=True, exist_ok=True)
-        rendu: list[Publication] = []
-        for _, sortie, empreinte in sorties:
-            produit, _reseau = base.split_run(sortie.stem)
-            collection = f"{source}__{produit}"
-            reseau = _reference_time(sortie)
-            servi = cible / f"{collection}{sortie.suffix}"
-            raison = ""
-            if incomplets:
-                raison = f"the run is not complete ({', '.join(incomplets)})"
-            elif reseau is not None and servi.exists():
-                en_service = _reference_time(servi)
-                if en_service is not None and en_service > reseau:
-                    raison = f"run {en_service:%Y-%m-%dT%H:%MZ} is served, and is more recent"
-            if not raison:
-                try:
-                    _replace(sortie, servi)
-                except OSError as error:
-                    raison = f"the switch failed: {self._reportable_text(error)}"
-            rendu.append(
+        incomplete = sorted({str(g.verdict) for g in granules if g.verdict is not Verdict.COMPLETE})
+        selection = acquisition.retrieval.selection if acquisition.retrieval else {}
+        references = selection.get("completeness_reference")
+        common = ""
+        if incomplete:
+            common = f"the run is not complete ({', '.join(incomplete)})"
+        elif isinstance(references, dict) and None in references.values():
+            common = "no reference of the same cycle: completeness was not judged"
+        try:
+            served_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            common = common or f"the served folder is not writable: {self._reportable_text(error)}"
+        collections: set[str] = set()
+        for output, digest in outputs:
+            product, _run = base.split_run(output.stem)
+            collection = f"{source}__{product}"
+            collections.add(collection)
+            run: datetime | None = None
+            reason = common
+            try:
+                run = _reference_time(output)
+                if not reason:
+                    reason = _switch(output, served_dir / f"{collection}{output.suffix}", run)
+            except Exception as error:
+                reason = f"the switch failed: {self._reportable_text(error)}"
+            publication.append(
                 Publication(
                     collection=collection,
-                    output=sortie,
-                    digest=empreinte,
-                    forecast_reference_time=reseau,
-                    status=PublicationStatus.WITHHELD if raison else PublicationStatus.PUBLISHED,
-                    reason=raison,
+                    output=output,
+                    digest=digest,
+                    forecast_reference_time=run,
+                    status=PublicationStatus.WITHHELD if reason else PublicationStatus.PUBLISHED,
+                    reason=reason,
                 )
             )
-        return tuple(rendu)
+        if outputs:
+            self._retire(source, collections, publication, failures)
+
+    def _retire(
+        self,
+        source: str,
+        current: set[str],
+        publication: list[Publication],
+        failures: list[str],
+    ) -> None:
+        """Retire du dossier servi les collections de la source **que plus rien ne
+        renouvelle** : leur réseau a dépassé la rétention.
+
+        Une collection servie ne disparaissait jamais : un produit arrêté, ou
+        renommé — regroupement de `cfgrib`, contenu d'un paquet, tables
+        d'`eccodes` —, restait servi sous son dernier réseau, aussi vieux
+        soit-il. Seuls sont touchés les fichiers que X10 a publiés pour cette
+        source — nom `<source>__…nc`, réseau lisible — et jamais ceux de
+        l'exécution en cours.
+        """
+        served_dir = self.settings.publish
+        if served_dir is None:
+            return
+        limit = datetime.now(UTC) - self.settings.retention
+        pattern = re.compile(rf"^{re.escape(source)}__.+\.nc$")
+        for served in sorted(served_dir.iterdir()):
+            if not pattern.match(served.name) or served.stem in current or not served.is_file():
+                continue
+            try:
+                run = _reference_time(served)
+                if run is None or run >= limit:
+                    continue
+                digest = base.file_digest(served)
+                served.unlink()
+            except Exception as error:
+                failures.append(f"{served.name}: {self._reportable_text(error)}")
+                continue
+            hours = self.settings.retention.total_seconds() / 3600
+            publication.append(
+                Publication(
+                    collection=served.stem,
+                    output=served,
+                    digest=digest,
+                    forecast_reference_time=run,
+                    status=PublicationStatus.RETIRED,
+                    reason=f"run older than the {hours:.0f} h retention, and not renewed",
+                )
+            )
 
     def _expire(
-        self, granules: tuple[GranuleReport, ...], acquisition: ConnectorResult
-    ) -> tuple[Path, ...]:
+        self,
+        granules: tuple[GranuleReport, ...],
+        acquisition: ConnectorResult,
+        expired: list[Path],
+        failures: list[str],
+    ) -> None:
         """Retire de la destination les fichiers des réseaux **antérieurs** à la rétention.
 
         Seulement quand la publication est configurée, et seulement les
         fichiers dont le nom porte un réseau : une image ou un relief n'a pas
         de réseau, et rien ne dit qu'il soit périmé. Ce que l'exécution vient
-        de produire n'est jamais retiré, quel que soit son réseau.
+        de produire n'est jamais retiré, quel que soit son réseau. Un échec —
+        un nom illisible, une suppression refusée — est inscrit, et ne fait
+        pas échouer l'exécution.
         """
         if self.settings.publish is None:
-            return ()
-        limite = datetime.now(UTC) - self.settings.retention
-        siens = {p.resolve() for g in granules for p in (g.source, *g.outputs)}
+            return
+        limit = datetime.now(UTC) - self.settings.retention
+        own = {p.resolve() for g in granules for p in (g.source, *g.outputs)}
         if acquisition.retrieval is not None:
-            siens |= {Path(a).resolve() for a in acquisition.retrieval.artefacts}
-        retires: list[Path] = []
-        for fichier in sorted(self.settings.destination.iterdir()):
-            if not fichier.is_file() or fichier.name.startswith(".") or fichier.resolve() in siens:
+            own |= {Path(a).resolve() for a in acquisition.retrieval.artefacts}
+        for path in sorted(self.settings.destination.iterdir()):
+            if not path.is_file() or path.name.startswith(".") or path.resolve() in own:
                 continue
-            _produit, reseau = base.split_run(fichier.stem)
-            if reseau is not None and reseau < limite:
-                fichier.unlink(missing_ok=True)
-                retires.append(fichier)
-        return tuple(retires)
+            try:
+                _product, run = base.split_run(path.stem)
+                if run is not None and run < limit:
+                    path.unlink(missing_ok=True)
+                    expired.append(path)
+            except Exception as error:
+                failures.append(f"{path.name}: {self._reportable_text(error)}")
 
     # --- La redondance comme contrôle ----------------------------------------
 

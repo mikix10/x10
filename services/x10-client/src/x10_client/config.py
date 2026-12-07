@@ -26,11 +26,14 @@ class MissingConfiguration(RuntimeError):
 #: confondre avec ce que l'utilisateur est venu chercher.
 DEFAULT_STATE_DIR = ".x10"
 
-#: Combien de temps un réseau antérieur reste dans la destination quand la
-#: publication est configurée. **Court, et c'est une configuration** : la
-#: durée n'est pas tranchée, et elle sert le suivi interne, pas le service.
-#: Quarante-huit heures gardent la veille du même cycle, contre laquelle la
-#: complétude d'un réseau se juge, et le réseau d'avant.
+#: Âge, mesuré sur le réseau, au-delà duquel un fichier de prévision quitte
+#: la destination, et une collection publiée le dossier servi. **Court, et
+#: c'est une configuration** : la durée n'est pas tranchée.
+#:
+#: Quarante-huit heures, parce que chaque produit servi aujourd'hui est
+#: publié au moins une fois par jour : une collection n'est retirée qu'après
+#: un jour entier sans réseau nouveau, et une exécution manquée ne suffit pas
+#: à la faire disparaître.
 DEFAULT_RETENTION = timedelta(hours=48)
 
 
@@ -74,8 +77,9 @@ class Settings:
     #: publié, et rien n'est retiré de la destination.
     publish: Path | None = None
 
-    #: Âge au-delà duquel un réseau antérieur quitte la destination, quand
-    #: la publication est configurée. Voir `DEFAULT_RETENTION`.
+    #: Âge au-delà duquel un réseau antérieur quitte la destination, et une
+    #: collection publiée le dossier servi, quand la publication est
+    #: configurée. Voir `DEFAULT_RETENTION`.
     retention: timedelta = DEFAULT_RETENTION
 
     def load_plausibility(self) -> PlausibilityTable:
@@ -154,14 +158,19 @@ class Settings:
         raw_retention = env.get("X10_RETENTION_HOURS", "").strip()
         retention = DEFAULT_RETENTION
         if raw_retention:
-            heures = int(raw_retention)
-            if heures <= 0:
+            try:
+                hours = int(raw_retention)
+            except ValueError as error:
                 raise MissingConfiguration(
-                    f"X10_RETENTION_HOURS is {heures}: the run just served would be "
+                    f"X10_RETENTION_HOURS is {raw_retention!r}, not a whole number of hours."
+                ) from error
+            if hours <= 0:
+                raise MissingConfiguration(
+                    f"X10_RETENTION_HOURS is {hours}: the run just served would be "
                     "removed from the destination at once. Remove the variable to keep "
                     f"{DEFAULT_RETENTION.total_seconds() / 3600:.0f} hours."
                 )
-            retention = timedelta(hours=heures)
+            retention = timedelta(hours=hours)
 
         reglages = cls(
             destination=destination,

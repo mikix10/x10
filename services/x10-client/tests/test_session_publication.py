@@ -52,7 +52,7 @@ def _granule(dossier: Path, run: datetime) -> Path:
     return chemin
 
 
-def _wire(monkeypatch, artefact: Path) -> None:
+def _wire(monkeypatch, artefact: Path, selection: dict | None = None) -> None:
     class FakeConnector:
         def __init__(self, destination, request, **_):
             self.destination = destination
@@ -71,6 +71,7 @@ def _wire(monkeypatch, artefact: Path) -> None:
                     agent="essai",
                     artefacts=(artefact,),
                     license="etalab-2.0",
+                    selection=selection or {},
                 ),
             )
 
@@ -147,8 +148,9 @@ def test_un_reseau_plus_ancien_ne_remplace_pas_le_plus_recent(session, monkeypat
 
 
 def test_le_journal_porte_le_reseau_et_l_empreinte_de_chaque_livraison(session, monkeypatch):
-    """E-001 : rejouer une livraison passée. L'adresse ne le permet plus, le
-    journal si — collection, réseau et empreinte du fichier servi."""
+    """Pouvoir dire après coup ce qui a été livré, pour le rejouer : l'adresse
+    ne le permet plus, le journal si — collection, réseau et empreinte du
+    fichier servi."""
     _wire(monkeypatch, _granule(session.settings.destination, PREMIER))
     rapport = session.run(FakeRequest())
 
@@ -232,3 +234,148 @@ def test_le_compte_rendu_publie_se_relit(session, monkeypatch):
     relu = json.loads(rapport.model_dump_json())
     assert relu["publication"][0]["status"] == "published"
     assert "published" in rapport.summary()
+
+
+def _servi_ancien(chemin: Path, run: datetime) -> Path:
+    """Une sortie publiée naguère : une grandeur, et son réseau en scalaire CF."""
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    xr.Dataset(
+        {"t": (("x",), [1.0])},
+        coords={
+            "time": (
+                (),
+                datetime(run.year, run.month, run.day, run.hour),
+                {"standard_name": "forecast_reference_time"},
+            )
+        },
+    ).to_netcdf(chemin)
+    return chemin
+
+
+def test_une_collection_que_plus_rien_ne_renouvelle_est_retiree(session, monkeypatch):
+    """Un produit arrêté ou renommé restait servi sous son dernier réseau, aussi
+    vieux soit-il. Au-delà de la rétention, il est retiré et nommé ; seuls les
+    fichiers que X10 a publiés pour la même source sont touchés."""
+    servi = session.settings.publish
+    assert servi is not None
+    vieux = datetime.now(UTC) - DEFAULT_RETENTION - timedelta(hours=6)
+    perime = _servi_ancien(servi / "meteofrance-pnt-opendata__arome__ancien.nc", vieux)
+    autre_source = _servi_ancien(servi / "ecmwf-ifs-opendata__ifs__ancien.nc", vieux)
+    recent = _servi_ancien(
+        servi / "meteofrance-pnt-opendata__arome__recent.nc",
+        datetime.now(UTC) - timedelta(hours=6),
+    )
+    etranger = servi / "meteofrance-pnt-opendata__notes.txt"
+    etranger.write_text("pas une sortie", encoding="utf-8")
+    _wire(monkeypatch, _granule(session.settings.destination, PREMIER))
+
+    rapport = session.run(FakeRequest())
+
+    retirees = [p for p in rapport.publication if p.status is PublicationStatus.RETIRED]
+    assert [p.collection for p in retirees] == [perime.stem]
+    assert retirees[0].forecast_reference_time is not None
+    assert not perime.exists()
+    assert autre_source.exists() and recent.exists() and etranger.exists()
+    # La sortie de l'exécution, plus ancienne que la limite, reste servie.
+    assert any(p.status is PublicationStatus.PUBLISHED for p in rapport.publication)
+
+
+def test_une_sortie_illisible_est_retenue_sans_faire_echouer_l_execution(session, monkeypatch):
+    _wire(monkeypatch, _granule(session.settings.destination, PREMIER))
+
+    def illisible(path):
+        raise OSError("lecture refusee")
+
+    monkeypatch.setattr(module_session, "_reference_time", illisible)
+    rapport = session.run(FakeRequest())
+
+    [publication] = rapport.publication
+    assert publication.status is PublicationStatus.WITHHELD
+    assert "lecture refusee" in publication.reason
+    [enregistrement] = client_journal.read(session.settings.open_journal()).entries
+    assert enregistrement["publication"][0]["status"] == "withheld"
+
+
+def test_un_reseau_sans_reference_du_meme_cycle_n_est_pas_publie(session, monkeypatch):
+    _wire(
+        monkeypatch,
+        _granule(session.settings.destination, PREMIER),
+        {"completeness_reference": {"SP1": None}},
+    )
+    rapport = session.run(FakeRequest())
+
+    [publication] = rapport.publication
+    assert publication.status is PublicationStatus.WITHHELD
+    assert "no reference of the same cycle" in publication.reason
+    assert _servi(session) == {}
+
+
+def test_un_renommage_refuse_retient_la_sortie_sans_residu(session, monkeypatch):
+    """Sous Windows, un fichier servi tenu ouvert par le serveur refuse le
+    renommage : la sortie est retenue, l'ancien réseau reste servi, et aucun
+    provisoire ne reste dans le dossier servi."""
+    import os
+
+    destination = session.settings.destination
+    _wire(monkeypatch, _granule(destination, PREMIER))
+    session.run(FakeRequest())
+
+    servi = session.settings.publish
+    assert servi is not None
+    remplacer = os.replace
+
+    def refuse(src, dst):
+        if Path(dst).parent == servi:
+            raise PermissionError(13, "The process cannot access the file", str(dst))
+        remplacer(src, dst)
+
+    monkeypatch.setattr(os, "replace", refuse)
+    _wire(monkeypatch, _granule(destination, SECOND))
+    rapport = session.run(FakeRequest())
+
+    [publication] = rapport.publication
+    assert publication.status is PublicationStatus.WITHHELD
+    assert "switch failed" in publication.reason
+    assert session.settings.publish is not None
+    assert [f.name for f in session.settings.publish.iterdir()] == list(_servi(session))
+    assert list(_servi(session).values()) == [PREMIER]
+
+
+def test_un_reseau_publie_pendant_la_copie_n_est_pas_ecrase(session, monkeypatch):
+    """Deux exécutions concurrentes : le réseau servi est relu juste avant le
+    renommage, et un réseau plus récent publié entre-temps reste servi."""
+    _wire(monkeypatch, _granule(session.settings.destination, PREMIER))
+    appels = iter([None, SECOND])
+    monkeypatch.setattr(module_session, "_more_recent", lambda served, run: next(appels))
+
+    rapport = session.run(FakeRequest())
+
+    [publication] = rapport.publication
+    assert publication.status is PublicationStatus.WITHHELD
+    assert "served meanwhile" in publication.reason
+    assert _servi(session) == {}
+
+
+def test_un_echec_de_la_retention_est_inscrit_sans_faire_echouer_l_execution(session, monkeypatch):
+    destination = session.settings.destination
+    destination.mkdir(parents=True)
+    double = destination / "x__2020-01-01T00-00-00Z__2020-01-02T00-00-00Z.grib2"
+    double.write_bytes(b"")
+    _wire(monkeypatch, _granule(destination, PREMIER))
+
+    rapport = session.run(FakeRequest())
+
+    assert rapport.verdict is Verdict.COMPLETE
+    assert any(double.name in echec for echec in rapport.cleanup_failures)
+    assert double.exists()
+
+
+def test_une_retention_illisible_est_refusee_en_la_nommant(tmp_path):
+    with pytest.raises(MissingConfiguration, match="'abc', not a whole number"):
+        Settings.from_env(
+            {
+                "X10_DESTINATION": str(tmp_path / "d"),
+                "X10_PUBLISH": str(tmp_path / "s"),
+                "X10_RETENTION_HOURS": "abc",
+            }
+        )
