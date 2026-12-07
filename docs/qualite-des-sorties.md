@@ -18,7 +18,11 @@ autre.**
 **Le verdict naît d'une comparaison d'identités**, la même pour tous les
 formats : chaque identité de l'entrée — paramètre GRIB, variable netCDF,
 bande raster — est servie, écartée par une règle nommée (`excluded`), ou
-perdue (`dropped`). **Seule la perte rend `partial`** ; un retrait se lit au
+perdue (`dropped`). Un raster nomme en plus ce qu'une bande servie a perdu :
+`<bande>:clipped`, `<bande>:scale`. **Seule une perte rend `partial`**, et
+toute perte est nommée dans `dropped`. L'identité GRIB est celle du
+paramètre, sans type de niveau ni traitement : un paramètre perdu sur un
+seul de ses niveaux n'est pas vu. Les attributs ne sont pas inventoriés ; un retrait se lit au
 compte rendu et dans une ligne `history` par règle. Le vent dérivé n'est
 retiré que si u et v le reconstituent dans le même contexte. Vocabulaire :
 [vocabulaire](vocabulaire.md), « Pertes et retraits ».
@@ -97,11 +101,12 @@ rouge, 41,3 % en proche infrarouge.
 | GOES-19 ABI | `complete` | `GOOD` en infrarouge ; le canal visible n'a pas de nom standard | `passed` |
 
 **Pertes et retraits, remesurés le 07/12/2026** sur les mêmes granules :
-aucune perte. GOES-19 : 42 variables en entrée, 2 grandeurs servies avec
-leurs coordonnées, leurs bornes de balayage et leur projection, 33 variables
-écartées par une règle — statistiques de scène, emprise, coefficients
-d'étalonnage et télémétrie —, et sur le canal visible le nom standard retiré
-(X10-DIV-0028). AROME SP1 et ARPEGE SP1 : direction et force du vent
+aucune perte. GOES-19 : 42 variables en entrée, coordonnées comprises ;
+2 grandeurs servies avec leurs coordonnées, leurs bornes de balayage et leur
+projection ; 5 variables restituées en attribut — position nominale de la
+plateforme, taux d'erreurs de transmission ; 28 écartées par une règle —
+statistiques de scène, emprise, coefficients d'étalonnage et télémétrie —,
+et sur le canal visible le nom standard retiré (X10-DIV-0028). AROME SP1 et ARPEGE SP1 : direction et force du vent
 écartées, composantes présentes. AROME SP2 : 11 paramètres en entrée,
 13 variables en sortie, rien d'écarté.
 

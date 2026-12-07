@@ -273,9 +273,9 @@ toujours partiel ne discrimine plus rien.
 
 | X10 | Référentiel | Provenance | Sens |
 |---|---|---|---|
-| perte — `GranuleReport.dropped` | ISO 19157 `DQ_CompletenessOmission`, « Omission » depuis ISO 19157-1:2023 : « data absent from the data set » | rattachement | identité présente à l'entrée, ni servie ni écartée par une règle |
+| perte — `GranuleReport.dropped` | ISO 19157 `DQ_CompletenessOmission`, « Omission » depuis ISO 19157-1:2023 : « data absent from the data set » | rattachement | identité présente à l'entrée, ni servie ni écartée par une règle ; pour un raster, `<bande>:clipped` (valeurs écrêtées par l'hôte) et `<bande>:scale` (comptes sortis sans échelle) |
 | retrait — `GranuleReport.excluded`, `Exclusion` | ISO 19115-1 `LI_ProcessStep` (lignage) ; dans le fichier, CF `history` | rattachement | ce que X10 écarte, et la règle qui le décide |
-| `ExclusionRule` : `derived_from_components`, `recomputable_statistic`, `recomputable_from_grid`, `outside_served_quantities`, `not_in_cf_standard_name_table` | — | **inventé** | les trois premières écartent ce qui se reconstitue depuis la sortie, les deux dernières ce que X10 ne sert pas |
+| `ExclusionRule` : `derived_from_components`, `recomputable_statistic`, `recomputable_from_grid`, `outside_served_quantities`, `not_in_cf_standard_name_table` | — | **inventé** | les trois premières écartent ce qui se reconstitue depuis la sortie — `recomputable_from_grid` : une emprise ou un centre d'image, jamais une position de plateforme —, les deux dernières ce que X10 ne sert pas |
 | `Verdict.COMPLETE` | — | **inventé** | tout ce qui est entré est ressorti, ou a été écarté par une règle nommée |
 | `parameters_in` | — | **inventé** | identités distinctes de l'inventaire d'entrée : paramètre GRIB dans son édition, variable netCDF, bande raster |
 
@@ -284,6 +284,16 @@ sondes, un constat sur un producteur que nous avons retiré parce que nous
 nous étions trompés. Un consommateur qui lirait `withdrawn` au compte rendu y
 verrait une erreur de X10, là où il s'agit d'une décision. `excluded` n'a pas
 d'autre emploi ; `omitted` est écarté, ISO 19157 l'emploie pour la perte.
+
+**Ce que GOES-19 restitue en attribut**, une valeur par granule que ni la
+grille ni la projection ne portent : `x10_nominal_satellite_subpoint_lat`,
+`_lon`, `x10_nominal_satellite_height`, `x10_percent_uncorrectable_GRB_errors`
+et `_L0_errors`, chacun avec son unité d'origine en `<nom>_units` ;
+`institution` (CF), `processing_level` (ACDD), `x10_platform_id`,
+`x10_orbital_slot`, `x10_scene_id`, `x10_instrument_id` ; la méthode de
+cellule du producteur en `x10_source_cell_methods` ; la part de pixels par
+drapeau (`percent_*_qf`) sur `DQF`. Le compte rendu n'inventorie que les
+**variables** d'entrée : un attribut non repris n'y figure pas.
 
 **CF et ACDD n'offrent aucune forme structurée de retrait** (CF 1.11 et ACDD
 1.3, lus le 07/12/2026) : `external_variables` ne vaut que pour

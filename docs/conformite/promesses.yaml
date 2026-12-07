@@ -298,8 +298,9 @@ promises:
 - identifier: PRO-141
   stage: normalisation
   family: no_silent_loss
-  statement: Tout retrait est nommé avec sa règle, au compte rendu et dans `history` ; seule une perte,
-    ni servie ni écartée par une règle, rend le granule partiel.
+  statement: Toute variable d'entrée est servie, écartée par une règle nommée — au compte rendu et dans
+    `history` —, ou perdue ; toute perte est nommée dans `dropped`, et seule une perte rend le granule
+    partiel.
   sources: *id001
   scope: functional
   mode: automatic
@@ -308,6 +309,8 @@ promises:
   - services/x10-client/tests/test_session_goes.py::test_une_variable_ni_servie_ni_ecartee_rend_le_granule_partiel
   - services/x10-client/tests/test_session_goes.py::test_une_perte_rend_le_meme_verdict_quel_que_soit_le_format
   - services/x10-client/tests/test_session.py::test_le_vent_derive_est_un_retrait_nomme_qui_laisse_le_granule_complet
+  - services/x10-client/tests/test_session_raster.py::test_la_perte_d_un_raster_est_nommee_dans_dropped
+  - packages/x10-connectors/tests/test_noaa_goes.py::test_ce_que_ni_la_grille_ni_la_projection_ne_restituent_sort_en_attribut
   - packages/x10-connectors/tests/test_noaa_goes.py::test_chaque_variable_d_un_granule_est_servie_ou_ecartee_par_une_regle
   - packages/x10-connectors/tests/test_noaa_goes.py::test_une_variable_que_le_producteur_ajoute_reste_une_perte
   - packages/x10-connectors/tests/test_noaa_goes.py::test_le_retrait_d_un_nom_standard_hors_tableau_est_nomme
@@ -354,8 +357,8 @@ promises:
 - identifier: PRO-145
   stage: plausibility
   family: no_guessing
-  statement: Deux origines ne se comparent qu'au même instant et sur le même produit, et une tolérance
-    fournie s'applique telle quelle.
+  statement: Deux origines ne se comparent qu'au même instant, et une tolérance fournie s'applique telle
+    quelle ; le produit n'est comparé que là où la source l'identifie (Sentinel-2).
   sources:
   - imagery
   scope: functional
@@ -365,6 +368,7 @@ promises:
   - packages/x10-connectors/tests/test_crosscheck.py::test_une_date_d_un_seul_cote_est_une_rupture
   - packages/x10-connectors/tests/test_crosscheck.py::test_deux_produits_differents_sont_une_rupture
   - packages/x10-connectors/tests/test_crosscheck.py::test_la_tolerance_de_l_appelant_s_applique_telle_quelle
+  - services/x10-client/tests/test_session_raster.py::test_la_confrontation_de_deux_prises_de_vue_de_dates_differentes_rompt
 - identifier: PRO-053
   stage: report
   family: usable_output
