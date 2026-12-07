@@ -492,6 +492,11 @@ def test_un_message_d_un_autre_reseau_est_refuse(tmp_path):
 
 
 class _ClientSansReseau(_ClientDefaillant):
+    """Sert tout fichier demandé, mais ne sait pas dire quel réseau est le dernier."""
+
+    def retrieve(self, request: dict[str, Any], target: str) -> None:
+        Path(target).write_bytes(message())
+
     def latest(self, request: dict[str, Any]) -> Any:
         if self.source in self.en_panne:
             raise ValueError("Cannot establish latest date")
