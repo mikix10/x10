@@ -40,7 +40,9 @@ fonctions, champs, options — se lit dans le code, qui ne se périme pas.
 5. **Rendre compte.** Chaque exécution laisse un compte rendu au journal :
    complète, partielle — et ce qui manque —, ou en échec, et pourquoi.
 6. **Servir** les sorties en OGC API — EDR et Coverages —, le relief et
-   l'imagerie en COG, et le catalogue en OGC API Records.
+   l'imagerie en COG, et le catalogue en OGC API Records. Une prévision se
+   sert à une adresse stable par produit, qui ne porte que le dernier réseau
+   complet : le client l'y bascule quand tous ses granules sont complets.
 
 ## 2. Techniquement
 
@@ -130,7 +132,9 @@ PipelineReport                 une exécution : verdict, sorties, licence,
 ├─ acquisition: ConnectorResult    comment l'appel s'est passé
 │   └─ retrieval: Retrieval        d'où vient la donnée
 │       └─ rights: Rights          ce que sa licence impose
-└─ granules: GranuleReport[]       le détail, granule par granule
+├─ granules: GranuleReport[]       le détail, granule par granule
+└─ publication: Publication[]      ce que le dossier servi en a fait :
+                                   collection, réseau, empreinte
 ```
 
 **Le verdict d'une exécution est celui de son pire granule** ; sans granule,

@@ -1261,6 +1261,37 @@ def apply_cf_names(dataset: xr.Dataset) -> xr.Dataset:
     return out
 
 
+def hypercube_label(dataset: xr.Dataset) -> str:
+    """Le nom d'un hypercube décodé, **tiré de ce qu'il porte** et non de son rang.
+
+    `cfgrib` découpe un granule en jeux, et leur rang dans ce découpage n'a
+    aucun sens métier : il change dès que le découpage change. Le type de
+    niveau seul ne suffit pas, mesuré le 07/12/2026 : AROME SP1 porte deux
+    jeux `heightAboveGround` instantanés (à 10 m et à 2 m), SP2 trois jeux
+    `surface` instantanés, qui diffèrent par leurs variables.
+
+    D'où quatre éléments : le type de niveau, son niveau quand il est unique,
+    le traitement statistique, puis les variables servies, triées —
+    `heightAboveGround2-instant__r2-t2m`. Un champ sans type de niveau prend
+    `level`, le nom que `cfgrib` donne alors à l'axe.
+    """
+    if not dataset.data_vars:
+        raise ValueError("An empty hypercube has no name.")
+    variables = sorted(str(n) for n in dataset.data_vars)
+    level_types = {
+        str(v.attrs.get("GRIB_typeOfLevel") or "level") for v in dataset.data_vars.values()
+    }
+    if len(level_types) != 1:
+        raise ValueError(f"One hypercube carries several level types: {sorted(level_types)}.")
+    [level] = level_types
+    if level in dataset.coords and dataset.coords[level].size == 1:
+        level += f"{float(dataset.coords[level].values.reshape(-1)[0]):g}"
+    step_types = sorted(
+        {str(v.attrs.get("GRIB_stepType", "")) for v in dataset.data_vars.values()} - {""}
+    )
+    return "-".join([level, *step_types]) + "__" + "-".join(variables)
+
+
 def normalise(dataset: xr.Dataset) -> xr.Dataset:
     """Écarte le vent dérivé, puis pose les noms standards CF."""
     return apply_cf_names(drop_derived_wind(dataset))
@@ -1309,6 +1340,7 @@ __all__ = [
     "file_identities",
     "file_triplets",
     "format_identity",
+    "hypercube_label",
     "identity",
     "normalise",
     "open_granule",

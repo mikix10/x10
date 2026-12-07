@@ -185,3 +185,17 @@ def test_l_etendue_temporelle_ignore_un_pas_sans_date(tmp_path: Path):
         "2026-12-02T06:00:00",
     )
     assert describe(chemin).time_extent == ("2026-12-02T00:00:00", "2026-12-02T12:00:00")
+
+
+def test_le_reseau_de_prevision_vient_du_fichier(grille: Path):
+    """Une adresse stable sert le dernier réseau : la description dit lequel."""
+    assert describe(grille).reference_time == "2026-12-02T00:00:00Z"
+
+
+def test_sans_reseau_aucun_n_est_affirme(tmp_path: Path, grille: Path):
+    import xarray as xr
+
+    with xr.open_dataset(grille) as ds:
+        sans = ds.drop_vars("time").load()
+    sans.to_netcdf(tmp_path / "sans.nc")
+    assert describe(tmp_path / "sans.nc").reference_time is None

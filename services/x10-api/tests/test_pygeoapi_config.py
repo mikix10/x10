@@ -98,3 +98,11 @@ def test_la_description_nomme_les_variables_non_servies(grille: Path):
         "Not served, no units: unknown."
         in build(SERVICE, [c])["resources"][c.identifier]["description"]
     )
+
+
+def test_la_description_dit_le_reseau_servi(grille: Path):
+    """L'adresse ne change pas d'un réseau à l'autre ; la description dit
+    lequel elle sert."""
+    c = describe(grille)
+    description = build(SERVICE, [c])["resources"][c.identifier]["description"]
+    assert "Forecast reference time: 2026-12-02T00:00:00Z." in description

@@ -297,6 +297,41 @@ référentiel, source). Un client SIG les lit par URL sans tout télécharger.
 - Un nom demandé n'est jamais joint à un chemin : il est cherché dans la
   liste des fichiers convertis.
 
+## Une adresse par produit, le dernier réseau complet — 07/12/2026
+
+Une collection est un fichier, et son identifiant le nom du fichier. Les
+sorties d'une prévision portaient le réseau dans leur nom : chaque réseau
+était une collection nouvelle, à une adresse nouvelle. Le client publie
+désormais, dans un dossier servi distinct (`X10_PUBLISH`), le dernier réseau
+**complet** de chaque produit sous un nom sans réseau. Le réseau servi se lit
+dans le fichier (`forecast_reference_time`, coordonnée scalaire) et dans la
+description de la collection (« Forecast reference time »).
+
+| | Constat |
+|---|---|
+| réseaux passés | non servis : la classe *Instances* d'EDR reste à 404 |
+| identité d'une livraison passée | au journal : collection, réseau, empreinte du fichier |
+| collection que plus rien ne renouvelle | retirée du dossier servi au-delà de la rétention, et nommée au compte rendu (`retired`) |
+| Records | décrit le catalogue, pas les sorties : le réseau n'y figure pas |
+
+**Écart : le serveur se configure à son démarrage, et seulement là.**
+Mesuré le 07/12/2026 sous Windows, pygeoapi 0.24, en processus :
+
+- **un réseau qui remplace le fichier d'une collection** est servi dès la
+  requête suivante — valeurs du nouveau fichier —, mais la description
+  garde le réseau du démarrage, comme l'étendue temporelle et l'emprise
+  qui bornent `..` et `*` ;
+- **un produit nouveau** n'est pas servi : 404 jusqu'au redémarrage ;
+- **une collection retirée** disparaît de la liste, et ses requêtes rendent
+  500 jusqu'au redémarrage ;
+- **sous Windows, un fichier que le serveur tient ouvert** au moment de la
+  bascule en refuse le remplacement : la sortie est retenue (`withheld`), le
+  réseau précédent reste servi, et rien ne reste dans le dossier servi. Sans
+  requête en cours, le remplacement a réussi.
+
+Un redémarrage après chaque publication donne une description juste ; le
+décider relève du déploiement.
+
 ## Ce qui n'est pas tranché ici
 
 - ~~**L'imagerie projetée** : aucun des deux candidats ne la sert. Elle reste

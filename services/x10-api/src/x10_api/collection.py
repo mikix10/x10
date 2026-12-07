@@ -96,6 +96,9 @@ class Collection:
     unitless: tuple[str, ...] = ()
     #: Le premier et le dernier pas de l'axe daté, en UTC à la seconde.
     time_extent: tuple[str, str] | None = None
+    #: Le réseau de prévision que le fichier porte, en UTC à la seconde
+    #: (`forecast_reference_time`). `None` hors prévision.
+    reference_time: str | None = None
 
     @property
     def license_url(self) -> str | None:
@@ -217,6 +220,7 @@ def describe(path: Path) -> Collection:
             unitless=unitless,
             native_crs={str(k): str(v) for k, v in ds[mapping].attrs.items()},
             time_extent=_time_extent(ds, time_axis),
+            reference_time=_reference_time(ds),
         )
 
 
@@ -233,6 +237,23 @@ def _time_extent(ds: xr.Dataset, axis: str | None) -> tuple[str, str] | None:
         return None
     first, last = (str(np.datetime_as_string(v, unit="s")) for v in (values.min(), values.max()))
     return first, last
+
+
+def _reference_time(ds: xr.Dataset) -> str | None:
+    """Le réseau, lu sur la coordonnée scalaire `forecast_reference_time`.
+
+    Une adresse stable sert le dernier réseau : sans lui, rien ne dirait
+    lequel. Plusieurs réseaux dans un fichier : aucun n'est affirmé.
+    """
+    import numpy as np
+
+    for coord in ds.coords.values():
+        if coord.attrs.get("standard_name") != "forecast_reference_time":
+            continue
+        if coord.size != 1 or coord.dtype.kind != "M" or np.isnat(coord.values.reshape(-1)[0]):
+            return None
+        return f"{np.datetime_as_string(coord.values.reshape(-1)[0], unit='s')}Z"
+    return None
 
 
 def _text(value: object) -> str | None:

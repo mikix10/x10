@@ -7,10 +7,12 @@ notre usage du client, pas sur le client.
 from __future__ import annotations
 
 import struct
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
+from fixtures_ecmwf import RESEAU, latest, message
 
 from x10_connectors import (
     EcmwfIfsError,
@@ -26,6 +28,7 @@ from x10_connectors.ecmwf_ifs import (
     DEFAULT_PARAMETERS,
     SOURCE_LICENSE,
     SOURCE_NAME,
+    reference_times,
 )
 
 
@@ -36,10 +39,15 @@ class _ClientSimule:
         self.kwargs = kwargs
         self.size = size
         self.requetes: list[dict[str, Any]] = []
+        self.resolutions: list[dict[str, Any]] = []
 
     def retrieve(self, request: dict[str, Any], target: str) -> None:
         self.requetes.append(request)
-        Path(target).write_bytes(b"GRIB" + b"\x00" * (self.size - 8) + b"7777")
+        Path(target).write_bytes(message(size=self.size))
+
+    def latest(self, request: dict[str, Any]) -> Any:
+        self.resolutions.append(request)
+        return latest(request)
 
 
 def _fabrique(enregistre: list[_ClientSimule], size: int = 1024):
@@ -189,16 +197,14 @@ def test_les_artefacts_existent_et_sont_sous_la_racine(tmp_path):
 # --- Sécurité ------------------------------------------------------------------
 
 
-def test_un_parametre_qui_remonte_l_arborescence_est_refuse(tmp_path):
-    connecteur = EcmwfIfsOpenDataConnector(
-        tmp_path,
-        EcmwfIfsRequest(parameters=("../evade",)),
-        client_factory=_fabrique([]),
-    )
-    # Depuis la mise en commun du garde-fou de chemin, l'erreur est celle de
-    # `base`. Elle derive de ValueError, donc reste non reessayable.
-    with pytest.raises(UnsafeDestinationError, match="outside the intended root"):
-        connecteur.fetch()
+@pytest.mark.parametrize("parametre", ["../evade", "2t/../../evade", "a b", ""])
+def test_un_parametre_hors_liste_blanche_est_refuse_avant_toute_requete(parametre):
+    """Le paramètre entre au milieu du nom de granule : `../evade` ne sort
+    plus alors de la racine, il s'y résout, et le garde-fou de chemin le
+    laisserait passer. Le refus vient donc de la liste blanche, à la
+    construction. L'erreur dérive de ValueError, donc reste non réessayable."""
+    with pytest.raises(UnsafeDestinationError, match="plain identifiers"):
+        EcmwfIfsRequest(parameters=(parametre,))
 
 
 def test_le_plafond_de_volume_interrompt_et_supprime_l_artefact(tmp_path):
@@ -298,7 +304,10 @@ class _ClientDefaillant:
     def retrieve(self, request: dict[str, Any], target: str) -> None:
         if self.source in self.en_panne:
             raise ConnectionError(f"{self.source} ne repond pas")
-        Path(target).write_bytes(b"GRIB" + b"\x00" * 1016 + b"7777")
+        Path(target).write_bytes(message())
+
+    def latest(self, request: dict[str, Any]) -> Any:
+        return latest(request)
 
 
 def _fabrique_defaillante(en_panne: set[str]):
@@ -370,4 +379,202 @@ def test_un_fichier_partiel_ne_survit_pas_a_une_bascule(tmp_path):
         client_factory=_fabrique_defaillante({"ecmwf"}),
     ).fetch()
 
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["10u-0h.grib2", "2t-0h.grib2"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "ifs__0p25__2026-12-07T06-00-00Z__oper__fc__sfc__10u__0h.grib2",
+        "ifs__0p25__2026-12-07T06-00-00Z__oper__fc__sfc__2t__0h.grib2",
+    ]
+
+
+# --- Réseau résolu une fois, nommé et vérifié --------------------------------
+
+
+def test_sans_date_la_requete_n_envoie_pas_de_date_au_resolveur(tmp_path):
+    """Sans `date`, le client officiel résout le dernier réseau ; avec
+    `date=-1`, il prenait la veille à 00 UTC. Et sans `time`, il n'est pas
+    restreint à une heure."""
+    clients: list[_ClientSimule] = []
+    EcmwfIfsOpenDataConnector(tmp_path, client_factory=_fabrique(clients)).fetch()
+
+    [resolution] = clients[0].resolutions
+    assert "date" not in resolution
+    assert "time" not in resolution
+    assert resolution["param"] == list(DEFAULT_PARAMETERS)
+
+
+def test_une_heure_demandee_restreint_le_resolveur_a_cette_heure(tmp_path):
+    clients: list[_ClientSimule] = []
+    EcmwfIfsOpenDataConnector(
+        tmp_path, EcmwfIfsRequest(time=12), client_factory=_fabrique(clients)
+    ).fetch()
+
+    assert clients[0].resolutions[0]["time"] == 12
+
+
+def test_tous_les_parametres_viennent_du_meme_reseau(tmp_path):
+    """Le réseau est résolu **une fois** : un réseau publié entre deux
+    paramètres ne mélange pas deux exécutions dans une acquisition."""
+    clients: list[_ClientSimule] = []
+    EcmwfIfsOpenDataConnector(tmp_path, client_factory=_fabrique(clients)).fetch()
+
+    assert len(clients[0].resolutions) == 1
+    assert {(r["date"], r["time"]) for r in clients[0].requetes} == {(20261207, 6)}
+
+
+def test_une_date_explicite_n_interroge_pas_le_resolveur(tmp_path):
+    clients: list[_ClientSimule] = []
+    EcmwfIfsOpenDataConnector(
+        tmp_path, EcmwfIfsRequest(date=20261207, time=6), client_factory=_fabrique(clients)
+    ).fetch()
+
+    assert clients[0].resolutions == []
+    assert {(r["date"], r["time"]) for r in clients[0].requetes} == {(20261207, 6)}
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "motif"),
+    [
+        ({"date": -1, "time": 0}, "YYYYMMDD"),
+        ({"date": 20261207}, "give time too"),
+        ({"time": 3}, "run hour"),
+        ({"date": 20261332, "time": 0}, "does not match|out of range|unconverted"),
+    ],
+)
+def test_une_date_relative_ou_sans_heure_est_refusee(kwargs, motif):
+    """`-1` désignait la veille à 00 UTC, pas le dernier réseau ; une date sans
+    heure retombait en silence sur 00 UTC."""
+    with pytest.raises(ValueError, match=motif):
+        EcmwfIfsRequest(**kwargs)
+
+
+def test_le_lignage_nomme_le_reseau_resolu_et_toute_la_requete(tmp_path):
+    resultat = EcmwfIfsOpenDataConnector(
+        tmp_path,
+        EcmwfIfsRequest(stream="enfo", type="pf", levtype="pl", numbers=(1, 2)),
+        client_factory=_fabrique([]),
+    ).fetch()
+
+    assert resultat.retrieval is not None
+    selection = resultat.retrieval.selection
+    assert selection["run"] == "2026-12-07T06:00:00Z"
+    assert selection["requested_date"] is None
+    assert selection["requested_time"] is None
+    assert selection["sent"] == {
+        "date": 20261207,
+        "time": 6,
+        "step": 0,
+        "stream": "enfo",
+        "type": "pf",
+        "levtype": "pl",
+        "number": [1, 2],
+        "param": list(DEFAULT_PARAMETERS),
+        "model": "ifs",
+        "resol": "0p25",
+    }
+    assert selection["origins"] == ["ecmwf"]
+
+
+class _ClientAutreReseau(_ClientSimule):
+    """Résout un réseau et en sert un autre — un miroir incohérent."""
+
+    def retrieve(self, request: dict[str, Any], target: str) -> None:
+        Path(target).write_bytes(message(datetime(2026, 12, 7, 0, tzinfo=UTC)))
+
+
+def test_un_message_d_un_autre_reseau_est_refuse(tmp_path):
+    """Le réseau se lit dans le fichier, section 1 ; il ne se croit pas sur
+    la requête. Rien ne reste sous un nom qui annoncerait le mauvais."""
+    with pytest.raises(EcmwfIfsError, match="2026-12-07T00-00-00Z"):
+        EcmwfIfsOpenDataConnector(
+            tmp_path,
+            EcmwfIfsRequest(parameters=("2t",)),
+            client_factory=lambda **kw: _ClientAutreReseau(**kw),
+        ).fetch()
+    assert list(tmp_path.iterdir()) == []
+
+
+class _ClientSansReseau(_ClientDefaillant):
+    """Sert tout fichier demandé, mais ne sait pas dire quel réseau est le dernier."""
+
+    def retrieve(self, request: dict[str, Any], target: str) -> None:
+        Path(target).write_bytes(message())
+
+    def latest(self, request: dict[str, Any]) -> Any:
+        if self.source in self.en_panne:
+            raise ValueError("Cannot establish latest date")
+        return latest(request)
+
+
+def test_un_miroir_sans_reseau_resolu_passe_la_main(tmp_path):
+    """Un miroir en retard ne porte pas encore le réseau : le client officiel
+    lève `ValueError`, que la table des erreurs non réessayables arrêtait."""
+    _fabrique_defaillante({"ecmwf"})
+    resultat = EcmwfIfsOpenDataConnector(
+        tmp_path,
+        EcmwfIfsRequest(parameters=("2t",), origins=("ecmwf", "aws")),
+        client_factory=lambda **kw: _ClientSansReseau(**kw),
+    ).fetch()
+
+    assert _ClientDefaillant.tentatives == ["ecmwf", "aws"]
+    assert resultat.origin == "aws"
+
+
+def test_deux_reseaux_ne_partagent_aucun_nom_de_granule(tmp_path):
+    connecteur = EcmwfIfsOpenDataConnector(tmp_path, client_factory=_fabrique([]))
+    autre = datetime(2026, 12, 7, 12, tzinfo=UTC)
+
+    assert connecteur.granule_name("2t", RESEAU) != connecteur.granule_name("2t", autre)
+
+
+def test_deux_ensembles_de_membres_distincts_ne_partagent_aucun_nom(tmp_path):
+    """`1-7` se lirait aussi bien (1, 7) que 1 à 7 : proscrit."""
+
+    def nom(membres: tuple[int, ...]) -> str:
+        requete = EcmwfIfsRequest(stream="enfo", type="pf", numbers=membres)
+        return EcmwfIfsOpenDataConnector(tmp_path, requete).granule_name("2t", RESEAU)
+
+    assert nom((1, 7)) != nom(tuple(range(1, 8)))
+    assert nom((1, 7)).endswith("__m1_7.grib2")
+    assert nom(tuple(range(1, 8))).endswith("__m1to7.grib2")
+    assert nom((3, 1, 2, 9)).endswith("__m1to3_9.grib2")
+
+
+class _ClientQuiLache(_ClientSimule):
+    """Sert le premier paramètre, lâche sur le second."""
+
+    def retrieve(self, request: dict[str, Any], target: str) -> None:
+        if request["param"] != "2t":
+            raise ConnectionError("coupure")
+        super().retrieve(request, target)
+
+
+def test_l_echec_d_une_tentative_n_efface_pas_les_granules_d_une_autre_execution(tmp_path):
+    """Le nettoyage visait `*-<échéance>h.grib2` : tous les paramètres de la
+    même échéance, d'où qu'ils viennent. Il ne retire plus que ce que la
+    tentative a créé."""
+    autre = tmp_path / "ifs__0p25__2026-12-06T18-00-00Z__oper__fc__sfc__2t__0h.grib2"
+    autre.write_bytes(message(datetime(2026, 12, 6, 18, tzinfo=UTC)))
+    ancien = tmp_path / "2t-0h.grib2"
+    ancien.write_bytes(b"granule d'une execution precedente")
+
+    with pytest.raises(ConnectionError):
+        EcmwfIfsOpenDataConnector(
+            tmp_path,
+            EcmwfIfsRequest(parameters=("2t", "10u"), origins=("ecmwf",)),
+            client_factory=lambda **kw: _ClientQuiLache(**kw),
+        ).fetch()
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([autre.name, ancien.name])
+
+
+def test_reference_times_lit_chaque_message_d_un_fichier():
+    autre = datetime(2026, 12, 7, 12, tzinfo=UTC)
+    assert reference_times(message() + message(autre, size=64)) == (RESEAU, autre)
+
+
+@pytest.mark.parametrize(
+    "contenu",
+    [b"GRIB" + bytes(1016) + b"7777", b"pas un grib", message()[:-10]],
+)
+def test_un_fichier_qui_n_est_pas_du_grib2_entier_est_refuse(contenu):
+    with pytest.raises(EcmwfIfsError):
+        reference_times(contenu)
