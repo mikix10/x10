@@ -338,7 +338,8 @@ def test_une_trace_history_anterieure_est_preservee(tmp_path):
     lignes = attrs["history"].splitlines()
     assert lignes[0] == "ligne anterieure"
     assert "retrieved" in lignes[1]
-    assert "converted from GRIB2" in lignes[-1]
+    assert "converted from GRIB2" in lignes[2]
+    assert "normalised by" in lignes[3]
 
 
 # --- Écriture ------------------------------------------------------------------
@@ -1246,7 +1247,10 @@ def test_chaque_regle_de_retrait_ecrit_une_ligne_history(tmp_path):
         _jeu(tmp_path), tmp_path / "sortie.nc", retrieval=_lignage(), exclusions=exclusions
     )
     with xr.open_dataset(cible) as ds:
-        lignes = [ligne for ligne in ds.attrs["history"].splitlines() if "excluded" in ligne]
+        toutes = ds.attrs["history"].splitlines()
+    lignes = [ligne for ligne in toutes if "excluded" in ligne]
+    # Les retraits viennent **après** la normalisation qui les décide.
+    assert toutes[-2:] == lignes
     assert len(lignes) == 2
     assert lignes[0].endswith(
         f"excluded GRIB2 (0, 2, 0), GRIB2 (0, 2, 1) (rule derived_from_components) by {AGENT}"

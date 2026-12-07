@@ -342,6 +342,10 @@ def convert_units(dataset: xr.Dataset, *, strict: bool = True) -> xr.Dataset:
     out = dataset.copy()
     for name, var in out.data_vars.items():
         origin = var.attrs.get("units")
+        if origin is None and ("flag_values" in var.attrs or "flag_masks" in var.attrs):
+            # **Un drapeau n'a pas d'unité, et ce n'est pas un défaut** (CF §3.5) :
+            # retirer son nom standard le privait de `status_flag` sur GOES.
+            continue
         try:
             traduite = udunits(origin)
         except UnconvertibleUnitError:
@@ -911,7 +915,7 @@ def _outillage() -> str:
     return ", ".join(pieces)
 
 
-def _history_line(precedente: str | None, *lines: str, source_format: str = "GRIB2") -> str:
+def _history_line(precedente: str | None, *lines: str) -> str:
     """Journal d'audit cumulatif, au format que CF recommande.
 
     CF demande « an audit trail for modifications to the original data », et
@@ -919,9 +923,7 @@ def _history_line(precedente: str | None, *lines: str, source_format: str = "GRI
     **ajoutent** la leur ; les nouvelles lignes vont donc **à la fin**, dans
     l'ordre chronologique, et une trace antérieure est préservée.
     """
-    horodatage = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
-    nouvelles = [*lines, f"{horodatage} : converted from {source_format} by {AGENT}"]
-    return "\n".join([precedente, *nouvelles] if precedente else nouvelles)
+    return "\n".join([precedente, *lines] if precedente else list(lines))
 
 
 def global_attributes(
@@ -961,6 +963,10 @@ def global_attributes(
             f"from {retrieval.origin} by {retrieval.agent}"
         )
 
+    # **Dans l'ordre où les étapes ont lieu** : acquérir, convertir le format
+    # d'entrée, normaliser, puis écarter ce que la normalisation écarte.
+    acquisitions.append(f"{_maintenant()} : converted from {source_format} by {AGENT}")
+
     # **La trace de notre propre outillage**, sans laquelle une divergence
     # future est inattribuable. `GRIB_tablesVersion` dit la version des tables
     # du producteur ; rien ne disait la nôtre. Deux fichiers écrits depuis le
@@ -978,9 +984,7 @@ def global_attributes(
 
     attrs: dict[str, str] = {
         "Conventions": CONVENTIONS,
-        "history": _history_line(
-            dataset.attrs.get("history"), *acquisitions, source_format=source_format
-        ),
+        "history": _history_line(dataset.attrs.get("history"), *acquisitions),
     }
     if institution := dataset.attrs.get("institution"):
         attrs["institution"] = str(institution)
