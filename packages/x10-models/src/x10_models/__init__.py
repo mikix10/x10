@@ -859,6 +859,51 @@ class ConversionAssertion(BaseModel):
     detail: str = ""
 
 
+# --- Pertes et retraits ----------------------------------------------------------
+#
+# **Deux notions, deux noms.** Une **perte** est ce que la sortie ne permet plus
+# de reconstituer : elle est subie, nommée dans `dropped`, et dégrade le
+# verdict. Un **retrait** est une décision de X10 : il est nommé avec sa règle,
+# et ne le dégrade pas. Le mot `withdrawn` n'est pas employé, il désigne déjà
+# un constat révisé dans les sondes. Correspondances : `docs/vocabulaire.md`.
+
+
+class ExclusionRule(StrEnum):
+    """Pourquoi X10 écarte ce qu'une entrée portait. Vocabulaire **fermé**.
+
+    Chaque règle dit ce qu'un consommateur peut encore faire : les trois
+    premières écartent ce qui se **reconstitue** depuis la sortie ; les deux
+    dernières, ce que X10 ne sert pas.
+    """
+
+    #: Une grandeur dérivée de composantes servies dans le même contexte :
+    #: direction et force du vent, recalculées de u et v.
+    DERIVED_FROM_COMPONENTS = "derived_from_components"
+    #: Une statistique de scène que la grandeur servie permet de recalculer.
+    RECOMPUTABLE_STATISTIC = "recomputable_statistic"
+    #: Une emprise ou un point de référence que la grille servie permet de
+    #: recalculer.
+    RECOMPUTABLE_FROM_GRID = "recomputable_from_grid"
+    #: Hors des grandeurs servies : coefficient d'étalonnage, télémétrie
+    #: d'instrument, trace de traitement du producteur. Le verdict juge les
+    #: grandeurs servies, pas le fichier source entier.
+    OUTSIDE_SERVED_QUANTITIES = "outside_served_quantities"
+    #: Un nom standard absent du tableau CF, retiré plutôt que recopié ; le nom
+    #: du producteur reste lisible à côté (X10-DIV-0028).
+    NOT_IN_CF_STANDARD_NAME_TABLE = "not_in_cf_standard_name_table"
+
+
+class Exclusion(BaseModel):
+    """Ce que X10 a écarté d'une entrée, et par quelle règle."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Ce qui est écarté, dans le vocabulaire de l'entrée : identifiant GRIB,
+    #: nom de variable, ou `variable:attribut`.
+    name: str = Field(min_length=1)
+    rule: ExclusionRule
+
+
 __all__ = [
     "EARL_SEVERITY",
     "QARTOD_SEVERITY",
@@ -872,6 +917,8 @@ __all__ = [
     "Distribution",
     "DomainThreshold",
     "EarlOutcome",
+    "Exclusion",
+    "ExclusionRule",
     "ExternalComparison",
     "GeoPoint",
     "InternalRelation",
