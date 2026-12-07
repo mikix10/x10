@@ -314,21 +314,41 @@ def _comparable(a: xr.DataArray, b: xr.DataArray) -> bool:
 _Candidate = tuple[str, str, "xr.DataArray"]
 
 
-def _pair(
+def _pairs(
     relation: InternalRelation, gauches: list[_Candidate], droites: list[_Candidate]
-) -> tuple[_Candidate, _Candidate] | str:
-    """La seule paire comparable, ou la raison de ne pas en retenir.
+) -> list[tuple[_Candidate, _Candidate]] | str:
+    """Toutes les paires comparables, ou la raison de n'en retenir aucune.
 
     **On n'apparie que ce qui ne laisse aucun choix** : une grille identique
-    et un même traitement statistique. Deux paires possibles, ce serait
-    choisir à la place du producteur (C3).
+    et un même traitement statistique. Plusieurs paires disjointes se jugent
+    chacune — deux tranches d'échéances donnent deux paires, une par instant.
+    Mais un champ comparable à **deux** partenaires rend la relation ambiguë :
+    choisir serait juger à la place du producteur (C3).
     """
     paires = [(g, d) for g in gauches for d in droites if _comparable(g[2], d[2])]
-    if len(paires) == 1:
-        return paires[0]
     if not paires:
         return f"No {relation.lhs} and {relation.rhs} share a grid and a statistical processing."
-    return "Several pairs share a grid and a statistical processing; choosing would be a guess."
+    cles = [c[:2] for paire in paires for c in paire]
+    if len(cles) != len(set(cles)):
+        return "A field is comparable to several partners; choosing would be a guess."
+    return paires
+
+
+def _evaluate(
+    relation: InternalRelation,
+    paires: list[tuple[_Candidate, _Candidate]] | str,
+    gauches: list[_Candidate],
+    droites: list[_Candidate],
+) -> list[QualityMeasurement]:
+    critere = f"{INTERNAL}:{relation.identifier}"
+    if isinstance(paires, str):
+        empreintes = "+".join(sorted({c[0] for c in gauches + droites} - {""}))
+        variable = f"{gauches[0][1]} <= {droites[0][1]}"
+        return [_unknown(critere, "internal_consistency", variable, empreintes, paires)]
+    return [
+        _relation(relation, g, d, critere, f"{ng} <= {nd}", "+".join(sorted({eg, ed} - {""})))
+        for (eg, ng, g), (ed, nd, d) in paires
+    ]
 
 
 def internal_consistency(
@@ -336,24 +356,16 @@ def internal_consistency(
 ) -> tuple[QualityMeasurement, ...]:
     """P2 — `lhs ≤ rhs + tolérance` pour chaque relation de la table.
 
-    La relation ne s'évalue que sur **la seule paire** de grille identique et
-    de même traitement statistique (`_pair`). Une relation dont les grandeurs
-    sont absentes n'est pas mesurée du tout.
+    Chaque paire de grille identique et de même traitement statistique est
+    jugée (`_pairs`). Une relation dont les grandeurs sont absentes n'est pas
+    mesurée du tout.
     """
     mesures: list[QualityMeasurement] = []
     for relation in table.relations:
         gauches = [(computed_on, n, v) for n, v in _by_standard_name(dataset, relation.lhs)]
         droites = [(computed_on, n, v) for n, v in _by_standard_name(dataset, relation.rhs)]
-        if not gauches or not droites:
-            continue
-        critere = f"{INTERNAL}:{relation.identifier}"
-        paire = _pair(relation, gauches, droites)
-        if isinstance(paire, str):
-            variable = f"{gauches[0][1]} <= {droites[0][1]}"
-            mesures.append(_unknown(critere, "internal_consistency", variable, computed_on, paire))
-            continue
-        (_, ng, g), (_, nd, d) = paire
-        mesures.append(_relation(relation, g, d, critere, f"{ng} <= {nd}", computed_on))
+        if gauches and droites:
+            mesures += _evaluate(relation, _pairs(relation, gauches, droites), gauches, droites)
     return tuple(mesures)
 
 
@@ -439,9 +451,10 @@ def internal_consistency_across(
 
     **Mesuré le 07/12/2026 : sans cela, P2 ne s'évaluait jamais.** Le point
     de rosée et la température arrivent dans deux fichiers : deux paquets
-    chez AROME (SP1, SP2), un granule par paramètre chez ECMWF. La règle
-    d'appariement est celle de `internal_consistency` (`_pair`). Une paire
-    réunie dans un même fichier est laissée à l'évaluation par granule.
+    chez AROME (SP1, SP2), un granule par paramètre chez ECMWF. Même règle
+    d'appariement (`_pairs`). Un champ déjà apparié **dans son propre
+    fichier** est laissé à l'évaluation par granule, pour n'être pas jugé
+    deux fois.
 
     La mesure porte les empreintes des deux sorties, jointes par `+`.
     """
@@ -451,27 +464,26 @@ def internal_consistency_across(
         droites = [(e, n, v) for e, jeu in outputs for n, v in _by_standard_name(jeu, relation.rhs)]
         if not gauches or not droites:
             continue
-        if isinstance(_pair(relation, gauches, droites), tuple) and any(
-            g[0] == d[0] and _comparable(g[2], d[2]) for g in gauches for d in droites
-        ):
+        internes = {
+            c[:2]
+            for g in gauches
+            for d in droites
+            if g[0] == d[0] and _comparable(g[2], d[2])
+            for c in (g, d)
+        }
+        g_libres = [g for g in gauches if g[:2] not in internes]
+        d_libres = [d for d in droites if d[:2] not in internes]
+        if not g_libres or not d_libres:
             continue
-        croisees_g = [g for g in gauches if any(g[0] != d[0] for d in droites)]
-        paire = _pair(
-            relation,
-            croisees_g,
-            [d for d in droites if d[0] not in {g[0] for g in croisees_g} or len(outputs) > 1],
-        )
-        critere = f"{INTERNAL}:{relation.identifier}"
-        if isinstance(paire, str):
-            empreintes = "+".join(sorted({c[0] for c in gauches + droites}))
-            variable = f"{gauches[0][1]} <= {droites[0][1]}"
-            mesures.append(_unknown(critere, "internal_consistency", variable, empreintes, paire))
+        croisees = [
+            (g, d) for g in g_libres for d in d_libres if g[0] != d[0] and _comparable(g[2], d[2])
+        ]
+        if not croisees and internes:
             continue
-        (eg, ng, g), (ed, nd, d) = paire
-        if eg == ed:
-            continue
-        empreintes = "+".join(sorted({eg, ed}))
-        mesures.append(_relation(relation, g, d, critere, f"{ng} <= {nd}", empreintes))
+        paires = _pairs(relation, g_libres, d_libres)
+        if not isinstance(paires, str):
+            paires = [(g, d) for g, d in paires if g[0] != d[0]]
+        mesures += _evaluate(relation, paires, g_libres, d_libres)
     return tuple(mesures)
 
 
@@ -537,7 +549,7 @@ def _on_shared_nodes(a: xr.DataArray, b: xr.DataArray) -> tuple[xr.DataArray, xr
 
 
 def external_comparison(
-    a: xr.Dataset, b: xr.Dataset, table: PlausibilityTable
+    a: xr.Dataset, b: xr.Dataset, table: PlausibilityTable, *, computed_on: str = ""
 ) -> tuple[QualityMeasurement, ...]:
     """P5 — une même grandeur, deux sources, comparées aux nœuds communs.
 
@@ -555,15 +567,39 @@ def external_comparison(
         droites = _by_standard_name(b, nom_standard)
         if not gauches or not droites:
             continue
+        # Un instantané ne se compare pas à un maximum : même traitement
+        # statistique exigé, comme pour P2.
+        methodes = {str(v.attrs.get("cell_methods", "")) for _, v in gauches} & {
+            str(v.attrs.get("cell_methods", "")) for _, v in droites
+        }
+        if len(methodes) == 1:
+            (methode,) = methodes
+            gauches = [
+                (n, v) for n, v in gauches if str(v.attrs.get("cell_methods", "")) == methode
+            ]
+            droites = [
+                (n, v) for n, v in droites if str(v.attrs.get("cell_methods", "")) == methode
+            ]
         critere = f"external:{nom_standard}"
         variable = f"{gauches[0][0]} ~ {droites[0][0]}"
+        if not methodes:
+            mesures.append(
+                _unknown(
+                    critere,
+                    "external_comparison",
+                    variable,
+                    computed_on,
+                    "The two sources share no statistical processing for this quantity.",
+                )
+            )
+            continue
         if len(gauches) > 1 or len(droites) > 1:
             mesures.append(
                 _unknown(
                     critere,
                     "external_comparison",
                     variable,
-                    "",
+                    computed_on,
                     "Several fields carry the same standard name; pairing them would be a guess.",
                 )
             )
@@ -577,7 +613,7 @@ def external_comparison(
                 if isinstance(apparies, str)
                 else f"Units cannot be matched to {comparaison.units!r}."
             )
-            mesures.append(_unknown(critere, "external_comparison", variable, "", raison))
+            mesures.append(_unknown(critere, "external_comparison", variable, computed_on, raison))
             continue
         ga, gb = apparies
         x = np.asarray(ga.values, dtype=float) * fg[0] + fg[1]
@@ -588,7 +624,7 @@ def external_comparison(
             critere,
             "external_comparison",
             variable,
-            "",
+            computed_on,
             presents,
             np.zeros(x.shape, dtype=bool),
             ecart,
@@ -709,9 +745,14 @@ def write_roundtrip(
                         f"Shape {lu.shape}, expected {attendu.shape}.",
                     )
                 elif np.array_equal(attendu, lu, equal_nan=attendu.dtype.kind == "f"):
+                    ecart = _coordinates_differ(var, written, nom)
                     issue, detail = (
-                        EarlOutcome.PASSED,
-                        f"{attendu.size} value(s) read back identical.",
+                        (EarlOutcome.FAILED, ecart)
+                        if ecart
+                        else (
+                            EarlOutcome.PASSED,
+                            f"{attendu.size} value(s) and their coordinates read back identical.",
+                        )
                     )
                 else:
                     differents = int(
@@ -733,6 +774,33 @@ def write_roundtrip(
                 )
             )
     return tuple(assertions)
+
+
+def _coordinates_differ(var: xr.DataArray, written: Path, nom: str) -> str:
+    """La première coordonnée qui ne se relit pas identique, ou une chaîne vide.
+
+    Relue **décodée**, cette fois : on compare des instants à des instants et
+    des degrés à des degrés. Des valeurs exactes sur une grille ou une date
+    décalées ne prouveraient rien.
+    """
+    import numpy as np
+    import xarray as xr
+
+    with xr.open_dataset(written, engine="netcdf4") as relu:
+        lu = relu[nom]
+        for coord in var.coords:
+            if coord not in lu.coords:
+                return f"Coordinate {coord} absent once read back."
+            attendu = np.asarray(var.coords[coord].values)
+            relue = np.asarray(lu.coords[coord].values)
+            egal = attendu.shape == relue.shape and (
+                np.array_equal(attendu, relue, equal_nan=True)
+                if attendu.dtype.kind == "f"
+                else np.array_equal(attendu, relue)
+            )
+            if not egal:
+                return f"Coordinate {coord} differs once read back."
+    return ""
 
 
 __all__ = [

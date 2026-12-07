@@ -60,12 +60,14 @@ mesure le dit sur son axe ; la donnée, écrite, reste bonne à prendre.
 il réécrit la chaîne d'unité du GRIB dans la grammaire UDUNITS. La preuve est
 donc « la réécriture est une identité », lue contre `GRIB_units`. Le fichier
 écrit est relu **brut** — ni masquage ni mise à l'échelle — et doit porter
-exactement les valeurs attendues.
+exactement les valeurs attendues ; ses coordonnées, relues décodées, aussi.
+Les bornes de temps, créées à l'écriture, ne sont pas couvertes.
 
 **P5 ne regrille rien.** La méthode dépend de la grandeur, et ce choix
 n'appartient pas à l'outil ([agregation-et-reechantillonnage](agregation-et-reechantillonnage.md),
 § 3). Deux sources ne se comparent qu'à leurs nœuds communs, longitudes
-ramenées à [-180, 180). Un désaccord est suspect au-delà d'une part
+ramenées à [-180, 180), au même instant, au même niveau et avec le même
+traitement statistique : un instantané ne se compare pas à un maximum. Un désaccord est suspect au-delà d'une part
 déclarée, **jamais faux** : il ne dit pas laquelle des sources se trompe.
 
 ## Ce que la mesure a établi
@@ -111,7 +113,9 @@ celui d'ARPEGE n'en avaient d'abord aucun en commun, et la mesure l'a dit.
   arrivent dans deux fichiers : SP1 et SP2 chez AROME, un granule par
   paramètre chez ECMWF. P2 ne s'évaluait jamais ; il s'évalue désormais
   entre les sorties d'une exécution. **On n'apparie que ce qui ne laisse
-  aucun choix** : grille identique et même traitement statistique. AROME
+  aucun choix** : grille identique et même traitement statistique. Chaque
+  paire disjointe est jugée — deux tranches donnent deux paires — ; un champ
+  comparable à deux partenaires rend la relation ambiguë. AROME
   porte quatre champs `air_temperature` — l'instantané, le maximum et le
   minimum à 2 m, et un champ au niveau de la surface ; seul l'instantané à
   2 m se rapproche du point de rosée. Sur l'IFS, chaque dépassement valait

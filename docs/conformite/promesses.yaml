@@ -2,7 +2,7 @@
 # Tenu a la main. La table docs/conformite.md en est ENGENDREE par
 #   X10_CONFORMITE_UPDATE=1 uv run pytest workspace-tests/test_conformite.py
 # Modele : Invariant et Verdict de docs/standards-et-outillage.yaml (EARL).
-revision: 2026-12-07.4
+revision: 2026-12-07.5
 model: 'docs/standards-et-outillage.yaml: Invariant (earl:TestCriterion) and Verdict (earl:Assertion)'
 promises:
 - identifier: PRO-001
@@ -320,6 +320,7 @@ promises:
   - packages/x10-connectors/tests/test_plausibility.py::test_au_dela_de_la_part_toleree_la_confrontation_est_suspecte_jamais_fausse
   - packages/x10-connectors/tests/test_plausibility.py::test_deux_instants_differents_ne_se_comparent_jamais
   - packages/x10-connectors/tests/test_plausibility.py::test_deux_hauteurs_differentes_ne_se_comparent_jamais
+  - packages/x10-connectors/tests/test_plausibility.py::test_un_instantane_ne_se_confronte_pas_a_un_maximum
 - identifier: PRO-068
   stage: plausibility
   family: no_silent_loss
@@ -335,6 +336,7 @@ promises:
   - packages/x10-connectors/tests/test_plausibility.py::test_une_paire_deja_reunie_dans_un_fichier_n_est_pas_comptee_deux_fois
   - services/x10-client/tests/test_session_plausibilite.py::test_une_relation_entre_deux_granules_s_evalue_au_niveau_de_l_execution
   - packages/x10-connectors/tests/test_plausibility.py::test_seul_l_instantane_se_rapproche_du_point_de_rosee
+  - packages/x10-connectors/tests/test_plausibility.py::test_deux_tranches_donnent_deux_paires_jugees_chacune
 - identifier: PRO-069
   stage: plausibility
   family: no_guessing
@@ -479,13 +481,14 @@ promises:
 - identifier: PRO-061
   stage: plausibility
   family: no_guessing
-  statement: 'Une borne empirique ne marque jamais `FAIL` : un record battu est suspect.'
+  statement: 'Une borne de domaine empirique ne marque jamais `FAIL` : un record battu est suspect.'
   sources: *id001
   scope: functional
   mode: automatic
   enforced_by:
   - packages/x10-models/tests/test_plausibilite.py::test_un_seuil_empirique_ne_peut_que_rendre_suspect
   - packages/x10-connectors/tests/test_plausibility.py::test_un_record_battu_est_suspect_et_non_faux
+  - packages/x10-connectors/tests/test_plausibility.py::test_le_record_sous_abri_ne_vaut_que_sous_dix_metres
 - identifier: PRO-062
   stage: plausibility
   family: no_guessing
@@ -522,7 +525,7 @@ promises:
 - identifier: PRO-065
   stage: plausibility
   family: no_silent_loss
-  statement: Le fichier écrit, relu, porte exactement les valeurs attendues.
+  statement: Le fichier écrit, relu, porte exactement les valeurs et les coordonnées attendues.
   sources: *id001
   scope: functional
   mode: automatic
@@ -530,6 +533,7 @@ promises:
   - packages/x10-connectors/tests/test_plausibility.py::test_un_fichier_relu_identique_passe
   - packages/x10-connectors/tests/test_plausibility.py::test_un_fichier_altere_echoue_et_compte_les_ecarts
   - packages/x10-connectors/tests/test_plausibility.py::test_un_entier_avec_valeur_de_remplissage_se_relit_identique
+  - packages/x10-connectors/tests/test_plausibility.py::test_un_fichier_dont_la_grille_est_decalee_echoue
 - identifier: PRO-066
   stage: plausibility
   family: no_silent_loss

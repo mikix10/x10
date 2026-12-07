@@ -474,3 +474,79 @@ def test_seul_l_instantane_se_rapproche_du_point_de_rosee():
     (mesure,) = internal_consistency_across([("aaa", t), ("bbb", d)], TABLE)
     assert mesure.flag is QartodFlag.GOOD
     assert mesure.variable == "d2m <= t2m"
+
+
+# --- Cas relevés par la relecture distribuée du 07/12/2026 ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("hauteur", "unite", "attendu"),
+    [
+        (100.0, "m", QartodFlag.GOOD),  # au-dessus de 10 m : seuil générique
+        (0.002, "km", QartodFlag.GOOD),  # unité non métrique : jamais lue comme des mètres
+        (2.0, "m", QartodFlag.SUSPECT),  # sous abri : record appliqué
+    ],
+)
+def test_le_record_sous_abri_ne_vaut_que_sous_dix_metres(hauteur, unite, attendu):
+    var = _champ([335.0], hauteur=None).assign_coords(
+        height=xr.DataArray(hauteur, attrs={"units": unite, "standard_name": "height"})
+    )
+    (mesure,) = domain_consistency(_jeu(t=var), TABLE)
+    assert mesure.flag is attendu
+
+
+def test_plusieurs_hauteurs_prennent_le_seuil_generique():
+    var = xr.DataArray(
+        np.asarray([[335.0], [335.0]], dtype="float32"),
+        dims=("height", "x"),
+        coords={"height": xr.DataArray([2.0, 100.0], dims=("height",), attrs={"units": "m"})},
+        attrs={"standard_name": "air_temperature", "units": "K"},
+    )
+    (mesure,) = domain_consistency(_jeu(t=var), TABLE)
+    assert mesure.flag is QartodFlag.GOOD
+
+
+def test_deux_tranches_donnent_deux_paires_jugees_chacune():
+    """Deux instants, quatre sorties : deux paires disjointes, pas une ambiguïté."""
+
+    def a(instant, t, d):
+        coords = {"valid_time": [np.datetime64(instant)]}
+        tt = xr.DataArray(
+            [t],
+            dims=("valid_time",),
+            coords=coords,
+            attrs={"standard_name": "air_temperature", "units": "K"},
+        )
+        dd = xr.DataArray(
+            [d],
+            dims=("valid_time",),
+            coords=coords,
+            attrs={"standard_name": "dew_point_temperature", "units": "K"},
+        )
+        return xr.Dataset({"t2m": tt}), xr.Dataset({"d2m": dd})
+
+    t06, d06 = a("2026-12-07T06:00", 280.0, 279.0)
+    t12, d12 = a("2026-12-07T12:00", 280.0, 282.0)
+    mesures = internal_consistency_across(
+        [("t06", t06), ("d06", d06), ("t12", t12), ("d12", d12)], TABLE
+    )
+    assert sorted(m.flag.name for m in mesures) == ["FAIL", "GOOD"]
+
+
+def test_un_instantane_ne_se_confronte_pas_a_un_maximum():
+    a = _grille([280.0], [0.0])
+    b = _grille([290.0], [0.0])
+    a["t2m"].attrs["cell_methods"] = "time: point"
+    b["t2m"].attrs["cell_methods"] = "time: maximum"
+    (mesure,) = external_comparison(a, b, COMPARAISON)
+    assert mesure.flag is QartodFlag.UNKNOWN
+    assert "statistical processing" in mesure.reason
+
+
+def test_un_fichier_dont_la_grille_est_decalee_echoue(tmp_path):
+    jeu = _jeu(t2m=_champ([280.0, 281.0], hauteur=None).assign_coords(x=[0.0, 1.0]))
+    cible = tmp_path / "x.nc"
+    jeu.assign_coords(x=[0.5, 1.5]).to_netcdf(cible, engine="netcdf4")
+    (assertion,) = write_roundtrip(jeu, cible)
+    assert assertion.outcome is EarlOutcome.FAILED
+    assert "Coordinate x" in assertion.detail

@@ -212,6 +212,16 @@ déclare ci-dessous son rattachement le plus proche.
 | famille `conversion` (P6) | EARL | **inventé** | affirmation de la chaîne : unité réécrite, fichier écrit |
 | `ThresholdBasis` : `physical`, `specified`, `empirical` | — ; le plus proche est la séparation QARTOD de `fail_span` et `suspect_span` | **inventé** | pourquoi une borne est où elle est. Une borne `physical` seule peut aller dans `fail_span` |
 
+**La table de conformité** ([conformite](conformite.md)) reprend le modèle
+de [standards-et-outillage.yaml](standards-et-outillage.yaml) :
+
+| X10 | Référentiel | Provenance | Sens |
+|---|---|---|---|
+| promesse (`docs/conformite/promesses.yaml`) | `earl:TestCriterion`, via `Invariant` | rattachement | ce que la chaîne s'engage à faire, à une étape, pour des sources |
+| mode `automatic`, `manual` | `earl:TestMode` | reprise | comment la promesse est vérifiée ; absent quand rien ne la vérifie |
+| résultat `passed`, `untested` | `earl:OutcomeValue` | reprise, **déduit du mode** | ce que la vérification rend ; jamais écrit à la main |
+| famille « rien ne se perd en silence », « ce qui sort est exploitable », « on ne devine pas à la place du producteur » | C1, exigence produit, C3 | **inventé** | à quel principe la promesse répond |
+
 **Trois pièges, et le mot qui les évite.**
 - **`valid_min` / `valid_max` de CF ne sont pas des bornes de plausibilité.**
   Dans le mécanisme NUG qu'ils servent, une valeur hors plage est

@@ -662,7 +662,10 @@ class Session:
                 xarray.open_dataset(a, engine="netcdf4") as ja,
                 xarray.open_dataset(b, engine="netcdf4") as jb,
             ):
-                return plausibility.external_comparison(ja, jb, self.plausibility_table)
+                empreintes = f"{base.file_digest(a)}+{base.file_digest(b)}"
+                return plausibility.external_comparison(
+                    ja, jb, self.plausibility_table, computed_on=empreintes
+                )
         except Exception as error:
             return (
                 QualityMeasurement(
