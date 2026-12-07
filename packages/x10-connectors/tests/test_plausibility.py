@@ -289,3 +289,20 @@ def test_un_entier_avec_valeur_de_remplissage_se_relit_identique(tmp_path):
     jeu.to_netcdf(cible, engine="netcdf4", encoding={"v": {"_FillValue": -9999}})
     (assertion,) = write_roundtrip(jeu, cible)
     assert assertion.outcome is EarlOutcome.PASSED
+
+
+def test_la_hauteur_se_reconnait_a_son_nom_standard_comme_cfgrib_l_ecrit():
+    """cfgrib écrit `heightAboveGround`, dimension de longueur 1 : c'est la
+    forme des sorties réelles, et le record sous abri doit s'y appliquer."""
+    var = xr.DataArray(
+        np.asarray([[280.0, 335.0]], dtype="float32"),
+        dims=("heightAboveGround", "x"),
+        coords={
+            "heightAboveGround": xr.DataArray(
+                [2.0], dims=("heightAboveGround",), attrs={"standard_name": "height", "units": "m"}
+            )
+        },
+        attrs={"standard_name": "air_temperature", "units": "K"},
+    )
+    (mesure,) = domain_consistency(_jeu(t2m=var), TABLE)
+    assert mesure.flag is QartodFlag.SUSPECT

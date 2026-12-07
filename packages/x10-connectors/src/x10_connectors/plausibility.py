@@ -114,14 +114,26 @@ def _quantities(dataset: xr.Dataset) -> Iterator[tuple[str, xr.DataArray]]:
         yield nom, var
 
 
+#: Les écritures UDUNITS du mètre qu'une coordonnée de hauteur peut porter.
+_METRES = ("m", "metre", "meter", "metres", "meters")
+
+
 def _height(var: xr.DataArray) -> float | None:
-    """La hauteur scalaire d'un champ, en mètres, ou `None` si elle n'est pas déclarée."""
-    coord = var.coords.get("height")
-    if coord is None or coord.size != 1:
-        return None
-    if str(coord.attrs.get("units", "m")) not in ("m", "metre", "meter", "metres", "meters"):
-        return None
-    return float(coord.values.reshape(-1)[0])
+    """La hauteur unique d'un champ, en mètres, ou `None` si elle n'est pas déclarée.
+
+    **La coordonnée se reconnaît à son nom standard CF, `height`, pas à son
+    nom de variable.** cfgrib l'appelle `heightAboveGround` et en fait une
+    dimension de longueur 1 : chercher `height` par son nom manquait toutes
+    les sorties GRIB réelles, mesuré le 07/12/2026 sur AROME, et les seuils
+    sous abri ne s'appliquaient jamais.
+    """
+    for nom, coord in var.coords.items():
+        if coord.attrs.get("standard_name") != "height" and str(nom) != "height":
+            continue
+        if coord.size != 1 or str(coord.attrs.get("units", "m")) not in _METRES:
+            return None
+        return float(coord.values.reshape(-1)[0])
+    return None
 
 
 def _threshold(
