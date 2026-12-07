@@ -329,7 +329,6 @@ class Session:
                 jeu,
                 retrieval,
                 options,
-                verdict=Verdict.COMPLETE,
                 reason="",
                 source_format="netCDF-4",
                 accounting=noaa_goes.account(source, jeu),
@@ -443,20 +442,24 @@ class Session:
         **Le verdict suit ce qui est perdu, pas ce qui est signalé.** Un
         écrêtage par l'hôte ampute la donnée — les réflectances sous le
         plancher n'existent plus —, et un compte sans échelle déclarée sort
-        sans son nom standard : les deux rendent `PARTIAL`. Une contradiction
-        entre catalogue et fichier, tranchée par le fichier, laisse la donnée
-        entière : `COMPLETE`, et la raison écrite.
+        sans son nom standard : les deux sont des pertes, nommées dans
+        `dropped` sous `<bande>:clipped` et `<bande>:scale`, et rendent
+        `PARTIAL`. Une contradiction entre catalogue et fichier, tranchée par
+        le fichier, laisse la donnée entière : `COMPLETE`, et la raison écrite.
         """
         dataset, evaluation = geotiff.open_granule(source)
-        partiel = evaluation.clipped or evaluation.radiometry == "undeclared"
+        bande = next(str(n) for n in dataset.data_vars if n != netcdf_cf.CRS_VARIABLE)
+        pertes: tuple[str, ...] = (f"{bande}:clipped",) if evaluation.clipped else ()
+        if evaluation.radiometry == "undeclared":
+            pertes += (f"{bande}:scale",)
         return self._normalise_cf(
             source,
             dataset,
             retrieval,
             options,
-            verdict=Verdict.PARTIAL if partiel else Verdict.COMPLETE,
             reason=" ; ".join(evaluation.signals),
             source_format="GeoTIFF",
+            losses=pertes,
         )
 
     def _normalise_cf(
@@ -466,10 +469,10 @@ class Session:
         retrieval: Retrieval | None,
         options: NormaliseOptions,
         *,
-        verdict: Verdict,
         reason: str,
         source_format: str,
         accounting: tuple[frozenset[str], frozenset[str], tuple[Exclusion, ...]] | None = None,
+        losses: tuple[str, ...] = (),
     ) -> GranuleReport:
         """Contracte et écrit un jeu **déjà normalisé** par son module de format.
 
@@ -478,7 +481,10 @@ class Session:
 
         `accounting` est l'inventaire du module de format — `(entrée, servi,
         écarté)` — quand l'entrée porte plus que ce qui sort. Sans lui, une
-        bande raster entre et sort sous le même nom.
+        bande raster entre et sort sous le même nom. `losses` nomme ce que le
+        module de format a perdu **dans** une grandeur servie : des valeurs
+        écrêtées, une échelle absente. **Le verdict ne vient que de `dropped`**,
+        pour tous les formats.
         """
         grandeurs = [
             str(n)
@@ -486,14 +492,14 @@ class Session:
             if n != netcdf_cf.CRS_VARIABLE and not str(n).endswith(netcdf_cf.BOUNDS_SUFFIX)
         ]
         entree, servi, excluded = accounting or (frozenset(grandeurs), frozenset(grandeurs), ())
-        dropped = _losses(entree, servi, excluded)
-        if dropped:
-            verdict = Verdict.PARTIAL
+        perdues = _losses(entree, servi, excluded)
+        if perdues:
             reason = _join(
                 reason,
-                f"{len(dropped)} variable(s) present on input are neither served nor "
+                f"{len(perdues)} variable(s) present on input are neither served nor "
                 "excluded by a named rule",
             )
+        dropped = tuple(sorted({*perdues, *losses}))
         reference = contract_fingerprint(
             output_contract((dataset,), strict_units=options.strict_units).json_stable()
         )
@@ -523,7 +529,7 @@ class Session:
             dropped=dropped,
             excluded=excluded,
             contract=reference,
-            verdict=verdict,
+            verdict=Verdict.PARTIAL if dropped else Verdict.COMPLETE,
             reason=reason,
             plausibility=evaluation.measurements,
             conversion=evaluation.assertions,

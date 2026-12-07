@@ -67,6 +67,8 @@ class Verdict(StrEnum):
     |---|---|
     | `COMPLETE` | tout ce qui est entré est ressorti, ou a été écarté par une règle nommée |
     | `PARTIAL` | la donnée est là, amputée, et ce qui manque est nommé |
+    | `FAILED` | ce granule n'a pas pu être traité |
+    | `NOT_ASSESSED` | on ne s'est pas prononcé |
 
     **Une perte n'est pas un retrait.** Une perte est ce que la sortie ne
     permet plus de reconstituer : elle va dans `dropped` et rend `PARTIAL`.
@@ -74,8 +76,6 @@ class Verdict(StrEnum):
     il laisse `COMPLETE`. Les compter ensemble ferait crier le verdict sur
     tout granule qui porte du vent dérivé, et un contrôle qui crie toujours
     cesse d'être lu.
-    | `FAILED` | ce granule n'a pas pu être traité |
-    | `NOT_ASSESSED` | on ne s'est pas prononcé |
 
     `FAILED` et `NOT_ASSESSED` ne se confondent pas : « j'ai essayé et je n'ai
     pas pu » n'est pas « je n'ai pas eu de quoi essayer ». Le second arrive
@@ -159,9 +159,10 @@ class GranuleReport(BaseModel):
     #: comparaison des identités, qui rend `dropped` et `excluded`.
     fields_out: int = 0
 
-    #: Identités présentes à l'entrée, ni servies ni écartées par une règle :
-    #: les **pertes**. « Il manque quelque chose » ne permet aucun arbitrage ;
-    #: la liste, si.
+    #: Les **pertes** : identités présentes à l'entrée, ni servies ni écartées
+    #: par une règle, et ce qu'une grandeur servie a perdu en route —
+    #: `<bande>:clipped`, `<bande>:scale` pour un raster. « Il manque quelque
+    #: chose » ne permet aucun arbitrage ; la liste, si.
     dropped: tuple[str, ...] = ()
 
     #: Ce que X10 a **décidé** d'écarter, avec la règle qui le décide. Ne
