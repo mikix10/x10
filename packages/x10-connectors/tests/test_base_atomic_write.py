@@ -70,6 +70,25 @@ def test_un_echec_preserve_la_version_precedente(tmp_path):
     assert _residus(tmp_path) == [cible]
 
 
+def test_un_renommage_refuse_ne_laisse_pas_de_provisoire(tmp_path, monkeypatch):
+    """Sous Windows, une cible tenue ouverte par un autre processus — un
+    serveur qui la lit — fait refuser le renommage. Le provisoire ne doit pas
+    rester à côté d'elle, et l'ancienne version reste en place."""
+    import os
+
+    cible = tmp_path / "servi.nc"
+    cible.write_bytes(b"ancien")
+
+    def refuse(src, dst):
+        raise PermissionError(13, "The process cannot access the file", str(dst))
+
+    monkeypatch.setattr(os, "replace", refuse)
+    with pytest.raises(PermissionError), atomic_write(cible) as provisoire:
+        provisoire.write_bytes(b"nouveau")
+    assert _residus(tmp_path) == [cible]
+    assert cible.read_bytes() == b"ancien"
+
+
 def test_une_ecriture_reussie_remplace_la_version_precedente(tmp_path):
     cible = tmp_path / "granule.grib2"
     cible.write_bytes(b"ancien")

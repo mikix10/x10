@@ -119,14 +119,14 @@ def split_run(stem: str) -> tuple[str, datetime | None]:
     rendu tel quel, avec `None`. Deux réseaux dans un même nom lèvent : on ne
     saurait pas lequel est le bon.
     """
-    trouves = list(RUN_IN_NAME.finditer(stem))
-    if not trouves:
+    found = list(RUN_IN_NAME.finditer(stem))
+    if not found:
         return stem, None
-    if len(trouves) > 1:
+    if len(found) > 1:
         raise ValueError(f"{stem!r}: the name carries several model runs.")
-    [m] = trouves
-    reseau = datetime.fromisoformat(f"{m[1]}T{m[2]}:{m[3]}:{m[4]}+00:00")
-    return stem[: m.start()] + stem[m.end() :], reseau
+    [m] = found
+    run = datetime.fromisoformat(f"{m[1]}T{m[2]}:{m[3]}:{m[4]}+00:00")
+    return stem[: m.start()] + stem[m.end() :], run
 
 
 #: Suffixe des fichiers en cours d'ecriture. Le point initial les masque sur
@@ -185,7 +185,13 @@ def atomic_write(target: Path) -> Iterator[Path]:
         raise
     if not provisoire.exists():
         raise NoOutputFileError(f"No file produced for {target.name!r}.")
-    os.replace(provisoire, target)
+    # Le renommage peut échouer — sous Windows, une cible tenue ouverte par
+    # un autre processus le refuse. Le provisoire ne doit pas lui survivre.
+    try:
+        os.replace(provisoire, target)
+    except BaseException:
+        provisoire.unlink(missing_ok=True)
+        raise
 
 
 class BaseConnector:
