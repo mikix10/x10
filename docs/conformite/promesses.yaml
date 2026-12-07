@@ -568,7 +568,7 @@ promises:
 - identifier: PRO-121
   stage: exposure
   family: usable_output
-  statement: "EDR `datetime` (EDR 1.1, A.5.9) sert l'instant RFC 3339, l'heure sans secondes lue `:00`, et l'intervalle fermé ou ouvert par `..` ou par une borne vide."
+  statement: "EDR `datetime` (EDR 1.1, A.5.9) sert l'instant RFC 3339 (décalage `Z`, `+00:00` ou `-00:00`), l'heure sans secondes lue `:00`, et l'intervalle fermé ou ouvert par `..` ou par une borne vide."
   sources:
   - api
   scope: functional
@@ -589,7 +589,7 @@ promises:
 - identifier: PRO-123
   stage: exposure
   family: no_guessing
-  statement: "EDR `datetime` hors de la grammaire est refusé en 400 nommé : texte illisible, date seule, autre fuseau qu'UTC, liste (admise par EDR 1.2, non servie), intervalle ouvert aux deux bouts."
+  statement: "EDR `datetime` hors de la grammaire est refusé en 400 nommé : texte illisible, date seule, heure sans décalage ou en un autre fuseau qu'UTC, liste (admise par EDR 1.2, non servie), intervalle ouvert aux deux bouts."
   sources:
   - api
   scope: functional
@@ -692,6 +692,42 @@ promises:
   mode: automatic
   enforced_by:
   - services/x10-api/tests/test_app.py::test_une_entree_du_client_ne_rend_jamais_500
+  - services/x10-api/tests/test_app.py::test_un_seul_noeud_rend_la_valeur_du_fichier
+  - services/x10-api/tests/test_app.py::test_la_configuration_charge_les_fournisseurs_derives
+- identifier: PRO-133
+  stage: exposure
+  family: no_guessing
+  statement: "Un `subset` hors de la grammaire du brouillon Coverages 1.0.0rc4 est refusé en 400 nommé : borne vide, parties sans virgule ou à virgule double, axe en casse différente."
+  sources:
+  - api
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - services/x10-api/tests/test_app.py::test_coverages_subset_hors_grammaire_rend_400_et_sa_cause
+- identifier: PRO-134
+  stage: exposure
+  family: usable_output
+  statement: "Coverages (brouillon 1.0.0rc4) : une valeur temporelle unique réduit la dimension."
+  sources:
+  - api
+  scope: functional
+  note: "Écart : X10 rend un axe `t` à une seule valeur ; pygeoapi 0.24 découpe toujours par intervalle."
+- identifier: PRO-135
+  stage: exposure
+  family: usable_output
+  statement: "EDR `datetime` admet les listes d'instants (EDR 1.2, A.47)."
+  sources:
+  - api
+  scope: functional
+  note: "Écart : refusées en 400 nommé ; pygeoapi 0.24 ne déclare que la classe `core` d'EDR 1.0."
+- identifier: PRO-136
+  stage: exposure
+  family: no_silent_loss
+  statement: "EDR `position` hors de la grille ne rend pas la valeur d'un nœud lointain."
+  sources:
+  - api
+  scope: functional
+  note: "Écart : le nœud le plus proche est rendu en 200 ; la tolérance au bord de grille n'est pas fixée."
 - identifier: PRO-090
   stage: registry
   family: no_guessing

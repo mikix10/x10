@@ -76,7 +76,7 @@ def _axes(c: Collection) -> Axes:
     extent = {c.latitude: (str(south), str(north)), c.longitude: (str(west), str(east))}
     if c.time is not None and c.time_extent is not None:
         extent[c.time] = c.time_extent
-    return Axes(c.latitude, c.longitude, c.time, extent)
+    return Axes(c.latitude, c.longitude, c.time, extent, frozenset(c.variables))
 
 
 def _derived(config: dict[str, Any]) -> dict[str, Any]:

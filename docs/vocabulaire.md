@@ -222,7 +222,7 @@ réellement, mesuré, et non ce que la norme permet.
 | axe `valid_time` | `time(…)` sous `subset` (Coverages 1.0.0rc4, brouillon) | alias de l'axe daté, quel que soit son nom dans le fichier | — |
 | instant demandé | `date-time` RFC 3339 (EDR `datetime`) ; valeur unique sous `subset` (Coverages) | EDR : date-heure complète, l'heure sans secondes lue `:00` ; Coverages : l'instant exact, composantes omises à zéro | une date seule est refusée sur EDR, minuit sur Coverages |
 | intervalle ouvert | `..` ou borne vide (EDR, `datetime` Coverages) ; `*` (`subset` Coverages) | borné par l'étendue de l'axe | — |
-| intersection vide | 204 (EDR 1.1 §9.2 ; Coverages « 204 or 404 ») | 204, et seulement elle | — |
+| intersection vide | 204 (EDR 1.1 §9.2 ; Coverages « 204 or 404 ») | 204 ; les autres 204 relevés le 07/12/2026 — instant EDR, nom de paramètre inconnu — sont devenus 200 ou 400 | — |
 | instance d'une collection | `/collections/{c}/instances` (EDR, classe *Instances*) | 404 nommé | classe non servie : une collection par fichier |
 
 **Révision du 07/12/2026 : « le concédant (`creator_name`) » est contesté.** ACDD définit `creator_name` comme le nom du créateur de la donnée, pas de son concédant ; les deux coïncident souvent, pas sur une source republiée. Le nom d'attribut est maintenu en l'état.

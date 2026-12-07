@@ -113,3 +113,22 @@ def test_un_fichier_sans_variable_a_unites_est_refuse(tmp_path: Path, grille: Pa
         ds.to_netcdf(tmp_path / "vide.nc")
     with pytest.raises(UnservableFile, match="no variable declares units"):
         describe(tmp_path / "vide.nc")
+
+
+def test_l_etendue_temporelle_ignore_un_pas_sans_date(tmp_path: Path):
+    """`NaT` en texte deviendrait une borne illisible de `*` ou de `..`."""
+    import xarray as xr
+
+    chemin = _grille(tmp_path / "g.nc")
+    with xr.open_dataset(chemin) as ds:
+        temps = ds.valid_time.values.copy()
+        ds = ds.load()
+    temps[-1] = np.datetime64("NaT")
+    ds.assign_coords(valid_time=("valid_time", temps, ds.valid_time.attrs)).to_netcdf(
+        tmp_path / "nat.nc"
+    )
+    assert describe(tmp_path / "nat.nc").time_extent == (
+        "2026-12-02T00:00:00",
+        "2026-12-02T06:00:00",
+    )
+    assert describe(chemin).time_extent == ("2026-12-02T00:00:00", "2026-12-02T12:00:00")

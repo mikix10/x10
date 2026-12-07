@@ -197,9 +197,14 @@ def describe(path: Path) -> Collection:
 def _time_extent(ds: xr.Dataset, axis: str | None) -> tuple[str, str] | None:
     import numpy as np
 
-    if axis is None or ds.sizes[axis] == 0:
+    if axis is None:
         return None
+    # Un pas sans date (`NaT`) ne borne rien : il est ignoré, et un axe qui
+    # n'en a pas d'autre n'a pas d'étendue.
     values = ds.coords[axis].values
+    values = values[~np.isnat(values)]
+    if values.size == 0:
+        return None
     first, last = (str(np.datetime_as_string(v, unit="s")) for v in (values.min(), values.max()))
     return first, last
 

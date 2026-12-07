@@ -228,6 +228,9 @@ def _pas(client: TestClient, url: str) -> list[str]:
         (f"../{JOUR}T06:00:00Z", ["00:00", "06:00"]),
         # Une borne vide vaut `..` (Common, permission 7 ; brouillon Coverages).
         (f"{JOUR}T06:00:00Z/", ["06:00", "12:00"]),
+        # `-00:00` est de l'UTC (RFC 3339 §4.3) ; `+00:00` aussi.
+        (f"{JOUR}T06:00:00-00:00", ["06:00"]),
+        (f"{JOUR}T06:00:00%2B00:00", ["06:00"]),
     ],
 )
 def test_edr_datetime_sert_l_instant_et_les_intervalles(
@@ -257,6 +260,8 @@ def test_edr_position_a_un_instant_rend_le_pas_et_non_204(
         (f"{JOUR}T00:00:00Z,{JOUR}T06:00:00Z", "lists are not supported"),
         ("../..", "open at both ends"),
         (f"{JOUR}T06:00:00%2B02:00", "not in UTC"),
+        # RFC 3339 exige un décalage : une heure sans lui n'est pas lue UTC.
+        (f"{JOUR}T06:00:00", "no UTC offset"),
     ],
 )
 def test_edr_datetime_hors_grammaire_rend_400_et_sa_cause(
@@ -306,6 +311,8 @@ def test_coverages_une_valeur_est_un_instant_et_un_intervalle_s_etend(
         (f'subset=valid_time("{JOUR}T06:00:00Z":*)', ["06:00", "12:00"]),
         (f'subset=valid_time(*:"{JOUR}T06:00:00Z")', ["00:00", "06:00"]),
         ("subset=valid_time(*:*)", ["00:00", "06:00", "12:00"]),
+        # `*` seul vaut le dernier pas (/req/subsetting-general/wildcard-limits).
+        ("subset=valid_time(*)", ["12:00"]),
         (f"datetime={JOUR}T06:00:00Z/..", ["06:00", "12:00"]),
         (f"datetime=../{JOUR}T06:00:00Z", ["00:00", "06:00"]),
         (f"datetime={JOUR}T06:00:00Z/", ["06:00", "12:00"]),
@@ -356,6 +363,8 @@ def test_un_meme_axe_donne_deux_fois_rend_400(serveur: tuple[TestClient, Assembl
     ("url", "cause"),
     [
         (f"{POSITION}&datetime={JOUR}T12:00:00Z/{JOUR}T06:00:00Z", "after it ends"),
+        # Moins d'une minute : sous EDR, chaque borne est l'instant qu'elle nomme.
+        (f"{POSITION}&datetime={JOUR}T06:00:30Z/{JOUR}T06:00Z", "after it ends"),
         ("/collections/2t-6h__00/cube?bbox=4,44,6,42&f=json", "south is greater"),
         (
             f'{COUVERTURE}&subset=valid_time("{JOUR}T12:00:00Z":"{JOUR}T06:00:00Z")',
@@ -409,7 +418,9 @@ def test_les_instances_rendent_404_nomme(serveur: tuple[TestClient, Assembly], c
     assert rep.status_code == 404
     assert "Instances" in rep.json()["description"]
     with TestClient(Starlette(routes=[Mount("/ogc", app=assembly.app)])) as monte:
-        assert monte.get(f"/ogc{chemin}").status_code == 404
+        rep = monte.get(f"/ogc{chemin}")
+        assert rep.status_code == 404
+        assert "Instances" in rep.json()["description"]
 
 
 @pytest.mark.parametrize(
@@ -436,6 +447,12 @@ def test_netcdf_avec_une_selection_est_servi_sur_tout_systeme(
         # Une valeur spatiale unique : pygeoapi levait sur la borne manquante.
         ("/collections/2t-6h__00/coverage?subset=latitude(43)&f=json", 200),
         ("/collections/2t-6h__00/coverage?subset=latitude(43.1)&f=json", 204),
+        # Un seul nœud sur chaque axe : pygeoapi levait sur `float()` d'un tableau.
+        ("/collections/2t-6h__00/coverage?bbox=5,43,5,43&f=json", 200),
+        ("/collections/2t-6h__00/cube?bbox=5,43,5,43&f=json", 200),
+        ("/collections/2t-6h__00/coverage?subset=latitude(43:43),longitude(5:5)&f=json", 200),
+        # Un nom inconnu parmi d'autres : pygeoapi rendait 204.
+        (f"{POSITION}&parameter-name=t2m,foo", 400),
     ],
 )
 def test_une_entree_du_client_ne_rend_jamais_500(
@@ -444,3 +461,59 @@ def test_une_entree_du_client_ne_rend_jamais_500(
     """204 est réservé à l'intersection vide ; le reste est servi ou refusé."""
     client, _ = serveur
     assert client.get(url).status_code == statut
+
+
+def test_un_seul_noeud_rend_la_valeur_du_fichier(
+    serveur: tuple[TestClient, Assembly], tmp_path: Path
+):
+    client, _ = serveur
+    attendu = xr.open_dataset(_grille(tmp_path / "ref.nc")).t2m.sel(latitude=43.0, longitude=5.0)
+    for url in (
+        "/collections/2t-6h__00/coverage?bbox=5,43,5,43&f=json",
+        "/collections/2t-6h__00/cube?bbox=5,43,5,43&f=json",
+    ):
+        couverture = client.get(url).json()
+        assert couverture["domain"]["axes"]["x"]["values"] == [5.0]
+        assert couverture["domain"]["axes"]["y"]["values"] == [43.0]
+        valeurs = couverture["ranges"]["t2m"]["values"]
+        assert valeurs == pytest.approx(attendu.values.ravel().tolist())
+
+
+@pytest.mark.parametrize(
+    ("subset", "cause"),
+    [
+        # Sous `subset`, une borne ouverte s'écrit `*`.
+        (f'valid_time("{JOUR}T06:00:00Z":)', "empty bound"),
+        (f'valid_time(:"{JOUR}T06:00:00Z")', "empty bound"),
+        ("latitude(43:44)longitude(5:6)", "not understood"),
+        ("latitude(43:44),,longitude(5:6)", "not understood"),
+        ("latitude(43:44),", "not understood"),
+        (f'TIME("{JOUR}T06:00:00Z")', "case-sensitive: time"),
+        ("LATITUDE(43:44)", "case-sensitive: latitude"),
+    ],
+)
+def test_coverages_subset_hors_grammaire_rend_400_et_sa_cause(
+    serveur: tuple[TestClient, Assembly], subset: str, cause: str
+):
+    """Une borne vide était lue comme un instant ; une partie sans virgule, passée."""
+    client, _ = serveur
+    rep = client.get(f"/collections/2t-6h__00/coverage?subset={subset}&f=json")
+    assert rep.status_code == 400
+    assert cause in rep.json()["description"]
+
+
+def test_la_configuration_charge_les_fournisseurs_derives(serveur: tuple[TestClient, Assembly]):
+    """Sans eux, le défaut NetCDF ne se voit que sous Windows : le test le départage partout."""
+    import json
+
+    from pygeoapi.plugin import load_plugin
+
+    from x10_api.provider import XarrayCoverageProvider, XarrayEDRProvider
+
+    _, assembly = serveur
+    ressource = json.loads(assembly.config.read_text(encoding="utf-8"))["resources"]["2t-6h__00"]
+    noms = [f["name"] for f in ressource["providers"]]
+    assert noms == ["x10_api.provider.XarrayCoverageProvider", "x10_api.provider.XarrayEDRProvider"]
+    charges = [load_plugin("provider", f) for f in ressource["providers"]]
+    assert isinstance(charges[0], XarrayCoverageProvider)
+    assert isinstance(charges[1], XarrayEDRProvider)

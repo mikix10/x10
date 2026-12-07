@@ -24,19 +24,23 @@ Coverages suit le brouillon *OGC API - Coverages Part 1* 1.0.0rc4 :
   omises valant zéro : `"2026-12-02"` est minuit, pas la journée ;
 - dans un intervalle, la borne de fin s'étend à sa plus petite composante :
   `"2026-12-02":"2026-12-02"` couvre la journée ;
-- `*` vaut la borne de l'axe, en bas comme en haut, et `datetime` s'ouvre par
-  `..` ou par une borne vide ;
+- `*` vaut la borne de l'axe, en bas comme en haut, et seul il vaut le
+  dernier pas ; `datetime` s'ouvre par `..` ou par une borne vide, `subset`
+  par `*` seulement ;
 - des `subset` répétés se fusionnent, mais un même axe donné deux fois est
   refusé ; `time` désigne l'axe daté, quel que soit son nom dans le fichier.
 
 EDR suit *OGC API - EDR* 1.1, A.5.9 : `datetime` est un instant RFC 3339 ou
 un intervalle, fermé ou ouvert par `..`. Deux tolérances : l'heure sans
-secondes est lue `:00`, et une borne vide vaut `..`. Une date seule est
+secondes est lue `:00`, et une borne vide vaut `..`. Le décalage est exigé,
+comme RFC 3339 l'exige : `Z`, `+00:00` ou `-00:00` ; une heure sans décalage
+est refusée plutôt que lue UTC. Sous Coverages, le brouillon permet de
+l'omettre, et l'heure est alors lue UTC. Une date seule est
 refusée : `position` la lirait comme la journée, `cube` comme minuit. Sur
 `position`, un instant devient l'intervalle dégénéré qu'il désigne : pygeoapi
 le comparerait à la seule date, et rendrait 204 sur un pas existant.
 
-**Un intervalle inversé est refusé partout**, `subset`, `datetime` ou `bbox,
+**Un intervalle inversé est refusé partout**, `subset`, `datetime` ou `bbox`,
 EDR comme Coverages : pygeoapi le remettait à l'endroit en silence sur EDR, et
 rendait 204 sur Coverages.
 
@@ -100,7 +104,8 @@ _INSTANCES_PATH = re.compile(r"^/collections/[^/]+/instances(?:/.*)?$")
 _CRS84 = {CRS84, "CRS84", "OGC:CRS84"}
 _SUBSET_PART = re.compile(r'(?P<axis>[A-Za-z_][\w.-]*)\((?P<values>(?:"[^"]*"|[^)"])*)\)')
 #: `+` non encodé arrive en espace : ` 00:00` est le `+00:00` d'un client.
-_UTC_SUFFIX = re.compile(r"([Zz]|[+ ]00:00)$")
+#: `-00:00` est de l'UTC dont le décalage local est inconnu (RFC 3339 §4.3).
+_UTC_SUFFIX = re.compile(r"([Zz]|[+ -]00:00)$")
 _OFFSET = re.compile(r"[+ -]\d{2}:\d{2}$")
 #: Une date, suivie ou non d'une heure ; les secondes sont facultatives.
 _DATE_TIME = re.compile(
@@ -143,6 +148,8 @@ class Axes:
     #: Les bornes de chaque axe, en texte, par nom d'axe : ce que vaut `*` ou
     #: `..`. Un axe absent n'admet pas de borne ouverte.
     extent: dict[str, tuple[str, str]] = field(default_factory=dict)
+    #: Les paramètres servis ; vide, `parameter-name` n'est pas vérifié.
+    parameters: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -159,13 +166,17 @@ class _Instant:
         return self.start.isoformat()
 
 
-def _instant(value: str, *, date_only: bool) -> _Instant:
+def _instant(value: str, *, date_only: bool, offset_required: bool = False) -> _Instant:
     """Lire une date-heure UTC ; une date seule n'est admise que si `date_only`."""
     raw = value.strip()
     if _UTC_SUFFIX.search(raw):
         raw = _UTC_SUFFIX.sub("", raw)
     elif _OFFSET.search(raw):
         raise CoverageQueryRefused(f"time {value!r} is not in UTC; give it in UTC.")
+    elif offset_required and "T" in raw.upper():
+        raise CoverageQueryRefused(
+            f"time {value[:40]!r} has no UTC offset; give it as {value[:40]}Z (RFC 3339)."
+        )
     match = _DATE_TIME.match(raw)
     if match is None:
         raise CoverageQueryRefused(
@@ -218,18 +229,32 @@ def _time_bounds(axis: str, low: str | None, high: str | None, axes: Axes) -> st
     return f'{axis}("{first}":"{last}")'
 
 
-def _time_subset(axis: str, values: str, axes: Axes) -> str:
-    bounds = [b.strip() for b in re.findall(r'"[^"]*"|[^:"]+', values) if b.strip()]
-    if any(b != "*" and not b.startswith('"') for b in bounds):
+def _time_bounds_of(axis: str, values: str) -> list[str | None]:
+    """Les bornes d'un `subset` temporel : un texte cité, ou `*` (`None`)."""
+    bounds = [""]
+    for token in re.findall(r'"[^"]*"|:|[^:"]+', values):
+        if token == ":":
+            bounds.append("")
+        else:
+            bounds[-1] += token.strip()
+    if any(b not in ("", "*") and not (len(b) > 1 and b[0] == b[-1] == '"') for b in bounds):
         raise CoverageQueryRefused(f'quote the values of {axis}, as {axis}("2026-12-03T15:00:00").')
-    unquoted = [None if b == "*" else b.strip('"') for b in bounds]
-    if len(unquoted) == 1 and unquoted[0] is not None:
-        # Une valeur unique est une tranche à l'instant exact.
-        exact = _instant(unquoted[0], date_only=True).exact
-        return f'{axis}("{exact}":"{exact}")'
-    if len(unquoted) == 2:
-        return _time_bounds(axis, unquoted[0], unquoted[1], axes)
-    raise CoverageQueryRefused(f"{axis} takes one value or one interval.")
+    if len(bounds) > 2:
+        raise CoverageQueryRefused(f"{axis} takes one value or one interval.")
+    if any(b == "" for b in bounds):
+        raise CoverageQueryRefused(f"{axis} has an empty bound; write an open bound as *.")
+    return [None if b == "*" else b[1:-1] for b in bounds]
+
+
+def _time_subset(axis: str, values: str, axes: Axes) -> str:
+    bounds = _time_bounds_of(axis, values)
+    if len(bounds) == 2:
+        return _time_bounds(axis, bounds[0], bounds[1], axes)
+    [value] = bounds
+    # Une valeur unique est une tranche à l'instant exact ; `*` seul, le
+    # dernier pas (/req/subsetting-general/wildcard-limits).
+    exact = _instant(value, date_only=True).exact if value is not None else _bound(axes, axis, 1)
+    return f'{axis}("{exact}":"{exact}")'
 
 
 def _number(axis: str, value: str) -> float:
@@ -332,7 +357,7 @@ def _closed(
 
 
 def _edr_instant(value: str) -> _Instant:
-    return _instant(value, date_only=False)
+    return _instant(value, date_only=False, offset_required=True)
 
 
 def _edr_datetime(value: str, query_type: str, axes: Axes | None) -> str:
@@ -351,7 +376,9 @@ def _edr_datetime(value: str, query_type: str, axes: Axes | None) -> str:
         raise CoverageQueryRefused("datetime must be an instant or an interval.")
     low, high = (None if b in ("", "..") else _edr_instant(b) for b in bounds)
     if low is not None and high is not None:
-        _ordered("datetime", low, high)
+        # Sous EDR, une borne est l'instant exact qu'elle nomme (D1).
+        if low.start > high.start:
+            raise CoverageQueryRefused("datetime interval starts after it ends.")
         return f"{low.exact}Z/{high.exact}Z"
     extent = axes.extent.get(axes.time) if axes is not None and axes.time else None
     if extent is not None:
@@ -381,6 +408,14 @@ def check_edr_query(query: str, query_type: str, *, axes: Axes | None = None) ->
             continue
         if key == "bbox":
             _bbox_numbers(value)
+        if key == "parameter-name" and axes is not None and axes.parameters:
+            # pygeoapi rend 204 si un seul des noms est inconnu.
+            unknown = sorted(set(value.split(",")) - axes.parameters)
+            if unknown:
+                raise CoverageQueryRefused(
+                    f"parameter-name {_bounded(unknown)} not served; "
+                    f"served: {_bounded(sorted(axes.parameters))}."
+                )
         if key == "datetime":
             if axes is not None and axes.time is None:
                 raise CoverageQueryRefused("this collection has no time axis; drop datetime.")
@@ -396,16 +431,29 @@ def check_edr_query(query: str, query_type: str, *, axes: Axes | None = None) ->
 def _subset_parts(values: Mapping[str, list[str]], axes: Axes) -> list[tuple[str, str]]:
     """Les parties de tous les `subset`, fusionnées, l'alias `time` résolu."""
     parts: list[tuple[str, str]] = []
+    known = {axes.latitude, axes.longitude, _TIME_ALIAS} | ({axes.time} if axes.time else set())
     for subset in values.get("subset", []):
-        found = list(_SUBSET_PART.finditer(subset))
-        leftover = _SUBSET_PART.sub("", subset).replace(",", "").strip()
-        if leftover or not found:
-            raise CoverageQueryRefused(f"subset {subset[:80]!r} is not understood.")
-        for part in found:
+        position = 0
+        while True:
+            part = _SUBSET_PART.match(subset, position)
+            if part is None:
+                raise CoverageQueryRefused(f"subset {subset[:80]!r} is not understood.")
             axis = part["axis"]
+            if axis not in known and axis.lower() in {k.lower() for k in known}:
+                [right] = [k for k in known if k.lower() == axis.lower()]
+                raise CoverageQueryRefused(
+                    f"subset axis {axis[:40]!r} is unknown; axis names are case-sensitive: {right}."
+                )
             if axis == _TIME_ALIAS and axes.time is not None:
                 axis = axes.time
             parts.append((axis, part["values"]))
+            position = part.end()
+            if position == len(subset):
+                break
+            # Une seule virgule entre deux parties, et rien d'autre.
+            if subset[position] != ",":
+                raise CoverageQueryRefused(f"subset {subset[:80]!r} is not understood.")
+            position += 1
     axes_named = [axis for axis, _ in parts]
     repeated = sorted({a for a in axes_named if axes_named.count(a) > 1})
     if repeated:

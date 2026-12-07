@@ -79,14 +79,18 @@ contre pygeoapi 0.24.
 
 | Forme | Norme visée | Rendu |
 |---|---|---|
-| EDR `datetime`, instant RFC 3339 | EDR 1.1, A.5.9 | servi ; l'heure sans secondes est lue `:00` |
+| EDR `datetime`, instant RFC 3339 | EDR 1.1, A.5.9 | servi ; l'heure sans secondes est lue `:00` ; décalage `Z`, `+00:00` ou `-00:00` exigé, une heure sans décalage est refusée |
 | EDR `datetime`, `a/b`, `a/..`, `../b` | EDR 1.1, A.5.9 | servi ; une borne vide vaut `..` |
 | EDR `position` à un instant | EDR 1.1, A.5.9 | le pas de cet instant |
 | EDR intervalle ouvert au-delà du domaine | EDR 1.1, §9.2 | 204 |
 | EDR date seule, liste `a,b`, `../..`, texte illisible | EDR 1.1, A.5.9 | 400 ; les listes d'EDR 1.2 ne sont pas servies |
-| Coverages, valeur temporelle unique | Coverages 1.0.0rc4 (brouillon) | l'instant exact, composantes omises à zéro : `"2026-12-02"` est minuit |
+| Coverages, valeur temporelle unique | Coverages 1.0.0rc4 (brouillon) | l'instant exact, composantes omises à zéro : `"2026-12-02"` est minuit ; sans décalage, l'heure est lue UTC (permission du brouillon) |
 | Coverages, intervalle `"d":"d"` | Coverages 1.0.0rc4 (brouillon) | la fin s'étend à sa plus petite composante : la journée |
-| Coverages, `*` en borne ; `datetime` ouvert | Coverages 1.0.0rc4 (brouillon) | la borne de l'axe |
+| Coverages, `*` en borne ; `datetime` ouvert | Coverages 1.0.0rc4 (brouillon) | la borne de l'axe ; `*` seul, le dernier pas |
+| Coverages, borne vide sous `subset` (`("a":)`) | Coverages 1.0.0rc4 (brouillon) | 400 : la borne ouverte s'y écrit `*` |
+| `subset` mal formé : parties sans virgule, virgule double, axe en casse différente | Coverages 1.0.0rc4 (brouillon) | 400, en nommant l'axe attendu |
+| EDR `parameter-name` inconnu, même parmi d'autres | EDR 1.1, §9.2 | 400 |
+| sélection d'un seul nœud sur chaque axe | — | servie en point (`PointSeries`) |
 | Coverages, axe `time` | Coverages 1.0.0rc4 (brouillon) | l'axe daté de la collection |
 | Coverages, `subset` répétés | Coverages 1.0.0rc4 (brouillon) | fusionnés ; un même axe deux fois : 400 |
 | tout autre paramètre répété | OGC API Common 1.0, §8.3 | 400 |
@@ -94,10 +98,15 @@ contre pygeoapi 0.24.
 | `/collections/{c}/instances` et dessous | EDR 1.1, §9.2 | 404 : la classe *Instances* n'est pas servie |
 | intersection vide | EDR 1.1, §9.2 ; Coverages 1.0.0rc4 | 204 |
 
-**Deux écarts restent.** Les listes de `datetime` qu'admet EDR 1.2 sont
-refusées, pygeoapi 0.24 ne déclarant que la classe `core` d'EDR 1.0. Et
-`position` rend le nœud le plus proche même pour un point hors de la grille :
-le refuser demanderait de fixer une tolérance au bord, que rien ne donne.
+**Trois écarts restent**, écrits aussi dans [la table de conformité](conformite.md) :
+- les listes de `datetime` qu'admet EDR 1.2 sont refusées, pygeoapi 0.24 ne
+  déclarant que la classe `core` d'EDR 1.0 ;
+- une valeur temporelle unique sous Coverages devrait **réduire** la
+  dimension (brouillon 1.0.0rc4) : X10 rend un axe `t` à une seule valeur,
+  pygeoapi 0.24 découpant toujours par intervalle ;
+- `position` rend le nœud le plus proche même pour un point hors de la
+  grille : le refuser demanderait de fixer une tolérance au bord, que rien
+  ne donne.
 
 **Le domaine temporel n'est pas déclaré dans la configuration.** pygeoapi
 le publie dans `extent.temporal`, tiré du fichier, sans `Z` et en
@@ -191,7 +200,9 @@ chemin fermé d'un dossier temporaire.
 
 **9. EDR `cube` sur une emprise sans nœud rend 500.** pygeoapi lit la
 première coordonnée d'une sélection vide. Le fournisseur EDR dérivé rend
-204, l'intersection vide.
+204, l'intersection vide. Une sélection d'**un seul** nœud sur chaque axe
+levait aussi, sur Coverages comme sur `cube` : les deux fournisseurs dérivés
+la réduisent à un point.
 
 **Constat en amont, non traité ici.** Une sortie AROME `SP1` du 03/12/2026
 porte une variable nommée `unknown`, sans unités : le paramètre GRIB 237385,
