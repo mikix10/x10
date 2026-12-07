@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 from urllib.request import Request, urlopen
 
-from x10_models import Agent, Retrieval, Rights
+from x10_models import Agent, CdmDataType, Retrieval, Rights
 
 from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
 from .observability import (
@@ -65,6 +65,8 @@ SOURCE_HARVESTER = "data.gouv.fr"
 SOURCE_KIND = "forecast"
 SOURCE_FORMAT = "grib2"
 #: Identifiant SPDX de la Licence Ouverte 2.0.
+#: Une grille de modèle : servie par OGC API, jamais en COG.
+CDM_DATA_TYPE: CdmDataType = "Grid"
 SOURCE_LICENSE = "etalab-2.0"
 SOURCE_URL = "https://www.data.gouv.fr/datasets/paquets-arome-resolution-0-025deg"
 
@@ -474,6 +476,7 @@ class MeteoFrancePntConnector(BaseConnector):
                 agent=AGENT,
                 license=SOURCE_LICENSE,
                 rights=SOURCE_RIGHTS,
+                cdm_data_type=CDM_DATA_TYPE,
                 origin_last_modified=_derniere_mise_a_jour(objects),
             ),
         )
@@ -484,6 +487,7 @@ class MeteoFrancePntConnector(BaseConnector):
 __all__ = [
     "AGENT",
     "BASE_URL",
+    "CDM_DATA_TYPE",
     "DEFAULT_MAX_BYTES",
     "ORIGIN",
     "PREFIX",

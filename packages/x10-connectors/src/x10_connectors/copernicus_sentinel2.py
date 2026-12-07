@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from x10_models import Agent, Rights
+from x10_models import Agent, CdmDataType, Rights
 
 from .stac import (
     DEFAULT_MAX_BYTES,
@@ -46,6 +46,8 @@ if TYPE_CHECKING:  # pragma: no cover
 SOURCE_NAME = "copernicus-sentinel2-l2a"
 DATASET = "copernicus-sentinel2-l2a"
 SOURCE_PRODUCER = "European Space Agency"
+#: Une image : relief et réflectance se servent en COG.
+CDM_DATA_TYPE: CdmDataType = "Image"
 SOURCE_LICENSE = "LicenseRef-Copernicus-Sentinel-Data"
 SOURCE_LICENSE_URL = (
     "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice"
@@ -115,6 +117,7 @@ SOURCE = StacSource(
     rights=SOURCE_RIGHTS,
     origins=ORIGINS,
     bands=BANDS,
+    cdm_data_type=CDM_DATA_TYPE,
     constellation="sentinel-2",
     provenance_properties=("s2:processing_baseline", "eo:cloud_cover", "s2:product_uri"),
 )
@@ -154,6 +157,7 @@ class Sentinel2Connector(StacCogConnector):
 
 __all__ = [
     "BANDS",
+    "CDM_DATA_TYPE",
     "DATASET",
     "EARTH_SEARCH",
     "ORIGINS",

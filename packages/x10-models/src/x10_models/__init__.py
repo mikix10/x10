@@ -76,6 +76,13 @@ AccessRights = Literal[
     "INSPIRE_Directive_Article13_1h",
 ]
 
+#: La forme d'une sortie, au sens de l'attribut `cdm_data_type` d'ACDD 1.3 —
+#: le « dataType » du modèle commun d'Unidata (THREDDS). **Une forme, pas un
+#: domaine** : une image satellite de nuages est de la météo, et une `Image`.
+#: Vocabulaire fermé aux deux formes que X10 produit ; ACDD en connaît
+#: d'autres (`Point`, `Swath`, `Trajectory`…), qui entreront avec une source.
+CdmDataType = Literal["Grid", "Image"]
+
 #: Les quatre domaines physiques du périmètre.
 PhysicalDomain = Literal["geo", "hydro", "oceano", "meteo"]
 
@@ -538,6 +545,11 @@ class Retrieval(BaseModel):
     #: celle-ci est la meilleure dont nous disposions sans requête de plus,
     #: et son nom dit qu'elle vient du stockage et non du producteur.
     origin_last_modified: datetime | None = None
+    #: La forme de la donnée, déclarée par le connecteur : une grille de
+    #: modèle (`Grid`) ou une image (`Image`). `None` quand l'appelant ne la
+    #: connaît pas — la sortie ne la porte alors pas, et ce qui en dépend la
+    #: refuse.
+    cdm_data_type: CdmDataType | None = None
 
 
 class GeoPoint(BaseModel):
@@ -873,6 +885,7 @@ __all__ = [
     "Agent",
     "AgentRole",
     "BandName",
+    "CdmDataType",
     "ConversionAssertion",
     "Dataset",
     "Distribution",

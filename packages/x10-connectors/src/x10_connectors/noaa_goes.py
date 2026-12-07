@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 from urllib.request import Request, build_opener
 
-from x10_models import Agent, Retrieval, Rights
+from x10_models import Agent, CdmDataType, Retrieval, Rights
 
 from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
 from .observability import (
@@ -57,6 +57,10 @@ _log = connector_logger(__name__)
 SOURCE_NAME = "noaa-goes19-abi-l2"
 DATASET = "noaa-goes19-abi-l2-cmipc"
 SOURCE_PRODUCER = "NOAA"
+#: Une image, de la météo par son domaine : la forme et le domaine sont deux
+#: notions. Le COG la refuse aujourd'hui pour une autre raison, faute d'un
+#: référentiel juste (`crs_wkt`).
+CDM_DATA_TYPE: CdmDataType = "Image"
 SOURCE_LICENSE = "LicenseRef-NOAA-Open-Data-Dissemination"
 #: La fiche du programme, où ses conditions sont écrites.
 SOURCE_LICENSE_URL = "https://registry.opendata.aws/noaa-goes/"
@@ -281,6 +285,7 @@ class GoesAbiConnector(BaseConnector):
                     agent=AGENT,
                     license=SOURCE_LICENSE,
                     rights=SOURCE_RIGHTS,
+                    cdm_data_type=CDM_DATA_TYPE,
                 ),
             )
             _log.info("GOES retrieval finished", extra=fetch_finished_fields(resultat))
@@ -409,6 +414,7 @@ def open_granule(path: Path) -> xr.Dataset:
 
 
 __all__ = [
+    "CDM_DATA_TYPE",
     "DATASET",
     "DEFAULT_MAX_BYTES",
     "HDF5_MAGIC",

@@ -1062,6 +1062,10 @@ def global_attributes(
     # l'Information réutilisée ». Le nom de l'attribut dit d'où elle vient :
     # c'est l'horodatage que l'origine déclare pour les objets rapportés, et
     # non une affirmation du producteur sur sa donnée.
+    # La forme vient du connecteur, qui sait ce qu'il rapporte ; le fichier
+    # seul ne la dit pas sans heuristique (C3).
+    if retrieval is not None and retrieval.cdm_data_type is not None:
+        attrs["cdm_data_type"] = retrieval.cdm_data_type
     if retrieval is not None and retrieval.origin_last_modified is not None:
         attrs["x10_origin_last_modified"] = retrieval.origin_last_modified.isoformat()
     if title:

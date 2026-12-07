@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from x10_models import Agent, Rights
+from x10_models import Agent, CdmDataType, Rights
 
 from .stac import (
     DEFAULT_MAX_BYTES,
@@ -50,6 +50,8 @@ DATASET = "copernicus-dem-glo30"
 #: Le *Provider* de la licence, qui a produit le WorldDEM-30.
 SOURCE_PRODUCER = "Airbus Defence and Space GmbH"
 #: Identifiant local : la licence du Copernicus DEM n'a pas d'identifiant SPDX.
+#: Une image : relief et réflectance se servent en COG.
+CDM_DATA_TYPE: CdmDataType = "Image"
 SOURCE_LICENSE = "LicenseRef-Copernicus-DEM"
 #: L'annexe que l'origine désigne par son lien `rel=license`.
 SOURCE_LICENSE_URL = (
@@ -115,6 +117,7 @@ SOURCE = StacSource(
     rights=SOURCE_RIGHTS,
     origins=ORIGINS,
     bands=BANDS,
+    cdm_data_type=CDM_DATA_TYPE,
     constellation="tandem-x",
 )
 
@@ -155,6 +158,7 @@ __all__ = [
     "BANDS",
     "BUCKET",
     "BUCKET_HTTPS",
+    "CDM_DATA_TYPE",
     "DATASET",
     "ORIGINS",
     "SOURCE",

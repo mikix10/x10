@@ -475,6 +475,7 @@ def test_le_relief_reecrit_l_adresse_s3_et_la_lit_en_https(tmp_path: Path) -> No
     assert resultat.retrieval is not None
     assert resultat.retrieval.license == "LicenseRef-Copernicus-DEM"
     assert resultat.retrieval.rights == copernicus_dem.SOURCE_RIGHTS
+    assert resultat.retrieval.cdm_data_type == "Image"
 
 
 def test_les_droits_du_relief_reprennent_l_article_6_mot_pour_mot() -> None:

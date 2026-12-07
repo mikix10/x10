@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from x10_models import Agent, Rights
+from x10_models import Agent, CdmDataType, Rights
 
 from .stac import (
     DEFAULT_MAX_BYTES,
@@ -56,6 +56,8 @@ if TYPE_CHECKING:  # pragma: no cover
 SOURCE_NAME = "nasa-hls-l30"
 DATASET = "nasa-hls-l30"
 SOURCE_PRODUCER = "NASA"
+#: Une image : relief et réflectance se servent en COG.
+CDM_DATA_TYPE: CdmDataType = "Image"
 SOURCE_LICENSE = "CC0-1.0"
 
 #: Sur la foi de la déclaration STAC du producteur — voir la docstring.
@@ -105,6 +107,7 @@ SOURCE = StacSource(
     rights=SOURCE_RIGHTS,
     origins=ORIGINS,
     bands=BANDS,
+    cdm_data_type=CDM_DATA_TYPE,
     constellation="landsat",
     provenance_properties=("eo:cloud_cover",),
 )
@@ -144,6 +147,7 @@ class HlsL30Connector(StacCogConnector):
 
 __all__ = [
     "BANDS",
+    "CDM_DATA_TYPE",
     "CREDENTIAL",
     "DATASET",
     "ORIGINS",

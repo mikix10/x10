@@ -34,6 +34,7 @@ def _valeurs() -> np.ndarray:
 
 #: Ce que le rédacteur écrit quand les droits sont instruits.
 DROITS = {
+    "cdm_data_type": "Image",
     "x10_license_id": "CC0-1.0",
     "contributor_name": "Un concedant",
     "contributor_role": "rightsHolder",
@@ -41,7 +42,13 @@ DROITS = {
 
 
 def _netcdf(
-    chemin: Path, *, wkt: bool = True, licence: bool = True, droits: bool = True, pas: int = 1
+    chemin: Path,
+    *,
+    wkt: bool = True,
+    licence: bool = True,
+    droits: bool = True,
+    forme: str | None = "Image",
+    pas: int = 1,
 ) -> Path:
     v = _valeurs()
     x = X0 + RES * (np.arange(9) + 0.5)
@@ -72,6 +79,9 @@ def _netcdf(
             **(DROITS if droits else {}),
         },
     )
+    ds.attrs.pop("cdm_data_type", None)
+    if forme is not None:
+        ds.attrs["cdm_data_type"] = forme
     ds.to_netcdf(chemin, encoding={"red": {"_FillValue": np.float32(np.nan)}})
     return chemin
 
@@ -147,6 +157,8 @@ def test_le_cog_est_tuile_et_ses_apercus_ne_lissent_pas(tmp_path: Path):
         ({"wkt": False}, "no crs_wkt"),
         ({"licence": False}, "no license"),
         ({"droits": False}, "rights not instructed"),
+        ({"forme": "Grid"}, "cdm_data_type is 'Grid'; only an Image is served"),
+        ({"forme": None}, "no cdm_data_type"),
         ({"pas": 2}, "a COG holds one field"),
     ],
 )
@@ -248,6 +260,7 @@ def _toutes_mentions(chemin: Path) -> Path:
         attrs={nom: f"valeur de {nom}" for nom in CARRIED_ATTRIBUTES},
     )
     ds.attrs["license"] = LICENCE
+    ds.attrs["cdm_data_type"] = "Image"
     ds.to_netcdf(chemin)
     return chemin
 

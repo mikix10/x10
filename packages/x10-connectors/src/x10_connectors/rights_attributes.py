@@ -55,11 +55,15 @@ def missing_rights(attributes: Mapping[str, object]) -> tuple[str, ...]:
 #: licence (X10-DIV-0027), mais la garde lisible.
 PROVENANCE_ATTRIBUTES = ("title", "history", "x10_source_license_statement")
 
+#: La forme de la donnée, `Grid` ou `Image` (ACDD 1.3, `cdm_data_type`).
+FORM_ATTRIBUTES = ("cdm_data_type",)
+
 #: Ce que chaque canal de diffusion porte, à l'identique.
-CARRIED_ATTRIBUTES = RIGHTS_ATTRIBUTES + PROVENANCE_ATTRIBUTES
+CARRIED_ATTRIBUTES = RIGHTS_ATTRIBUTES + PROVENANCE_ATTRIBUTES + FORM_ATTRIBUTES
 
 __all__ = [
     "CARRIED_ATTRIBUTES",
+    "FORM_ATTRIBUTES",
     "INSTRUCTED_RIGHTS",
     "LICENSOR_ROLE",
     "PROVENANCE_ATTRIBUTES",

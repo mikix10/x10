@@ -12,11 +12,19 @@ les valeurs normalisées, les mêmes que les canaux EDR et Coverages, et le
 stockage n'est pas dédoublé — « la fidélité au stockage, l'adaptation à la
 diffusion » (`docs/formats-de-sortie.md`).
 
+**Le COG est réservé aux images**, et la clé est la **forme** que le
+connecteur déclare, l'attribut `cdm_data_type` d'ACDD : `Image` est admise,
+`Grid` est refusée, et son absence aussi. Un COG perd ce qu'une grille de
+modèle porte — heure de réseau et échéance distinctes, `cell_methods`,
+axes —, et la grille se sert par Coverages et EDR. La clé n'est pas le
+domaine physique : une image de nuages est de la météo et une `Image`.
+
 **Ce qui est refusé, en le nommant** :
 - un fichier sans `crs_wkt` : le COG n'aurait pas de référentiel déclaré, et
   GDAL en reconstruirait un depuis des coordonnées qu'il comprend mal (les
   angles de balayage de GOES, lus comme des mètres) ;
 - un fichier sans licence, ou dont les droits n'ont pas été instruits ;
+- un fichier qui ne se déclare pas `Image` ;
 - une variable à plus de deux dimensions utiles (plusieurs pas, plusieurs
   niveaux) : un COG est une image, la découper serait choisir pour le client ;
 - une grille au-delà de `MAX_CELLS` cellules ;
@@ -42,6 +50,8 @@ from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, missing_rights
 COG_MEDIA_TYPE = "image/tiff; application=geotiff; profile=cloud-optimized"
 #: Plafond de cellules par variable : la conversion lit la grille en mémoire.
 MAX_CELLS = 100_000_000
+#: La seule forme servie en COG (ACDD `cdm_data_type`).
+IMAGE = "Image"
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 #: Attributs globaux recopiés dans les métadonnées du COG : la liste que le
 #: rédacteur écrit et que les autres canaux publient, à l'identique.
@@ -110,6 +120,13 @@ def convert(
         raise UnconvertibleFile(
             f"{source.name}: rights not instructed (no {', '.join(missing)}); "
             "data without instructed rights is not exposed."
+        )
+    form = globals_.get("cdm_data_type")
+    if form != IMAGE:
+        declared = f"cdm_data_type is {form!r}" if form else "no cdm_data_type"
+        raise UnconvertibleFile(
+            f"{source.name}: {declared}; only an {IMAGE} is served as a COG, "
+            "a Grid through OGC API Coverages and EDR."
         )
     if not any(k.endswith("#crs_wkt") for k in tags):
         raise UnconvertibleFile(

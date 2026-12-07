@@ -355,6 +355,12 @@ def test_sans_instant_d_acquisition_l_attribution_a_trou_est_refusee(tmp_path):
         global_attributes(_prise_de_vue(None), retrieval=_lignage(droits=droits))
 
 
+def test_la_forme_declaree_par_le_connecteur_voyage_avec_le_fichier(tmp_path):
+    lignage = _lignage().model_copy(update={"cdm_data_type": "Grid"})
+    assert global_attributes(_jeu(tmp_path), retrieval=lignage)["cdm_data_type"] == "Grid"
+    assert "cdm_data_type" not in global_attributes(_jeu(tmp_path), retrieval=_lignage())
+
+
 def test_un_instrument_additionnel_n_est_jamais_taise(tmp_path):
     """Annoncer la seule licence quand un second instrument s'y ajoute
     déclarerait des conditions plus permissives que celles qui

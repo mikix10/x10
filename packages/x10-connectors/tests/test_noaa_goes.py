@@ -164,6 +164,7 @@ def test_l_acquisition_porte_les_clauses_nodd(tmp_path: Path, gabarit: Path) -> 
         transport=FauxTransport(gabarit),
     ).fetch()
     assert resultat.retrieval is not None
+    assert resultat.retrieval.cdm_data_type == "Image"
     droits = resultat.retrieval.rights
     assert droits is not None
     assert droits.producer.name == noaa_goes.SOURCE_PRODUCER

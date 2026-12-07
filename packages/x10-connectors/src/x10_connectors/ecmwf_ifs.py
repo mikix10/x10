@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from x10_models import Agent, Retrieval, Rights
+from x10_models import Agent, CdmDataType, Retrieval, Rights
 
 from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
 from .observability import (
@@ -49,6 +49,8 @@ SOURCE_NAME = "ecmwf-ifs-opendata"
 SOURCE_PROVIDER = "ECMWF"
 SOURCE_KIND = "forecast"
 SOURCE_FORMAT = "grib2"
+#: Une grille de modèle : servie par OGC API, jamais en COG.
+CDM_DATA_TYPE: CdmDataType = "Grid"
 SOURCE_LICENSE = "CC-BY-4.0"
 SOURCE_URL = "https://data.ecmwf.int/forecasts"
 
@@ -421,6 +423,7 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
                 agent=AGENT,
                 license=SOURCE_LICENSE,
                 rights=SOURCE_RIGHTS,
+                cdm_data_type=CDM_DATA_TYPE,
             ),
         )
         _log.info("ECMWF IFS retrieval finished", extra=fetch_finished_fields(result))
@@ -429,6 +432,7 @@ class EcmwfIfsOpenDataConnector(BaseConnector):
 
 __all__ = [
     "AGENT",
+    "CDM_DATA_TYPE",
     "DEFAULT_MAX_BYTES",
     "DEFAULT_PARAMETERS",
     "ENSEMBLE_STREAMS",
