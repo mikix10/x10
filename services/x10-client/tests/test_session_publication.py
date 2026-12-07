@@ -35,8 +35,21 @@ class FakeRequest:
 
 
 def _granule(dossier: Path, run: datetime) -> Path:
+    """Un granule minimal, daté de `run` en section 1 et nommé d'après lui."""
+    eccodes = pytest.importorskip("eccodes")
     nom = f"arome__0025__SP1__00H06H__{run:%Y-%m-%dT%H-%M-%S}Z.grib2"
-    return minimal_granule(dossier / nom, ((0, 0), (2, 2)), run=run)
+    chemin = minimal_granule(dossier / nom, ((0, 0), (2, 2)))
+    messages = b""
+    with chemin.open("rb") as flux:
+        while (h := eccodes.codes_grib_new_from_file(flux)) is not None:
+            try:
+                eccodes.codes_set(h, "dataDate", int(f"{run:%Y%m%d}"))
+                eccodes.codes_set(h, "dataTime", int(f"{run:%H%M}"))
+                messages += bytes(eccodes.codes_get_message(h))
+            finally:
+                eccodes.codes_release(h)
+    chemin.write_bytes(messages)
+    return chemin
 
 
 def _wire(monkeypatch, artefact: Path) -> None:
