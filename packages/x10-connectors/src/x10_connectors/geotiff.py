@@ -175,6 +175,25 @@ def assess(
             f"scale={cat_scale} offset={cat_offset}); stored counts are written without a "
             "standard name"
         )
+    elif (
+        requise
+        and fichier_declare
+        and file_scale == 1.0
+        and cat_scale is not None
+        and not math.isclose(cat_scale, 1.0)
+    ):
+        # **Un décalage au fichier, une échelle au seul catalogue : on ne mêle
+        # pas les deux sources** (C3). Appliquer le décalage du fichier sans
+        # échelle sortait 1 864 en 1 863,9 au lieu de 0,0864, sous un nom de
+        # réflectance ; appliquer l'échelle du catalogue serait deviner qu'elle
+        # vaut pour ce fichier.
+        decision = "undeclared"
+        echelle, decalage = 1.0, 0.0
+        signaux.append(
+            f"the file declares offset={file_offset} without a scale, the catalogue declares "
+            f"scale={cat_scale}; the two are not combined, and stored counts are written "
+            "without a standard name"
+        )
     elif fichier_declare:
         if catalogue_declare and (
             (cat_scale is not None and not math.isclose(cat_scale, file_scale))

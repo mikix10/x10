@@ -53,7 +53,7 @@ from http.client import HTTPMessage
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, Protocol
 
-from x10_models import Retrieval, Rights
+from x10_models import CdmDataType, Retrieval, Rights
 
 from .base import AGENT, BaseConnector, ConnectorResult, atomic_write, safe_target
 from .observability import (
@@ -218,6 +218,8 @@ class StacSource:
     rights: Rights | None
     origins: tuple[Origin, ...]
     bands: tuple[Band, ...]
+    #: La forme de la donnée rapportée (ACDD `cdm_data_type`).
+    cdm_data_type: CdmDataType
     #: Constellation, si l'item ne la déclare pas lui-même.
     constellation: str | None = None
     #: Propriétés STAC à recopier en provenance, telles que l'hôte les écrit.
@@ -778,6 +780,7 @@ class StacCogConnector(BaseConnector):
                     agent=AGENT,
                     license=self.source.license,
                     rights=self.source.rights,
+                    cdm_data_type=self.source.cdm_data_type,
                 ),
             )
             _log.info("STAC retrieval finished", extra=fetch_finished_fields(resultat))

@@ -52,7 +52,7 @@ date qui les fondent.** Elles ne décrivent pas le code — le code se lit — m
 | Note | Ce qu'elle tranche |
 |---|---|
 | [formats-de-sortie](formats-de-sortie.md) | NetCDF-CF, options de `cfgrib`, référentiel géodésique, compression |
-| [exposition-ogc](exposition-ogc.md) | le serveur OGC API retenu, les sept défauts que X10 corrige autour, les COG sur `/files` |
+| [exposition-ogc](exposition-ogc.md) | le serveur OGC API retenu, les neuf défauts que X10 corrige autour, la grammaire des requêtes, les COG sur `/files` |
 | [vocabulaire](vocabulaire.md) | DCAT, PROV-O, INSPIRE, licence contre droits d'accès, le mot `granule` |
 
 ### Qualité et preuves

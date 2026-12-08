@@ -82,15 +82,23 @@ def _resource(c: Collection) -> dict[str, Any]:
         common_provider["time_field"] = c.time
     # La licence est toujours dite en clair, lien ou non : un client qui ne
     # suit pas les liens la lit quand même.
-    parts = [
-        f"{c.title}.",
-        f"License: {_license_text(c)}.",
-    ]
+    parts = [f"{c.title}."]
+    # Une adresse stable sert le dernier réseau complet : la description dit
+    # lequel, avant la licence, pour qui lit la liste des collections.
+    if c.reference_time is not None:
+        parts.append(f"Forecast reference time: {c.reference_time}.")
+    parts.append(f"License: {_license_text(c)}.")
+    if c.producer:
+        parts.append(f"Producer: {c.producer}.")
     if c.licensor:
-        parts.append(f"Licensor: {c.licensor}.")
+        role = f" ({c.licensor_role})" if c.licensor_role else ""
+        parts.append(f"Licensor{role}: {c.licensor}.")
     if c.attribution:
         parts.append(f"Required attribution: {c.attribution}")
-    parts.extend(c.terms.values())
+    parts.extend(f"{name}: {value}" for name, value in c.terms.items())
+    if c.history:
+        # La trace d'audit CF, la même que celle du fichier et du COG.
+        parts.append(f"History: {c.history}")
     if c.unitless:
         parts.append(f"Not served, no units: {', '.join(c.unitless)}.")
     parts.append(

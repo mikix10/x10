@@ -76,6 +76,13 @@ AccessRights = Literal[
     "INSPIRE_Directive_Article13_1h",
 ]
 
+#: La forme d'une sortie, au sens de l'attribut `cdm_data_type` d'ACDD 1.3 —
+#: le « dataType » du modèle commun d'Unidata (THREDDS). **Une forme, pas un
+#: domaine** : une image satellite de nuages est de la météo, et une `Image`.
+#: Vocabulaire fermé aux deux formes que X10 produit ; ACDD en connaît
+#: d'autres (`Point`, `Swath`, `Trajectory`…), qui entreront avec une source.
+CdmDataType = Literal["Grid", "Image"]
+
 #: Les quatre domaines physiques du périmètre.
 PhysicalDomain = Literal["geo", "hydro", "oceano", "meteo"]
 
@@ -477,9 +484,20 @@ class Rights(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    #: Qui créditer : le **concédant**, jamais le rediffuseur. Sur une source
-    #: republiée, ce ne sont pas le même organisme, et c'est le premier qui
-    #: détient les droits.
+    #: Qui a **produit** la donnée — `dcterms:creator`, `creator_name` d'ACDD.
+    #: CC BY §3(a)(1)(A)(i) oblige à conserver l'identification du créateur.
+    #: **À ne pas confondre avec le concédant** : sur Sentinel-2 ou le relief,
+    #: ce ne sont pas le même organisme, et l'écrire à la place du concédant
+    #: ferait créditer l'Union européenne comme productrice d'une image.
+    #:
+    #: **`None` n'existe qu'à la relecture** d'un journal écrit avant le
+    #: 07/12/2026, quand le champ n'existait pas : il est rendu absent, jamais
+    #: deviné depuis le concédant. À l'écriture, le rédacteur NetCDF refuse
+    #: des droits sans producteur.
+    producer: Agent | None = None
+    #: Qui accorde la licence : le **concédant**, jamais le rediffuseur. Sur
+    #: une source republiée, ce ne sont pas le même organisme, et c'est le
+    #: premier qui détient ou gère les droits.
     licensor: Agent
     #: Identifiant SPDX — `CC-BY-4.0`, `etalab-2.0`.
     license_id: str = Field(min_length=1)
@@ -532,6 +550,11 @@ class Retrieval(BaseModel):
     #: celle-ci est la meilleure dont nous disposions sans requête de plus,
     #: et son nom dit qu'elle vient du stockage et non du producteur.
     origin_last_modified: datetime | None = None
+    #: La forme de la donnée, déclarée par le connecteur : une grille de
+    #: modèle (`Grid`) ou une image (`Image`). `None` quand l'appelant ne la
+    #: connaît pas — la sortie ne la porte alors pas, et ce qui en dépend la
+    #: refuse.
+    cdm_data_type: CdmDataType | None = None
 
 
 class GeoPoint(BaseModel):
@@ -859,6 +882,51 @@ class ConversionAssertion(BaseModel):
     detail: str = ""
 
 
+# --- Pertes et retraits ----------------------------------------------------------
+#
+# **Deux notions, deux noms.** Une **perte** est ce que la sortie ne permet plus
+# de reconstituer : elle est subie, nommée dans `dropped`, et dégrade le
+# verdict. Un **retrait** est une décision de X10 : il est nommé avec sa règle,
+# et ne le dégrade pas. Le mot `withdrawn` n'est pas employé, il désigne déjà
+# un constat révisé dans les sondes. Correspondances : `docs/vocabulaire.md`.
+
+
+class ExclusionRule(StrEnum):
+    """Pourquoi X10 écarte ce qu'une entrée portait. Vocabulaire **fermé**.
+
+    Chaque règle dit ce qu'un consommateur peut encore faire : les trois
+    premières écartent ce qui se **reconstitue** depuis la sortie ; les deux
+    dernières, ce que X10 ne sert pas.
+    """
+
+    #: Une grandeur dérivée de composantes servies dans le même contexte :
+    #: direction et force du vent, recalculées de u et v.
+    DERIVED_FROM_COMPONENTS = "derived_from_components"
+    #: Une statistique de scène que la grandeur servie permet de recalculer.
+    RECOMPUTABLE_STATISTIC = "recomputable_statistic"
+    #: Une emprise ou un centre d'image que la grille servie permet de
+    #: recalculer.
+    RECOMPUTABLE_FROM_GRID = "recomputable_from_grid"
+    #: Hors des grandeurs servies : coefficient d'étalonnage, télémétrie
+    #: d'instrument, trace de traitement du producteur. Le verdict juge les
+    #: grandeurs servies, pas le fichier source entier.
+    OUTSIDE_SERVED_QUANTITIES = "outside_served_quantities"
+    #: Un nom standard absent du tableau CF, retiré plutôt que recopié ; le nom
+    #: du producteur reste lisible à côté (X10-DIV-0028).
+    NOT_IN_CF_STANDARD_NAME_TABLE = "not_in_cf_standard_name_table"
+
+
+class Exclusion(BaseModel):
+    """Ce que X10 a écarté d'une entrée, et par quelle règle."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Ce qui est écarté, dans le vocabulaire de l'entrée : identifiant GRIB,
+    #: nom de variable, ou `variable:attribut`.
+    name: str = Field(min_length=1)
+    rule: ExclusionRule
+
+
 __all__ = [
     "EARL_SEVERITY",
     "QARTOD_SEVERITY",
@@ -867,11 +935,14 @@ __all__ = [
     "Agent",
     "AgentRole",
     "BandName",
+    "CdmDataType",
     "ConversionAssertion",
     "Dataset",
     "Distribution",
     "DomainThreshold",
     "EarlOutcome",
+    "Exclusion",
+    "ExclusionRule",
     "ExternalComparison",
     "GeoPoint",
     "InternalRelation",

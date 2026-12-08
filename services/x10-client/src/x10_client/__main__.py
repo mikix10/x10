@@ -89,9 +89,17 @@ def _add_ecmwf(parser: argparse.ArgumentParser) -> None:
     # énumère la liste réelle plutôt qu'une copie vieillie.
     parser.add_argument("--parameter", action="append", default=[], help="paramètre, répétable")
     parser.add_argument("--step", type=int, default=_IFS.step, help="échéance, en heures")
-    parser.add_argument("--time", type=int, default=_IFS.time, help="heure du réseau, en UTC")
     parser.add_argument(
-        "--date", type=int, default=_IFS.date, help="-1 : la dernière exécution disponible"
+        "--time",
+        type=int,
+        default=_IFS.time,
+        help="heure du réseau, en UTC ; la plus récente par défaut",
+    )
+    parser.add_argument(
+        "--date",
+        type=int,
+        default=_IFS.date,
+        help="jour du réseau, AAAAMMJJ, avec --time ; le dernier réseau publié par défaut",
     )
     parser.add_argument("--stream", choices=ecmwf_ifs.STREAMS, default=_IFS.stream)
     parser.add_argument("--type", choices=ecmwf_ifs.TYPES, default=_IFS.type)

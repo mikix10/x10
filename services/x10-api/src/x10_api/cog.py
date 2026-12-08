@@ -12,14 +12,24 @@ les valeurs normalisées, les mêmes que les canaux EDR et Coverages, et le
 stockage n'est pas dédoublé — « la fidélité au stockage, l'adaptation à la
 diffusion » (`docs/formats-de-sortie.md`).
 
+**Le COG est réservé aux images**, et la clé est la **forme** que le
+connecteur déclare, l'attribut `cdm_data_type` d'ACDD : `Image` est admise,
+`Grid` est refusée, et son absence aussi. Un COG perd ce qu'une grille de
+modèle porte — heure de réseau et échéance distinctes, `cell_methods`,
+axes —, et la grille se sert par Coverages et EDR. La clé n'est pas le
+domaine physique : une image de nuages est de la météo et une `Image`.
+
 **Ce qui est refusé, en le nommant** :
 - un fichier sans `crs_wkt` : le COG n'aurait pas de référentiel déclaré, et
   GDAL en reconstruirait un depuis des coordonnées qu'il comprend mal (les
   angles de balayage de GOES, lus comme des mètres) ;
-- un fichier sans licence ;
+- un fichier sans licence, ou dont les droits n'ont pas été instruits ;
+- un fichier qui ne se déclare pas `Image` ;
 - une variable à plus de deux dimensions utiles (plusieurs pas, plusieurs
   niveaux) : un COG est une image, la découper serait choisir pour le client ;
-- une grille au-delà de `MAX_CELLS` cellules.
+- une grille au-delà de `MAX_CELLS` cellules ;
+- un identifiant déjà servi : le refus tombe avant toute écriture, et le
+  fichier déjà attribué n'est pas touché.
 
 **Les aperçus réduits sont calculés au plus proche voisin**, jamais par
 moyenne ni interpolation : une valeur d'aperçu est toujours une valeur du
@@ -29,28 +39,23 @@ fichier (C3 : on ne lisse pas une donnée mesurée sans le dire).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from x10_api.coverage_query import ASGIApp, Receive, Scope, Send
+from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, rights_refusal
 
 #: Le type de média d'un COG, tel que le nomme OGC API - Coverages.
 COG_MEDIA_TYPE = "image/tiff; application=geotiff; profile=cloud-optimized"
 #: Plafond de cellules par variable : la conversion lit la grille en mémoire.
 MAX_CELLS = 100_000_000
+#: La seule forme servie en COG (ACDD `cdm_data_type`).
+IMAGE = "Image"
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-#: Attributs globaux recopiés dans les métadonnées du COG : licence,
-#: attribution, provenance.
-_CARRIED = (
-    "title",
-    "license",
-    "x10_license_id",
-    "creator_name",
-    "acknowledgement",
-    "x10_additional_terms",
-    "history",
-)
+#: Attributs globaux recopiés dans les métadonnées du COG : la liste que le
+#: rédacteur écrit et que les autres canaux publient, à l'identique.
+_CARRIED = CARRIED_ATTRIBUTES
 
 
 class UnconvertibleFile(ValueError):
@@ -88,8 +93,17 @@ def _instant(source: Path) -> str | None:
     return None
 
 
-def convert(source: Path, workdir: Path) -> tuple[CogFile, ...]:
-    """Écrire un COG par variable de `source` dans `workdir`, ou lever la cause."""
+def convert(
+    source: Path, workdir: Path, *, taken: Collection[str] = frozenset()
+) -> tuple[CogFile, ...]:
+    """Écrire un COG par variable de `source` dans `workdir`, ou lever la cause.
+
+    **Tout est vérifié avant la première écriture**, identifiants compris :
+    un identifiant de `taken` est déjà servi, sous la licence et le titre
+    d'un autre fichier. L'écraser servirait les octets de celui-ci sous les
+    droits de celui-là, sans que rien ne le signale (C1). `taken` tient les
+    identifiants **sans casse** (`str.casefold`).
+    """
     import rasterio
     from rasterio.io import MemoryFile
     from rasterio.shutil import copy
@@ -100,23 +114,34 @@ def convert(source: Path, workdir: Path) -> tuple[CogFile, ...]:
     globals_ = {
         k.removeprefix("NC_GLOBAL#"): v for k, v in tags.items() if k.startswith("NC_GLOBAL#")
     }
+    licence = globals_.get("license")
+    if not licence:
+        raise UnconvertibleFile(f"{source.name}: no license attribute.")
+    if refusal := rights_refusal(source.name, globals_):
+        raise UnconvertibleFile(refusal)
+    form = globals_.get("cdm_data_type")
+    if form != IMAGE:
+        declared = f"cdm_data_type is {form!r}" if form else "no cdm_data_type"
+        raise UnconvertibleFile(
+            f"{source.name}: {declared}; only an {IMAGE} is served as a COG, "
+            "a Grid through OGC API Coverages and EDR."
+        )
     if not any(k.endswith("#crs_wkt") for k in tags):
         raise UnconvertibleFile(
             f"{source.name}: no crs_wkt; a COG would carry no declared reference system."
         )
-    licence = globals_.get("license")
-    if not licence:
-        raise UnconvertibleFile(f"{source.name}: no license attribute.")
-    instant = _instant(source)
-    stamp = _datetime_tag(instant) if instant else None
-    out: list[CogFile] = []
+    planned: list[tuple[str, str, str]] = []
     for layer in layers:
         with rasterio.open(layer) as ds:
-            band_tags = ds.tags(1)
-            variable = band_tags.get("NETCDF_VARNAME") or layer.rsplit(":", 1)[-1]
+            variable = ds.tags(1).get("NETCDF_VARNAME") or layer.rsplit(":", 1)[-1]
             identifier = f"{source.stem}__{variable}" if len(layers) > 1 else source.stem
             if not _SAFE.match(identifier):
                 raise UnconvertibleFile(f"{source.name}: {identifier!r} is not a safe name.")
+            # Comparé sans la casse : sur un système de fichiers qui l'ignore
+            # (Windows, macOS), `S2.tif` et `s2.tif` sont un seul fichier.
+            key = identifier.casefold()
+            if key in taken or key in (p[1].casefold() for p in planned):
+                raise UnconvertibleFile(f"{source.name}: file identifier {identifier!r} is taken.")
             if ds.count != 1:
                 raise UnconvertibleFile(
                     f"{source.name}: {variable} has {ds.count} layers (time or level); "
@@ -126,6 +151,13 @@ def convert(source: Path, workdir: Path) -> tuple[CogFile, ...]:
                 raise UnconvertibleFile(f"{source.name}: {variable} exceeds {MAX_CELLS} cells.")
             if ds.crs is None:
                 raise UnconvertibleFile(f"{source.name}: GDAL reads no reference system.")
+        planned.append((layer, identifier, variable))
+    instant = _instant(source)
+    stamp = _datetime_tag(instant) if instant else None
+    out: list[CogFile] = []
+    for layer, identifier, variable in planned:
+        with rasterio.open(layer) as ds:
+            band_tags = ds.tags(1)
             values = ds.read(1)
             profile = {
                 "driver": "GTiff",
@@ -192,16 +224,12 @@ def convert_all(
     for source in sources:
         for file in sorted(source.rglob("*.nc")) if source.is_dir() else [source]:
             try:
-                converted = convert(file, workdir)
+                converted = convert(file, workdir, taken=seen)
             except UnconvertibleFile as error:
                 refused[file] = str(error)
                 continue
-            for cog in converted:
-                if cog.identifier in seen:
-                    refused[file] = f"{file.name}: file identifier {cog.identifier!r} is taken."
-                    continue
-                seen.add(cog.identifier)
-                files.append(cog)
+            seen.update(cog.identifier.casefold() for cog in converted)
+            files.extend(converted)
     return tuple(files), refused
 
 

@@ -15,6 +15,18 @@ autre.**
 | un tiers, à une date | sonde | un constat sur un producteur tient-il ? | EARL, sens inversé | [divergences-observees](divergences-observees.md) |
 | une valeur produite | contrôle de plausibilité | la donnée est-elle vraisemblable ? | QARTOD pour la donnée, EARL pour la chaîne | `x10_connectors.plausibility` |
 
+**Le verdict naît d'une comparaison d'identités**, la même pour tous les
+formats : chaque identité de l'entrée — paramètre GRIB, variable netCDF,
+bande raster — est servie, écartée par une règle nommée (`excluded`), ou
+perdue (`dropped`). Un raster nomme en plus ce qu'une bande servie a perdu :
+`<bande>:clipped`, `<bande>:scale`. **Seule une perte rend `partial`**, et
+toute perte est nommée dans `dropped`. L'identité GRIB est celle du
+paramètre, sans type de niveau ni traitement : un paramètre perdu sur un
+seul de ses niveaux n'est pas vu. Les attributs ne sont pas inventoriés ; un retrait se lit au
+compte rendu et dans une ligne `history` par règle. Le vent dérivé n'est
+retiré que si u et v le reconstituent dans le même contexte. Vocabulaire :
+[vocabulaire](vocabulaire.md), « Pertes et retraits ».
+
 **La plausibilité est un axe à part du verdict.** `verdict` dit si tout ce
 qui est entré est ressorti, la plausibilité si ce qui est ressorti est
 vraisemblable. Une collecte peut être `complete` et suspecte. Le compte
@@ -59,8 +71,8 @@ mesure le dit sur son axe ; la donnée, écrite, reste bonne à prendre.
 il réécrit la chaîne d'unité du GRIB dans la grammaire UDUNITS. La preuve est
 donc « la réécriture est une identité », lue contre `GRIB_units`. Le fichier
 écrit est relu **brut** — ni masquage ni mise à l'échelle — et doit porter
-exactement les valeurs attendues ; ses coordonnées, relues décodées, aussi.
-Les bornes de temps, créées à l'écriture, ne sont pas couvertes.
+exactement les valeurs attendues ; ses coordonnées et ses bornes de temps,
+relues décodées, aussi.
 
 **P5 ne regrille rien.** La méthode dépend de la grandeur, et ce choix
 n'appartient pas à l'outil ([agregation-et-reechantillonnage](agregation-et-reechantillonnage.md),
@@ -87,6 +99,16 @@ rouge, 41,3 % en proche infrarouge.
 | NASA HLS L30 | `complete` | `SUSPECT` : réflectances négatives, comme Sentinel-2 | `passed` |
 | Copernicus DEM | `complete` | `GOOD` | `passed` |
 | GOES-19 ABI | `complete` | `GOOD` en infrarouge ; le canal visible n'a pas de nom standard | `passed` |
+
+**Pertes et retraits, remesurés le 07/12/2026** sur les mêmes granules :
+aucune perte. GOES-19 : 42 variables en entrée, coordonnées comprises ;
+2 grandeurs servies avec leurs coordonnées, leurs bornes de balayage et leur
+projection ; 5 variables restituées en attribut — position nominale de la
+plateforme, taux d'erreurs de transmission ; 28 écartées par une règle —
+statistiques de scène, emprise, coefficients d'étalonnage et télémétrie —,
+et sur le canal visible le nom standard retiré (X10-DIV-0028). AROME SP1 et ARPEGE SP1 : direction et force du vent
+écartées, composantes présentes. AROME SP2 : 11 paramètres en entrée,
+13 variables en sortie, rien d'écarté.
 
 **Le drapeau seul ne suffit pas.** Sur presque toute exécution réelle, un
 champ sans nom standard ou sans seuil — les composantes de rafale d'AROME,

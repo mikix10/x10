@@ -50,7 +50,7 @@ from x10_models import (
     Span,
 )
 
-from .netcdf_cf import BOUNDS_SUFFIX, CRS_VARIABLE
+from .netcdf_cf import BOUNDS_SUFFIX, CRS_VARIABLE, time_bounds
 
 if TYPE_CHECKING:
     import numpy as np
@@ -716,6 +716,10 @@ def write_roundtrip(
     écrit : un faux échec. Brut, on compare ce qui est stocké à ce qui devait
     l'être ; un empaquetage par `scale_factor` reste donc visible, et fait
     échouer la preuve, ce qui est voulu.
+
+    **Les bornes de temps aussi**, relues décodées : celles qu'un module de
+    format pose, et celles que l'écrivain déduit de la fenêtre d'agrégation.
+    Des valeurs exactes sous une fenêtre décalée ne prouveraient rien.
     """
     import numpy as np
     import xarray as xr
@@ -773,7 +777,46 @@ def write_roundtrip(
                     detail=detail,
                 )
             )
+    assertions += _bounds_roundtrip(expected, written, subject)
     return tuple(assertions)
+
+
+def _bounds_roundtrip(
+    expected: xr.Dataset, written: Path, subject: str
+) -> list[ConversionAssertion]:
+    """Les bornes attendues, relues décodées : une assertion par variable de bornes."""
+    import numpy as np
+    import xarray as xr
+
+    attendues: dict[str, object] = {
+        str(n): v.values for n, v in expected.data_vars.items() if str(n).endswith(BOUNDS_SUFFIX)
+    }
+    if (deduites := time_bounds(expected)) is not None:
+        attendues[f"valid_time{BOUNDS_SUFFIX}"] = deduites
+    if not attendues:
+        return []
+    assertions: list[ConversionAssertion] = []
+    with xr.open_dataset(written, engine="netcdf4") as relu:
+        for nom, valeurs in sorted(attendues.items()):
+            attendu = np.asarray(valeurs)
+            if nom not in relu.variables:
+                issue, detail = EarlOutcome.FAILED, "Bounds absent from the written file."
+            elif attendu.shape != relu[nom].shape or not np.array_equal(
+                attendu, np.asarray(relu[nom].values)
+            ):
+                issue, detail = EarlOutcome.FAILED, "Bounds differ once read back."
+            else:
+                issue, detail = EarlOutcome.PASSED, f"{attendu.size} bound(s) read back identical."
+            assertions.append(
+                ConversionAssertion(
+                    criterion=WRITE_ROUNDTRIP,
+                    subject=subject,
+                    variable=nom,
+                    outcome=issue,
+                    detail=detail,
+                )
+            )
+    return assertions
 
 
 def _coordinates_differ(var: xr.DataArray, written: Path, nom: str) -> str:

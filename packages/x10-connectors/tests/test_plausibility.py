@@ -550,3 +550,47 @@ def test_un_fichier_dont_la_grille_est_decalee_echoue(tmp_path):
     (assertion,) = write_roundtrip(jeu, cible)
     assert assertion.outcome is EarlOutcome.FAILED
     assert "Coordinate x" in assertion.detail
+
+
+def _cumul(debut_h: int) -> tuple[xr.Dataset, xr.Dataset]:
+    """Un cumul d'une heure à 6 h, et ses bornes écrites à partir de `debut_h`."""
+    fin = np.datetime64("2026-12-07T06:00", "ns")
+    jeu = xr.Dataset(
+        {
+            "tp": xr.DataArray(
+                np.array([1.0], dtype="float32"),
+                dims=("valid_time",),
+                attrs={"units": "kg m-2", "GRIB_indicatorOfUnitForTimeRange": 1},
+            )
+        },
+        coords={
+            "valid_time": ("valid_time", [fin]),
+            "lengthOfTimeRange": ("valid_time", [1]),
+        },
+    )
+    ecrit = jeu.copy()
+    ecrit["valid_time_bnds"] = xr.DataArray(
+        np.array([[fin - np.timedelta64(debut_h, "h"), fin]]), dims=("valid_time", "bnds")
+    )
+    ecrit["valid_time"].attrs["bounds"] = "valid_time_bnds"
+    ecrit["valid_time"].encoding["units"] = "hours since 2026-12-07"
+    return jeu, ecrit
+
+
+def test_des_bornes_de_temps_decalees_echouent(tmp_path):
+    """Valeurs et coordonnées exactes, fenêtre fausse : la preuve ne passe pas."""
+    attendu, ecrit = _cumul(debut_h=3)
+    cible = tmp_path / "cumul.nc"
+    ecrit.to_netcdf(cible, engine="netcdf4")
+    bornes = [a for a in write_roundtrip(attendu, cible) if a.variable == "valid_time_bnds"]
+    assert [a.outcome for a in bornes] == [EarlOutcome.FAILED]
+
+
+def test_des_bornes_de_temps_relues_identiques_passent(tmp_path):
+    attendu, ecrit = _cumul(debut_h=1)
+    cible = tmp_path / "cumul.nc"
+    ecrit.to_netcdf(cible, engine="netcdf4")
+    assert {a.variable: a.outcome for a in write_roundtrip(attendu, cible)} == {
+        "tp": EarlOutcome.PASSED,
+        "valid_time_bnds": EarlOutcome.PASSED,
+    }

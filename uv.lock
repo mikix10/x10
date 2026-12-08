@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12, <3.15"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -2467,6 +2467,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "uvicorn" },
     { name = "x10-catalog" },
+    { name = "x10-connectors" },
 ]
 
 [package.optional-dependencies]
@@ -2489,6 +2490,7 @@ requires-dist = [
     { name = "tinydb", marker = "extra == 'serve'", specifier = ">=4.8" },
     { name = "uvicorn", specifier = ">=0.30.0" },
     { name = "x10-catalog", editable = "packages/x10-catalog" },
+    { name = "x10-connectors", editable = "packages/x10-connectors" },
     { name = "xarray", marker = "extra == 'serve'", specifier = ">=2025.1" },
 ]
 provides-extras = ["serve"]

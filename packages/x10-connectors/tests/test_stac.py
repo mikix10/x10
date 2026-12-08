@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from x10_connectors import stac
+from x10_connectors import copernicus_dem, stac
 from x10_connectors.copernicus_sentinel2 import (
     SOURCE,
     SOURCE_RIGHTS,
@@ -473,9 +473,29 @@ def test_le_relief_reecrit_l_adresse_s3_et_la_lit_en_https(tmp_path: Path) -> No
         "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N36_00_E027_00_DEM/a.tif"
     ]
     assert resultat.retrieval is not None
-    # La licence non instruite se voit : un identifiant, et aucune mention.
     assert resultat.retrieval.license == "LicenseRef-Copernicus-DEM"
-    assert resultat.retrieval.rights is None
+    assert resultat.retrieval.rights == copernicus_dem.SOURCE_RIGHTS
+    assert resultat.retrieval.cdm_data_type == "Image"
+
+
+def test_les_droits_du_relief_reprennent_l_article_6_mot_pour_mot() -> None:
+    """Annexe CSCDA de l'ESA, version du 15/02/2024 : l'avis 6(b) d'une donnée
+    modifiée, la phrase 6(c), et le producteur que la licence désigne."""
+    droits = copernicus_dem.SOURCE_RIGHTS
+    assert droits.attribution == (
+        "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence "
+        "and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; "
+        "all rights reserved"
+    )
+    assert droits.disclaimer is not None and droits.disclaimer.startswith(
+        "The organisations in charge of the Copernicus programme"
+    )
+    assert [t.split(":")[0] for t in droits.additional_terms] == [
+        "Copernicus WorldDEM-30 licence, Article 6(d)",
+        "Copernicus WorldDEM-30 licence, Article 6(e)",
+    ]
+    assert droits.producer.name == "Airbus Defence and Space GmbH"
+    assert droits.licensor.name == "European Space Agency (ESA)"
 
 
 def test_le_relief_emet_une_altitude_deja_physique() -> None:

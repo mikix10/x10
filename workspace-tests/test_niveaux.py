@@ -31,6 +31,7 @@ des renvois qu'un lecteur public ne peut pas suivre.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -183,4 +184,26 @@ def test_aucun_fichier_suivi_ne_renvoie_a_un_document_prive() -> None:
     assert not fautifs, (
         f"Ces fichiers suivis renvoient a un document prive : {fautifs}. "
         "Renvoyer a une note publique, ou ne rien citer."
+    )
+
+
+def test_chaque_skill_nomme_par_agents_est_versionne() -> None:
+    """Les skills sont privés par défaut : `.gitignore` les ignore tous, sauf
+    une exception nommée par skill versionné.
+
+    Un skill qu'`AGENTS.md` présente au contributeur mais que l'exception
+    oublie resterait sur le poste qui l'a écrit, sans qu'aucun `git status`
+    ne le montre.
+    """
+    texte = (RACINE / "AGENTS.md").read_text(encoding="utf-8")
+    nommes = set(re.findall(r"\(\.claude/skills/([\w-]+)/\)", texte))
+    suivis = {
+        chemin.split("/")[2]
+        for chemin in _fichiers_suivis()
+        if chemin.startswith(".claude/skills/")
+    }
+    assert nommes, "AGENTS.md ne nomme plus aucun skill : le motif est a revoir."
+    assert nommes <= suivis, (
+        f"Skills nommes par AGENTS.md mais non versionnes : {sorted(nommes - suivis)}. "
+        "Ajouter leur exception `!.claude/skills/<nom>/` dans .gitignore."
     )

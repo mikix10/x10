@@ -7,7 +7,7 @@ Il joue pour X10 le rôle que [GeoDCAT-AP](https://semiceu.github.io/GeoDCAT-AP/
 
 **Vérifié le 02/10/2026** contre les sources liées, **complété le 19/10/2026**. Les référentiels évoluent ; redater ce document à chaque reprise.
 
-**Révision du 07/12/2026.** Les sections ajoutées depuis portent chacune leur date ; la plus récente est du 04/12/2026.
+**Révision du 07/12/2026.** Les sections ajoutées depuis portent chacune leur date ; la plus récente est du 07/12/2026.
 
 Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un jeu de données. Celui de la **chaîne de normalisation** — les standards, leurs artefacts, les outils qui les interprètent et nos correspondances — est traité à part, dans [standards-et-outillage.md](standards-et-outillage.md), avec son modèle en [standards-et-outillage.yaml](standards-et-outillage.yaml).
 
@@ -38,7 +38,7 @@ Les quatre derniers sont **employés par le modèle de la chaîne de normalisati
 | X10 | DCAT | INSPIRE / ISO 19115 | WCMP2 | STAC | PROV |
 |---|---|---|---|---|---|
 | `Dataset` | `dcat:Dataset` | ressource de type *dataset* | `dataset` | `Collection` | `prov:Entity` |
-| `granule` | `dcat:Distribution` d'un `dcat:Dataset` | *dataset* d'une *series* | *data granule*, relation `item` | `Item` | `prov:Entity` |
+| `granule` | `dcat:Dataset` membre d'une `dcat:DatasetSeries` ; ses canaux en sont les `dcat:Distribution` | *dataset* d'une *series* | *data granule*, relation `item` | `Item` | `prov:Entity` |
 | `Distribution` | `dcat:Distribution` | *Resource locator* | entrée de `properties.links` — voir la révision sous le tableau | — | — |
 | `Agent` | `dcterms:Agent` | `CI_ResponsibleParty` | entrée de `properties.contacts` | entrée de `providers` | `prov:Agent` |
 | `Retrieval` | — (renvoie à PROV) | `LI_Lineage` | — | — | `prov:Activity` + `Entity` |
@@ -52,6 +52,8 @@ Les quatre derniers sont **employés par le modèle de la chaîne de normalisati
 **Révision du 07/12/2026 : WCMP2 et `Distribution`.** Le lien d'une distribution est une entrée de `links` **à la racine** du record, et non de `properties.links` : c'est la forme de WCMP2, et celle qu'émet `to_records()`.
 
 **Révision du 07/12/2026 : la correspondance `granule` ↔ `dcat:Distribution` est contestée.** En DCAT 3, un granule serait plutôt un `dcat:Dataset` membre d'une `dcat:DatasetSeries`, la `dcat:Distribution` restant une forme d'accès. La ligne est maintenue en l'état.
+
+**Révision du 07/12/2026, seconde : la contestation est levée, la ligne corrigée.** Un granule est un `dcat:Dataset` membre d'une `dcat:DatasetSeries` — DCAT 3 §6.7, « time series composed of periodically released subsets ». Le fichier NetCDF, son COG et sa collection OGC API sont trois `dcat:Distribution` de ce granule. C'est ce qui fonde « mêmes droits dans chaque canal » : DCAT 3 §6.8.5 attend les droits au niveau de la distribution, et déconseille qu'ils divergent. La ligne disait `dcat:Distribution` d'un `dcat:Dataset`.
 
 > Les rôles d'acteur ci-dessous **ne sont pas encore rapprochés de WCMP2**.
 > Son `properties.contacts` porte bien des rôles, hérités d'OGC API – Records,
@@ -139,7 +141,7 @@ Notre codelist réunit STAC et INSPIRE. Chaque terme garde l'orthographe de sa s
 | `distributor` | `dcterms:publisher` (sens large) | `distributor` | `host` | la distribue, p. ex. un miroir |
 | `resourceProvider` | — | `resourceProvider` | — | la fournit |
 | `processor` | — | `processor` | `processor` | l'a transformée |
-| `licensor` | `dcterms:rightsHolder` | *(aucun)* | `licensor` | la concède sous licence |
+| `licensor` | `dcterms:rightsHolder` | *(aucun)* ; `rightsHolder` d'ISO 19115-1 en sortie NetCDF | `licensor` | la concède sous licence |
 | `owner` | `dcterms:rightsHolder` | `owner` | — | la possède |
 | `custodian` | — | `custodian` | — | en assume la redevabilité |
 | `harvester` | — | *(aucun)* | — | l'a moissonnée et ré-exposée |
@@ -169,12 +171,27 @@ Trois notions, que notre premier modèle confondait en un champ.
 | `Rights.license_url`, à défaut `Rights.license_id` | `license` | ACDD |
 | `Retrieval.license`, quand `rights` est absent | `license` | ACDD |
 | `Rights.license_id` (identifiant SPDX) | `x10_license_id` | X10 |
-| `Rights.licensor` (un `Agent`) | `creator_name`, `creator_url` | ACDD — correspondance contestée, voir la section Exposition |
-| `Rights.attribution` | `acknowledgement` | ACDD |
+| `Rights.producer` (un `Agent`) | `creator_name`, `creator_url` | ACDD |
+| `Rights.licensor` (un `Agent`) | `contributor_name`, et `contributor_role` = `rightsHolder` | ACDD ; rôle tiré d'ISO 19115-1 `CI_RoleCode` — voir la limite ci-dessous |
+| `Rights.attribution`, `[Year]` complété | `acknowledgement` | ACDD |
+| `Rights.attribution`, telle que le concédant l'écrit, quand X10 la complète | `x10_attribution_template` | X10 |
 | `Rights.copyright_notice` | `x10_copyright_notice` | X10 : ACDD n'en a pas |
 | `Rights.disclaimer` | `x10_disclaimer` | X10 : ACDD n'en a pas |
 | `Rights.additional_terms` | `x10_additional_terms`, joints par « ; » | X10 |
 | déclaration de licence du producteur, quand X10 en retient une autre | `x10_source_license_statement` (GOES-19) | X10 |
+| `Retrieval.cdm_data_type` (`CdmDataType`) | `cdm_data_type`, `Grid` ou `Image` | ACDD |
+
+**Révision du 07/12/2026 : le créateur est le producteur.** La table écrivait `Rights.licensor` en `creator_name`, décision du 24/11/2026. ACDD définit `creator_name` comme « the person […] principally responsible for creating this data », et DCAT 3 §6.4.4 `dcterms:creator` comme « the entity responsible for producing the resource » : un moissonneur créditait donc l'Union européenne de la production de Sentinel-2. `Rights` porte désormais un `producer`, écrit en `creator_name` ; le concédant sort en contributeur, ACDD n'ayant aucun attribut de concédant. **Trois notions, trois emplacements** : le producteur (`creator_name`), le concédant (`contributor_name`), les titulaires du droit d'auteur, nommés dans l'avis que la licence impose (`acknowledgement` ou `x10_copyright_notice`).
+
+**Limite de la correspondance, écrite le 07/12/2026 : `rightsHolder` n'est pas « titulaire ».** ISO 19115-1 le définit comme la partie qui **détient ou gère** les droits (« owning or managing rights »). Pour le relief, l'ESA ne les détient pas — l'article 9 de la licence les laisse au *Provider*, Airbus — : elle les gère, par sous-licence. Le rôle est le même pour toutes les sources ; qui détient le droit d'auteur se lit dans l'avis imposé.
+
+**Concédant d'une renonciation, écrit le 07/12/2026 : une lecture X10.** Une renonciation CC0 n'a pas de concédant au sens d'une licence, et la collection STAC de HLS n'en déclare aucun. `contributor_name` y nomme le **déclarant** de la renonciation, le LP DAAC — une lecture de X10, pas un constat de la source.
+
+**Ajouté le 07/12/2026 : `[Year]`.** L'avis juridique Sentinel impose « Contains modified Copernicus Sentinel data [Year] » sans dire ce que désigne l'année. X10 y lit l'année UTC de l'acquisition — une lecture, pas un texte du concédant —, et garde le gabarit d'origine sous `x10_attribution_template`. Sans instant d'acquisition, l'écriture est refusée.
+
+**Ajouté le 07/12/2026 : la forme, `cdm_data_type`.** Une **forme** et non un domaine : `Grid` pour une grille de modèle, `Image` pour une image. Les deux notions divergent sur GOES-19, de la météo par son domaine, une `Image` par sa forme. Le connecteur la déclare ; le rédacteur l'écrit ; seul le COG la lit.
+
+**Ajouté le 07/12/2026 : des droits instruits.** Une sortie dont les droits sont instruits porte `license`, `x10_license_id`, `contributor_name` et `contributor_role` ; le rédacteur ne les écrit que depuis un `Rights`. Il retire tout attribut de droits hérité du fichier décodé.
 
 `access_rights` reprend **verbatim** la codelist INSPIRE : `noLimitations`, puis les huit alinéas de l'article 13 de la directive. Ce sont des motifs juridiques de restriction, non des licences — la confusion est fréquente et produit des métadonnées fausses.
 
@@ -192,6 +209,18 @@ Trois notions, que notre premier modèle confondait en un champ.
 
 **Complété le 07/12/2026.** Les deux dernières lignes ne sont pas rapprochées de PROV ni d'INSPIRE. `license` et `rights` sont détaillés sous « Droits et conditions » ; `origin_last_modified`, date de dernière écriture **déclarée par l'origine**, sort en `x10_origin_last_modified`.
 
+**Révision du 07/12/2026 : le réseau de prévision.** Le *réseau* (*model run*) est l'analyse dont part une prévision ; CF le nomme `forecast_reference_time`, et `selection["run"]` le porte pour les deux sources de prévision, en UTC.
+
+| X10 | Norme | Sens |
+|---|---|---|
+| `selection["run"]` | CF `forecast_reference_time` | le réseau **effectivement pris**, résolu une fois par origine pour l'IFS |
+| `selection["requested_date"]`, `["requested_time"]` | — | ce qui a été demandé ; `null` laisse le réseau au résolveur |
+| `selection["sent"]` | paramètres de l'`Activity` PROV | la requête **effectivement envoyée** au client ECMWF, date et heure explicites |
+| `selection["completeness_reference"]` | — | par paquet Météo-France, le réseau contre lequel la complétude a été jugée — le même cycle, la veille ou avant ; `null` : aucun, le réseau n'est pas jugé et n'est pas publié |
+| `Publication` | `dcat:Distribution` d'une livraison | une sortie et ce que le dossier servi en a fait : `collection`, réseau, empreinte, `published`, `withheld` — retenue —, ou `retired` — retirée, que plus rien ne la renouvelait |
+| `cleanup_failures` | — | ce que la publication ou la rétention n'a pas pu faire ; ne dégrade pas le verdict |
+| `expired` | — | fichiers de réseaux antérieurs retirés de la destination, la rétention écoulée. **Pas une perte** : rien de ce que l'exécution a produit n'y figure ; une collection retirée du dossier servi est une `Publication` `retired` |
+
 **Nous sommes plus structurés qu'INSPIRE sur ce point.** GeoDCAT-AP ramène `LI_Lineage` à `dct:provenance`, c'est-à-dire un **énoncé en texte libre**. Produire cet énoncé depuis notre structure est trivial ; l'inverse serait impossible.
 
 ## Exposition — OGC API EDR, Coverages et Records
@@ -206,16 +235,37 @@ réellement, mesuré, et non ce que la norme permet.
 | `Variable`, par son nom NetCDF | `parameter` EDR | `id` = nom de la variable (`t2m`), `observedProperty.label` = `long_name` | **le `standard_name` CF est perdu** ; il reste lisible dans le fichier natif |
 | axe `valid_time` | axe `t` du domaine CoverageJSON ; `datetime`, ou `subset=valid_time(…)` | `t`, en UTC sans fuseau | `time`, heure du réseau, n'est pas servi ; une date en `Z` est ramenée à l'axe sans fuseau |
 | `crs`, sphère de 6 371 229 m | `storage_crs` de la configuration ; `referencing` du CoverageJSON | CRS84 dans `referencing` ; la collection n'annonce pas `storageCrs`, que pygeoapi réserve aux collections EDR ou Features | **approximation déclarée** : la description de la collection nomme la sphère d'origine |
-| licence de la sortie (`license`, `x10_license_id`) | lien `rel=license` de la collection, et sa description | le lien n'existe que si `license` est une URL ; la description dit toujours la licence, le concédant (`creator_name`), l'attribution (`acknowledgement`) et les conditions annexes | absente du CoverageJSON lui-même |
+| licence de la sortie (`license`, `x10_license_id`) | lien `rel=license` de la collection, et sa description | le lien n'existe que si `license` est une URL ; la description dit toujours la licence, le producteur (`creator_name`), le concédant et son rôle (`contributor_name`, `contributor_role`), l'attribution (`acknowledgement`), et chaque autre attribut de droits et de provenance sous son nom, `history` compris | absente du CoverageJSON lui-même |
+| sortie dont les droits ne sont pas instruits | — | refusée, en le nommant, par la collection comme par le COG | aucune exposition sans droits instruits |
 | emprise demandée | `bbox` (Coverages) | réécrite en `subset` par `x10-api`, ou refusée en 400 quand elle ne peut pas l'être | `bbox` seul est ignoré par pygeoapi 0.24 |
 | forme de réponse attendue par une famille de clients | `profile` (OGC API ; W3C *Content Negotiation by Profile*) | réservé : seule la valeur `default` existe, consommée par `x10-api` ; toute autre est refusée en 400 | stipulé, sans équivalent servi tant qu'aucun client n'en demande un autre |
 | format de réponse | `f` | liste fermée par point d'accès : `json`, `html`, `netcdf` sur Coverages ; `json`, `html` sur EDR | un `f` inconnu est pris par pygeoapi pour le format natif |
-| sortie X10 projetée ou datée sans axe (relief, imagerie) | — (fichier lié, comme un *asset* STAC) | COG sur `/files/{id}.tif`, type `image/tiff; application=geotiff; profile=cloud-optimized`, index `/files` | hors OGC API : ni EDR ni Coverages ne la servent avec pygeoapi 0.24 |
+| sortie X10 projetée ou datée sans axe (relief, imagerie) | — (fichier lié, comme un *asset* STAC) | COG sur `/files/{id}.tif`, type `image/tiff; application=geotiff; profile=cloud-optimized`, index `/files` ; **seule une sortie `cdm_data_type` = `Image`** | hors OGC API : ni EDR ni Coverages ne la servent avec pygeoapi 0.24 ; une `Grid`, ou une sortie sans forme déclarée, est refusée au COG |
 | paramètre que le serveur n'honore pas (`scaleSize`, `z`, `limit`…) | — | refusé en 400 en le nommant, sur Coverages et sur EDR `position` et `cube` | pygeoapi 0.24 l'ignore sans le dire |
 | `CatalogEntry` | `record` (Records) | `to_records()`, identifiant = celui du `Dataset` | — |
 | `Distribution.license` | `properties.license` du record, et membre `license` de chaque lien `item` | l'identifiant SPDX commun, ou `other` si les origines diffèrent | `other` ne dit pas laquelle : les liens le disent |
 
+**Révision du 07/12/2026 : la grammaire des requêtes.** Quatre notions entrent, et la ligne de l'axe daté gagne un alias. La table servie est dans [exposition-ogc](exposition-ogc.md#la-grammaire-servie-et-sa-norme).
+
+| X10 | OGC API | Tel que servi | Écart |
+|---|---|---|---|
+| axe `valid_time` | `time(…)` sous `subset` (Coverages 1.0.0rc4, brouillon) | alias de l'axe daté, quel que soit son nom dans le fichier | — |
+| instant demandé | `date-time` RFC 3339 (EDR `datetime`) ; valeur unique sous `subset` (Coverages) | EDR : date-heure complète, l'heure sans secondes lue `:00` ; Coverages : l'instant exact, composantes omises à zéro | une date seule est refusée sur EDR, minuit sur Coverages |
+| intervalle ouvert | `..` ou borne vide (EDR, `datetime` Coverages) ; `*` (`subset` Coverages) | borné par l'étendue de l'axe | — |
+| intersection vide | 204 (EDR 1.1 §9.2 ; Coverages « 204 or 404 ») | 204 ; les autres 204 relevés le 07/12/2026 — instant EDR, nom de paramètre inconnu — sont devenus 200 ou 400 | — |
+| instance d'une collection | `/collections/{c}/instances` (EDR, classe *Instances*) | 404 nommé | classe non servie : une collection par fichier |
+
+**Révision du 07/12/2026 : une adresse par produit.** La ligne « sortie NetCDF-CF (un fichier) » tient toujours pour le serveur ; ce qui change est ce que le client lui donne à servir.
+
+| X10 | OGC API | Tel que servi | Écart |
+|---|---|---|---|
+| produit de prévision : la source, puis le nom de la sortie sans son réseau | `collection` | identifiant stable d'un réseau à l'autre, dans le dossier publié (`X10_PUBLISH`) ; il ne sert que le **dernier réseau complet** | réseaux passés non servis ; leur identité est au journal |
+| hypercube d'un granule GRIB | — (une collection par hypercube) | nommé par ce qu'il porte : type et niveau, traitement, variables — `heightAboveGround2-instant__r2-t2m` ; le rang `__00` est retiré | — |
+| réseau servi | description de la collection | « Forecast reference time: … », lu dans le fichier | décrit au démarrage du serveur : voir [exposition-ogc](exposition-ogc.md) |
+
 **Révision du 07/12/2026 : « le concédant (`creator_name`) » est contesté.** ACDD définit `creator_name` comme le nom du créateur de la donnée, pas de son concédant ; les deux coïncident souvent, pas sur une source republiée. Le nom d'attribut est maintenu en l'état.
+
+**Révision du 07/12/2026, seconde : tranché.** `creator_name` nomme le producteur, le concédant sort en `contributor_name` — voir « Droits et conditions ». La ligne de la table est corrigée.
 
 ## Plausibilité et preuves de la chaîne
 
@@ -262,6 +312,46 @@ de [standards-et-outillage.yaml](standards-et-outillage.yaml) :
   pas faux ; le modèle refuse une `fail_span` qui ne serait pas `physical`.
 - **`UNKNOWN` et `untested` ne sont jamais un succès.** Une grandeur sans seuil,
   ou une preuve que l'outillage ne peut pas conduire, le dit.
+
+## Pertes et retraits — le compte rendu
+
+Ajouté le 07/12/2026. **Deux notions, deux noms.** Une **perte** est ce que la
+sortie ne permet plus de reconstituer ; un **retrait** est une décision de
+X10, nommée avec sa règle. Seule la perte dégrade le verdict. Les confondre
+ferait rendre `partial` à tout granule qui porte du vent dérivé, et un verdict
+toujours partiel ne discrimine plus rien.
+
+| X10 | Référentiel | Provenance | Sens |
+|---|---|---|---|
+| perte — `GranuleReport.dropped` | ISO 19157 `DQ_CompletenessOmission`, « Omission » depuis ISO 19157-1:2023 : « data absent from the data set » | rattachement | identité présente à l'entrée, ni servie ni écartée par une règle ; pour un raster, `<bande>:clipped` (valeurs écrêtées par l'hôte) et `<bande>:scale` (comptes sortis sans échelle) |
+| retrait — `GranuleReport.excluded`, `Exclusion` | ISO 19115-1 `LI_ProcessStep` (lignage) ; dans le fichier, CF `history` | rattachement | ce que X10 écarte, et la règle qui le décide |
+| `ExclusionRule` : `derived_from_components`, `recomputable_statistic`, `recomputable_from_grid`, `outside_served_quantities`, `not_in_cf_standard_name_table` | — | **inventé** | les trois premières écartent ce qui se reconstitue depuis la sortie — `recomputable_from_grid` : une emprise ou un centre d'image, jamais une position de plateforme —, les deux dernières ce que X10 ne sert pas |
+| `Verdict.COMPLETE` | — | **inventé** | tout ce qui est entré est ressorti, ou a été écarté par une règle nommée |
+| `parameters_in` | — | **inventé** | identités distinctes de l'inventaire d'entrée : paramètre GRIB dans son édition, variable netCDF, bande raster |
+
+**Le champ ne s'appelle pas `withdrawn`.** Le mot désigne déjà, dans les
+sondes, un constat sur un producteur que nous avons retiré parce que nous
+nous étions trompés. Un consommateur qui lirait `withdrawn` au compte rendu y
+verrait une erreur de X10, là où il s'agit d'une décision. `excluded` n'a pas
+d'autre emploi ; `omitted` est écarté, ISO 19157 l'emploie pour la perte.
+
+**Ce que GOES-19 restitue en attribut**, une valeur par granule que ni la
+grille ni la projection ne portent : `x10_nominal_satellite_subpoint_lat`,
+`_lon`, `x10_nominal_satellite_height`, `x10_percent_uncorrectable_GRB_errors`
+et `_L0_errors`, chacun avec son unité d'origine en `<nom>_units` ;
+`institution` (CF), `processing_level` (ACDD), `x10_platform_id`,
+`x10_orbital_slot`, `x10_scene_id`, `x10_instrument_id` ; la méthode de
+cellule du producteur en `x10_source_cell_methods` ; la part de pixels par
+drapeau (`percent_*_qf`) sur `DQF`. Le compte rendu n'inventorie que les
+**variables** d'entrée : un attribut non repris n'y figure pas.
+
+**CF et ACDD n'offrent aucune forme structurée de retrait** (CF 1.11 et ACDD
+1.3, lus le 07/12/2026) : `external_variables` ne vaut que pour
+`cell_measures`, `ancillary_variables` relie deux variables présentes. Le
+fichier porte donc une ligne `history` par règle, seul emplacement que CF
+prévoit pour une modification ; la forme structurée est au compte rendu. Le
+rattachement ISO 19157 est lu par la documentation de GeoAPI, le texte ISO
+n'ayant pas été lu.
 
 ## Extensions X10, sans équivalent
 
