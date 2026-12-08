@@ -487,7 +487,7 @@ def test_un_message_d_un_autre_reseau_est_refuse(tmp_path):
         EcmwfIfsOpenDataConnector(
             tmp_path,
             EcmwfIfsRequest(parameters=("2t",)),
-            client_factory=lambda **kw: _ClientAutreReseau(**kw),
+            client_factory=_ClientAutreReseau,
         ).fetch()
     assert list(tmp_path.iterdir()) == []
 
@@ -511,7 +511,7 @@ def test_un_miroir_sans_reseau_resolu_passe_la_main(tmp_path):
     resultat = EcmwfIfsOpenDataConnector(
         tmp_path,
         EcmwfIfsRequest(parameters=("2t",), origins=("ecmwf", "aws")),
-        client_factory=lambda **kw: _ClientSansReseau(**kw),
+        client_factory=_ClientSansReseau,
     ).fetch()
 
     assert _ClientDefaillant.tentatives == ["ecmwf", "aws"]
@@ -560,7 +560,7 @@ def test_l_echec_d_une_tentative_n_efface_pas_les_granules_d_une_autre_execution
         EcmwfIfsOpenDataConnector(
             tmp_path,
             EcmwfIfsRequest(parameters=("2t", "10u"), origins=("ecmwf",)),
-            client_factory=lambda **kw: _ClientQuiLache(**kw),
+            client_factory=_ClientQuiLache,
         ).fetch()
 
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted([autre.name, ancien.name])
