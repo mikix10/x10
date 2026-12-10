@@ -107,6 +107,20 @@ jobs:
           IMAGE: x10-verifier
         run: docker run --rm "$IMAGE:${{ github.sha }}" run ecmwf-ifs-opendata --help
 
+      - name: Verifier que la pile d'imagerie s'importe
+        # DEUXIEME OCCURRENCE DU MEME ECART, donc un controle. Le
+        # 10/12/2026 l'image a manque `libexpat1`, puis l'extra `stac` --
+        # deux fois une piece absente du chemin d'imagerie, et deux fois le
+        # defaut n'est apparu qu'a l'execution, dans le cluster.
+        #
+        # `--help` ne l'attrape pas, et c'est tout l'interet : une
+        # selection s'exprime sans que la roue soit la. Seul un import le
+        # dit. `rasterio` charge `libexpat` dynamiquement, donc cette
+        # ligne couvre AUSSI la bibliotheque systeme.
+        env:
+          IMAGE: x10-verifier
+        run: docker run --rm --entrypoint python "$IMAGE:${{ github.sha }}" -c "import pystac_client, rasterio; print('rasterio', rasterio.__version__)"
+
       - name: Verifier que l'image repond hors ligne
         # Le sortant du runner n'est pas celui de la cible : on ne sonde donc
         # pas les producteurs ici. On verifie ce qui ne depend que de
