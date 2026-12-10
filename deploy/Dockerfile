@@ -60,6 +60,24 @@ COPY services/ services/
 # paquets en Python pur, sur une image qui porte deja la pile GRIB.
 RUN uv sync --frozen --no-dev --package x10-client --extra grib --extra s3
 
+# `libexpat1` N'EST PAS UNE DEPENDANCE PYTHON, et c'est pourquoi aucun
+# verrou ne la porte. Les roues de `rasterio` -- donc l'extra `stac`, donc
+# l'imagerie Sentinel-2, le relief Copernicus et NASA HLS -- la chargent
+# dynamiquement, et AUCUNE image `python:*-slim` ne la fournit : mesure du
+# 10/12/2026, zero entree sur trixie comme sur bookworm, quatre sur
+# l'image complete. L'ajouter ici coute une centaine de kilo-octets ;
+# passer a l'image complete en couterait 357 Mio.
+#
+# ELLE NE SUFFIT PAS A COUVRIR LES SIX SOURCES, et il faut le dire : cette
+# image n'installe pas l'extra `stac`, donc les trois sources d'imagerie
+# n'y tournent pas davantage. Ce que cette ligne ferme, c'est le PREALABLE
+# -- pour une centaine de kilo-octets, l'extra cesse d'etre bloque par le
+# systeme. L'ajouter, lui, coute 138 Mio de roues : c'est une decision de
+# taille d'image, et elle n'est pas prise ici.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY deploy/verifier.py /opt/verifier.py
 
 # Utilisateur sans privilege, dont l'identifiant numerique est repris tel

@@ -2522,6 +2522,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+ecmwf = [
+    { name = "x10-connectors", extra = ["ecmwf"] },
+]
 grib = [
     { name = "x10-connectors", extra = ["grib"] },
 ]
@@ -2531,18 +2534,23 @@ quality = [
 s3 = [
     { name = "x10-storage", extra = ["s3"] },
 ]
+stac = [
+    { name = "x10-connectors", extra = ["stac"] },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "x10-catalog", editable = "packages/x10-catalog" },
     { name = "x10-connectors", editable = "packages/x10-connectors" },
+    { name = "x10-connectors", extras = ["ecmwf"], marker = "extra == 'ecmwf'", editable = "packages/x10-connectors" },
     { name = "x10-connectors", extras = ["grib"], marker = "extra == 'grib'", editable = "packages/x10-connectors" },
     { name = "x10-connectors", extras = ["quality"], marker = "extra == 'quality'", editable = "packages/x10-connectors" },
+    { name = "x10-connectors", extras = ["stac"], marker = "extra == 'stac'", editable = "packages/x10-connectors" },
     { name = "x10-models", editable = "packages/x10-models" },
     { name = "x10-storage", editable = "packages/x10-storage" },
     { name = "x10-storage", extras = ["s3"], marker = "extra == 's3'", editable = "packages/x10-storage" },
 ]
-provides-extras = ["grib", "quality", "s3"]
+provides-extras = ["grib", "ecmwf", "stac", "quality", "s3"]
 
 [[package]]
 name = "x10-connectors"
