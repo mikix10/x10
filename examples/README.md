@@ -21,6 +21,42 @@ binaire ne se partage pas. Les carnets lisent donc leurs sorties par
 sous-processus — c'est moins élégant, et cela évite une panne que rien
 n'annonce.
 
+## Les sources qui demandent un identifiant
+
+**Le carnet ci-dessus n'en demande aucun** : la source qu'il acquiert est
+ouverte sans inscription. Certaines sources en exigent un, et
+**c'est à vous de l'obtenir et de le fournir** — nous n'en distribuons
+aucun, et aucun n'est partageable.
+
+| Source | Variable lue | Où le demander |
+|---|---|---|
+| NASA HLS | `X10_EARTHDATA_TOKEN` | compte sur [urs.earthdata.nasa.gov](https://urs.earthdata.nasa.gov/), puis [engendrer un jeton utilisateur](https://urs.earthdata.nasa.gov/documentation/for_users/user_token) |
+| CDS, ADS et EWDS Copernicus | `X10_ECMWF_DATASTORES_TOKEN` | [votre profil CDS](https://cds.climate.copernicus.eu/profile) — **un seul jeton ouvre les trois services** ; mise en place sur [how-to-api](https://cds.climate.copernicus.eu/how-to-api) |
+| Météo-France | `X10_MF_APPLICATION_ID` | [portail-api.meteofrance.fr](https://portail-api.meteofrance.fr/), par la création d'une application |
+
+Les noms de variables font foi dans `x10_client.credentials.ENVIRONMENT` :
+c'est lui qu'il faut lire si cette table et le code divergent.
+
+**X10 ne lit jamais un fichier d'identifiants.** Ni `.env`, ni `.netrc`, ni
+`.cdsapirc` : il lit l'environnement, et rien d'autre. Un identifiant
+posé dans un fichier que X10 analyserait contournerait les garde-fous qui
+refusent justement de lire ces fichiers.
+
+### Sur une plateforme qui fournit un coffre par utilisateur
+
+**Déposez-y vos propres identifiants, un par chemin**, sous
+`x10/sources/<source>` — `earthdata`, `ecmwf-datastores`, `meteofrance` —,
+la clé portant **exactement le nom de la variable** de la table ci-dessus.
+Un lanceur exporte alors sans table de correspondance, et une
+correspondance se désaccorde.
+
+Un chemin par source, et non un chemin commun : un secret partagé entre
+deux sources serait impossible à révoquer pour l'une sans casser l'autre.
+
+> **Daté du 10/12/2026**, parce que c'est une mesure et non une promesse de
+> l'émetteur : un jeton utilisateur Earthdata vaut **60 jours**, et deux au
+> maximum coexistent. Les deux autres émetteurs n'annoncent aucune échéance.
+
 ## Ce qu'ils ne montrent pas
 
 Ni mise en service, ni exposition : tout meurt avec le noyau d'exécution.
