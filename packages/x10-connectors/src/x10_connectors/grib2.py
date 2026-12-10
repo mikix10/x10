@@ -545,10 +545,11 @@ CF_BY_PARAM_ID: dict[int, str] = {
 
 AMBIGUOUS_TRIPLETS: frozenset[tuple[int, int, int]] = frozenset({(0, 3, 6), (10, 4, 7)})
 
-#: Direction et force du vent. **Écartées au décodage** : elles se recalculent
-#: exactement à partir des composantes, et la direction est une grandeur
-#: circulaire dont toute moyenne, interpolation ou dispersion calculée comme un
-#: scalaire est fausse. Les conserver invite l'erreur.
+#: Direction et force du vent. **Écartées à la normalisation, quand leurs
+#: composantes sont là** : elles se recalculent alors à partir de u et v, et la
+#: direction est une grandeur circulaire dont toute moyenne, interpolation ou
+#: dispersion calculée comme un scalaire est fausse. Les conserver invite
+#: l'erreur. Sans leurs composantes, elles sont gardées : voir `derived_wind`.
 #:
 #: L'API ciblée du producteur ne les expose d'ailleurs pas non plus, pas plus
 #: que les données ouvertes de l'ECMWF — **pour le vent**. Leur flux de
@@ -556,6 +557,9 @@ AMBIGUOUS_TRIPLETS: frozenset[tuple[int, int, int]] = frozenset({(0, 3, 6), (10,
 #: n'est diffusée : la règle ne s'y applique donc pas, et le cas reste
 #: ouvert.
 DERIVED_WIND: frozenset[tuple[int, int, int]] = frozenset({(0, 2, 0), (0, 2, 1)})
+
+#: Les composantes dont le vent dérivé se recalcule : u, puis v.
+WIND_COMPONENTS: frozenset[tuple[int, int, int]] = frozenset({(0, 2, 2), (0, 2, 3)})
 
 
 def triplet(variable: xr.DataArray) -> tuple[int, int, int] | None:
@@ -989,12 +993,59 @@ def wind_from_direction(u: xr.DataArray, v: xr.DataArray) -> xr.DataArray:
     return out
 
 
+def _wind_context(var: xr.DataArray) -> tuple[object, ...]:
+    """Le contexte d'un champ de vent : type de niveau, traitement, axes."""
+    return (
+        var.attrs.get("GRIB_typeOfLevel"),
+        var.attrs.get("GRIB_stepType"),
+        var.dims,
+        var.shape,
+    )
+
+
+def derived_wind(dataset: xr.Dataset) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Le vent dérivé d'un jeu, partagé en `(écartable, gardé)`, par nom de variable.
+
+    **Écartable seulement si la sortie permet de le reconstituer** : u et v
+    présents dans le même contexte — même type de niveau, même traitement
+    statistique, mêmes axes, donc mêmes niveaux et mêmes échéances dans un
+    jeu qui partage ses coordonnées —, et valides partout où le champ dérivé
+    l'est. Mesuré le 07/12/2026 sur AROME et ARPEGE : 64 messages, aucun
+    orphelin, un écart de recalcul de 0,02 m/s au plus.
+
+    Sinon le champ est **gardé**, et l'appelant le signale : l'écarter serait
+    une perte, et non plus un retrait.
+    """
+    np = _numpy()
+    composantes: dict[tuple[object, ...], dict[tuple[int, int, int], xr.DataArray]] = {}
+    for var in dataset.data_vars.values():
+        if (code := triplet(var)) in WIND_COMPONENTS:
+            composantes.setdefault(_wind_context(var), {})[code] = var
+    ecartables: list[str] = []
+    gardes: list[str] = []
+    for name, var in dataset.data_vars.items():
+        if triplet(var) not in DERIVED_WIND:
+            continue
+        paire = composantes.get(_wind_context(var), {})
+        reconstitue = set(paire) == WIND_COMPONENTS and not bool(
+            (
+                np.isfinite(var.values)
+                & ~(np.isfinite(paire[(0, 2, 2)].values) & np.isfinite(paire[(0, 2, 3)].values))
+            ).any()
+        )
+        (ecartables if reconstitue else gardes).append(str(name))
+    return tuple(ecartables), tuple(gardes)
+
+
 def drop_derived_wind(dataset: xr.Dataset) -> xr.Dataset:
-    """Retire direction et force du vent, qui se recalculent des composantes."""
-    a_retirer = [
-        str(name) for name, var in dataset.data_vars.items() if triplet(var) in DERIVED_WIND
-    ]
-    return dataset.drop_vars(a_retirer) if a_retirer else dataset
+    """Retire direction et force du vent, quand leurs composantes les reconstituent."""
+    a_retirer, gardes = derived_wind(dataset)
+    if gardes:
+        _log.warning(
+            "Derived wind kept: its components are not present in the same context.",
+            extra={"x10.variables": list(gardes)},
+        )
+    return dataset.drop_vars(list(a_retirer)) if a_retirer else dataset
 
 
 #: Valeur de remplissage que la chaîne de décodage pose quand elle ne connaît
@@ -1210,6 +1261,37 @@ def apply_cf_names(dataset: xr.Dataset) -> xr.Dataset:
     return out
 
 
+def hypercube_label(dataset: xr.Dataset) -> str:
+    """Le nom d'un hypercube décodé, **tiré de ce qu'il porte** et non de son rang.
+
+    `cfgrib` découpe un granule en jeux, et leur rang dans ce découpage n'a
+    aucun sens métier : il change dès que le découpage change. Le type de
+    niveau seul ne suffit pas, mesuré le 07/12/2026 : AROME SP1 porte deux
+    jeux `heightAboveGround` instantanés (à 10 m et à 2 m), SP2 trois jeux
+    `surface` instantanés, qui diffèrent par leurs variables.
+
+    D'où quatre éléments : le type de niveau, son niveau quand il est unique,
+    le traitement statistique, puis les variables servies, triées —
+    `heightAboveGround2-instant__r2-t2m`. Un champ sans type de niveau prend
+    `level`, le nom que `cfgrib` donne alors à l'axe.
+    """
+    if not dataset.data_vars:
+        raise ValueError("An empty hypercube has no name.")
+    variables = sorted(str(n) for n in dataset.data_vars)
+    level_types = {
+        str(v.attrs.get("GRIB_typeOfLevel") or "level") for v in dataset.data_vars.values()
+    }
+    if len(level_types) != 1:
+        raise ValueError(f"One hypercube carries several level types: {sorted(level_types)}.")
+    [level] = level_types
+    if level in dataset.coords and dataset.coords[level].size == 1:
+        level += f"{float(dataset.coords[level].values.reshape(-1)[0]):g}"
+    step_types = sorted(
+        {str(v.attrs.get("GRIB_stepType", "")) for v in dataset.data_vars.values()} - {""}
+    )
+    return "-".join([level, *step_types]) + "__" + "-".join(variables)
+
+
 def normalise(dataset: xr.Dataset) -> xr.Dataset:
     """Écarte le vent dérivé, puis pose les noms standards CF."""
     return apply_cf_names(drop_derived_wind(dataset))
@@ -1241,6 +1323,7 @@ __all__ = [
     "READ_KEYS",
     "TEMPLATE_RESTRICTED",
     "VALUES_DTYPE",
+    "WIND_COMPONENTS",
     "WITHOUT_CF_NAME",
     "DroppedFieldsError",
     "GribUnavailableError",
@@ -1251,11 +1334,13 @@ __all__ = [
     "check_tables_version",
     "decoder_versions",
     "denotes_a_rate",
+    "derived_wind",
     "drop_derived_wind",
     "dropped_fields",
     "file_identities",
     "file_triplets",
     "format_identity",
+    "hypercube_label",
     "identity",
     "normalise",
     "open_granule",

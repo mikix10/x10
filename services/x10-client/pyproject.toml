@@ -36,6 +36,20 @@ dependencies = [
 grib = [
   "x10-connectors[grib]",
 ]
+# Client officiel d'ECMWF. SANS CET EXTRA, `x10 run ecmwf-ifs-opendata`
+# echoue a l'import, et rien dans le paquetage ne le signale a
+# l'installation : le connecteur est la, sa dependance non. Mesure le
+# 08/12/2026 sur la cible, apres un echec du 03/12 reste inexplique cinq
+# jours faute de pouvoir demander cet extra au client.
+ecmwf = [
+  "x10-connectors[ecmwf]",
+]
+# Recherche de catalogue et lecture de raster. Meme defaut, meme date, et il
+# porte TROIS sources : l'imagerie Sentinel-2, le relief Copernicus et NASA
+# HLS. Un client sans cet extra ne peut en acquerir aucune.
+stac = [
+  "x10-connectors[stac]",
+]
 # Controles de plausibilite : rapprochement des unites par UDUNITS-2. Sans
 # cet extra, une unite doit etre identique a celle du seuil, et la preuve
 # d'identite d'unite rend `untested`.

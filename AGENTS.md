@@ -230,13 +230,9 @@ dans [docs/README.md](docs/README.md).
 
 ## Procédures outillées (skills)
 
-Dans `.claude/skills/`. Celles qui sont versionnées figurent au tableau
-ci-dessous, et leur compte dans `workspace-tests/chiffres.txt`. **Cinq ne le
-sont pas** : `positioning`,
-`echanges` et `deploiement` nomment des tiers ou une cible que le dépôt
-public ne nomme pas ; `debut-de-session` et `fin-de-session` ne servent aucun
-lecteur d'un clone. Elles fonctionnent : Claude Code charge les skills depuis
-le disque, pas depuis l'index.
+Dans `.claude/skills/`. **Un skill est privé par défaut** : seuls ceux du
+tableau sont versionnés, par une exception nommée dans `.gitignore`, et leur
+compte est dans `workspace-tests/chiffres.txt`.
 
 | Skill | Quand l'invoquer |
 |---|---|

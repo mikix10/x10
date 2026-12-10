@@ -75,6 +75,50 @@ Lue de l'environnement, jamais codée en dur.
 | `X10_MAX_BYTES` | plafond de volume par acquisition | celui du connecteur |
 | `X10_STATE` | où accumuler les comptes rendus | `<destination>/.x10` |
 | `X10_JOURNAL` | **où vit le journal des exécutions** | le dossier d'état |
+| `X10_PUBLISH` | **le dossier servi** : le dernier réseau complet, sous un nom stable par produit | aucun : rien n'est publié |
+| `X10_RETENTION_HOURS` | âge au-delà duquel un réseau antérieur quitte la destination, publication configurée | 48 |
+
+### `X10_PUBLISH` : une adresse par produit, le dernier réseau complet derrière
+
+La destination garde chaque réseau sous son nom complet —
+`arome__0025__SP1__00H06H__2026-12-07T03-00-00Z__heightAboveGround2-instant__r2-t2m.nc`.
+Le dossier servi n'en garde qu'un par produit, **sans le réseau** :
+`meteofrance-pnt-opendata__arome__0025__SP1__00H06H__heightAboveGround2-instant__r2-t2m.nc`.
+Une collection servie par `x10-api` depuis ce dossier garde donc son adresse
+d'un réseau à l'autre.
+
+- La bascule n'a lieu que si **tous** les granules de l'exécution sont
+  `complete` ; sinon chaque sortie est retenue, et le réseau précédent reste
+  servi. Un réseau plus ancien que celui servi ne le remplace pas non plus.
+- Le remplacement est atomique : un lecteur voit l'ancien fichier ou le
+  nouveau.
+- Chaque sortie, publiée ou retenue, figure au compte rendu (`publication`)
+  avec sa collection, son réseau et l'empreinte du fichier : c'est ce qui
+  identifie après coup une livraison passée.
+- La destination ne doit pas être sous le dossier servi, que le serveur
+  parcourt en profondeur : la configuration est refusée.
+- Les fichiers de la destination dont le réseau est plus ancien que la
+  rétention en sont retirés (`expired` au compte rendu). Sans `X10_PUBLISH`,
+  rien n'est retiré.
+- Une collection de la source que plus aucune exécution ne renouvelle —
+  produit arrêté ou renommé — quitte le dossier servi au-delà de la
+  rétention (`retired`). Seuls les fichiers `<source>__…nc` publiés par X10
+  sont touchés.
+- Un réseau que la source n'a pas pu juger complet (Météo-France : aucun
+  réseau du même cycle pour comparer) n'est pas publié.
+- Un échec de nettoyage — fichier illisible, suppression refusée — est
+  inscrit (`cleanup_failures`) et ne fait pas échouer l'exécution.
+
+Écarts relevés le 08/12/2026 :
+
+- **La bascule n'est pas tout-ou-rien** : un échec sur une sortie la retient,
+  et laisse basculées celles qui l'ont été ; chacune est au compte rendu.
+- **Deux exécutions concurrentes d'un même produit ne sont pas
+  sérialisées** au-delà d'une relecture du réseau servi juste avant le
+  renommage.
+
+Ce que le serveur fait d'une publication pendant qu'il tourne :
+[exposition-ogc](../../docs/exposition-ogc.md).
 
 ### `X10_JOURNAL`, et pourquoi ce n'est pas `X10_STATE`
 

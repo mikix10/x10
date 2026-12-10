@@ -38,6 +38,8 @@ from .report import (
     ErrorType,
     GranuleReport,
     PipelineReport,
+    Publication,
+    PublicationStatus,
     Verdict,
     contract_fingerprint,
 )
@@ -61,6 +63,8 @@ __all__ = [
     "PipelineReport",
     "Probe",
     "ProbeReport",
+    "Publication",
+    "PublicationStatus",
     "Registered",
     "Replay",
     "Session",

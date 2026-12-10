@@ -224,6 +224,7 @@ def test_un_granule_en_latitude_longitude_rend_lat_et_lon(tmp_path: Path) -> Non
         (1.0, 0.0, {"CATALOGUE_OFFSET": "-0.1"}),
         (1.0, 0.0, {"CATALOGUE_OFFSET": "-0.1", "CATALOGUE_OFFSET_APPLIED": "True"}),
         (1.0, -0.1, {}),
+        (1.0, -0.1, {"CATALOGUE_SCALE": "0.0001"}),
     ],
 )
 def test_un_decalage_sans_echelle_ne_fait_pas_une_reflectance(
@@ -242,6 +243,29 @@ def test_une_date_avec_fuseau_est_ramenee_en_utc(tmp_path: Path) -> None:
     assert str(jeu["time"].values).startswith("2023-08-27T08:59:47")
 
 
+def test_l_annee_de_l_attribution_suit_l_instant_utc_a_la_borne_du_fuseau(tmp_path: Path) -> None:
+    """Prise de vue le 01/01/2024 à 00:30 en UTC+1, soit le 31/12/2023 en
+    UTC : la mention imposée porte 2023, de la balise jusqu'à l'attribut."""
+    from datetime import UTC, datetime
+
+    from x10_connectors.copernicus_sentinel2 import SOURCE_RIGHTS
+    from x10_models import Retrieval
+
+    balises = {**TAGS_C1, "DATETIME": "2024-01-01T00:30:00+01:00"}
+    jeu, _ = geotiff.open_granule(
+        granule(tmp_path / "g.tif", terre_c1(), scale=0.0001, offset=-0.1, tags=balises)
+    )
+    lignage = Retrieval(
+        retrieved_at=datetime(2026, 12, 7, tzinfo=UTC),
+        dataset="copernicus-sentinel2-l2a",
+        origin="earth-search-c1",
+        agent="x10-connectors 0.1.0",
+        rights=SOURCE_RIGHTS,
+    )
+    attrs = netcdf_cf.global_attributes(jeu, retrieval=lignage, source_format="GeoTIFF")
+    assert attrs["acknowledgement"] == "Contains modified Copernicus Sentinel data 2023"
+
+
 def test_une_grille_tournee_est_refusee(tmp_path: Path) -> None:
     with pytest.raises(geotiff.UnsupportedProjectionError, match="rotated"):
         geotiff.open_granule(
@@ -253,3 +277,11 @@ def test_une_grille_tournee_est_refusee(tmp_path: Path) -> None:
                 transform=(10.0, 1.0, 499980.0, 0.0, -10.0, 4100040.0),
             )
         )
+
+
+def test_une_echelle_au_seul_catalogue_et_un_decalage_au_fichier_ne_sont_pas_meles() -> None:
+    """Relecture du 07/12/2026 : 1 864 sortait en 1 863,9 sous un nom de réflectance."""
+    decision = _decide(1.0, -0.1, {**TAGS_C1, "CATALOGUE_OFFSET": ""})
+    assert decision.radiometry == "undeclared"
+    assert (decision.scale, decision.offset) == (1.0, 0.0)
+    assert "not combined" in decision.signals[0]

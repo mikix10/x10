@@ -31,7 +31,7 @@ import contextlib
 import functools
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -44,13 +44,14 @@ from .grib2 import (
     decoder_versions,
 )
 from .observability import connector_logger
+from .rights_attributes import FORM_ATTRIBUTES, LICENSOR_ROLE, RIGHTS_ATTRIBUTES
 
 if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
 
     import xarray as xr
 
-    from x10_models import Retrieval
+    from x10_models import Exclusion, Retrieval
 
 _log = connector_logger(__name__)
 
@@ -342,6 +343,10 @@ def convert_units(dataset: xr.Dataset, *, strict: bool = True) -> xr.Dataset:
     out = dataset.copy()
     for name, var in out.data_vars.items():
         origin = var.attrs.get("units")
+        if origin is None and ("flag_values" in var.attrs or "flag_masks" in var.attrs):
+            # **Un drapeau n'a pas d'unité, et ce n'est pas un défaut** (CF §3.5) :
+            # retirer son nom standard le privait de `status_flag` sur GOES.
+            continue
         try:
             traduite = udunits(origin)
         except UnconvertibleUnitError:
@@ -493,6 +498,27 @@ def _label_length(dataset: xr.Dataset) -> None:
             if facteur != 1:
                 attrs["units"] = f"{facteur} {attrs['units']}"
     dataset["lengthOfTimeRange"].attrs.update(attrs)
+
+
+def forecast_reference_time(dataset: xr.Dataset) -> datetime | None:
+    """Le réseau d'une sortie : la coordonnée scalaire `forecast_reference_time`.
+
+    C'est la forme de l'exemple 5.14 de CF 1.12, celle que `cf_shape` écrit.
+    `None` quand le jeu n'en porte pas — une image, un relief — ou qu'il en
+    porte plusieurs : on ne choisit pas entre deux réseaux (C3).
+    """
+    import numpy as np
+
+    for coord in dataset.coords.values():
+        if coord.attrs.get("standard_name") != "forecast_reference_time":
+            continue
+        if coord.size != 1 or coord.dtype.kind != "M":
+            return None
+        value = np.datetime64(coord.values.reshape(-1)[0], "s")
+        if np.isnat(value):
+            return None
+        return datetime.fromisoformat(f"{value}+00:00")
+    return None
 
 
 def cf_shape(dataset: xr.Dataset) -> xr.Dataset:
@@ -911,7 +937,7 @@ def _outillage() -> str:
     return ", ".join(pieces)
 
 
-def _history_line(precedente: str | None, *lines: str, source_format: str = "GRIB2") -> str:
+def _history_line(precedente: str | None, *lines: str) -> str:
     """Journal d'audit cumulatif, au format que CF recommande.
 
     CF demande « an audit trail for modifications to the original data », et
@@ -919,9 +945,55 @@ def _history_line(precedente: str | None, *lines: str, source_format: str = "GRI
     **ajoutent** la leur ; les nouvelles lignes vont donc **à la fin**, dans
     l'ordre chronologique, et une trace antérieure est préservée.
     """
-    horodatage = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
-    nouvelles = [*lines, f"{horodatage} : converted from {source_format} by {AGENT}"]
-    return "\n".join([precedente, *nouvelles] if precedente else nouvelles)
+    return "\n".join([precedente, *lines] if precedente else list(lines))
+
+
+#: Le gabarit d'année de l'avis juridique Sentinel : « Contains modified
+#: Copernicus Sentinel data [Year] ».
+YEAR_PLACEHOLDER = "[Year]"
+
+
+class UnresolvedAttributionError(ValueError):
+    """La phrase d'attribution imposée ne peut pas être complétée."""
+
+
+class MissingProducerError(ValueError):
+    """Des droits sans producteur : `creator_name` serait faux ou absent."""
+
+
+def _acquisition_year(dataset: xr.Dataset) -> int | None:
+    """L'année UTC de l'instant d'acquisition, une coordonnée `time` scalaire."""
+    if "time" not in dataset.coords:
+        return None
+    instant = dataset.coords["time"]
+    if instant.ndim != 0 or instant.dtype.kind != "M":
+        return None
+    # Une coordonnée datée sans fuseau est en UTC chez X10 : la lecture du
+    # raster l'y ramène avant de perdre le fuseau.
+    return int(str(instant.values.astype("datetime64[Y]")))
+
+
+def _attribution(attribution: str, dataset: xr.Dataset) -> dict[str, str]:
+    """La phrase imposée, complétée, et son gabarit d'origine à côté.
+
+    **L'avis Sentinel ne dit pas ce que désigne `[Year]`.** X10 y lit l'année
+    d'acquisition : c'est une lecture, pas un texte du concédant, et le
+    gabarit reste lisible sous `x10_attribution_template` (C5). Une mention
+    incomplète n'acquitte pas l'obligation : sans instant d'acquisition,
+    l'écriture est refusée plutôt que la mention laissée à trou.
+    """
+    if YEAR_PLACEHOLDER not in attribution:
+        return {"acknowledgement": attribution}
+    year = _acquisition_year(dataset)
+    if year is None:
+        raise UnresolvedAttributionError(
+            f"The required attribution {attribution!r} needs the acquisition year, "
+            "and the dataset has no scalar `time` coordinate."
+        )
+    return {
+        "acknowledgement": attribution.replace(YEAR_PLACEHOLDER, str(year)),
+        "x10_attribution_template": attribution,
+    }
 
 
 def global_attributes(
@@ -932,12 +1004,19 @@ def global_attributes(
     source: str | None = None,
     references: str | None = None,
     source_format: str = "GRIB2",
+    exclusions: Sequence[Exclusion] = (),
 ) -> dict[str, str]:
     """Attributs globaux à poser : les six de CF, plus les droits.
 
     `source_format` nomme le format **d'entrée** dans `history` : le GRIB2
     n'est plus le seul depuis l'imagerie, et une trace d'audit qui écrirait
     « converted from GRIB2 » sous un GeoTIFF serait fausse.
+
+    `exclusions` ajoute **une ligne `history` par règle de retrait**. CF n'a
+    aucun attribut structuré pour dire qu'une variable a été retirée ;
+    `history`, « an audit trail for modifications to the original data », est
+    le seul emplacement que la norme prévoit. Le compte rendu porte la forme
+    structurée, pour la machine.
 
     Sans `retrieval`, ni `license` ni `source` ne sont produits : **l'absence
     de provenance doit se voir dans le fichier**, et non être comblée par une
@@ -954,6 +1033,10 @@ def global_attributes(
             f"from {retrieval.origin} by {retrieval.agent}"
         )
 
+    # **Dans l'ordre où les étapes ont lieu** : acquérir, convertir le format
+    # d'entrée, normaliser, puis écarter ce que la normalisation écarte.
+    acquisitions.append(f"{_maintenant()} : converted from {source_format} by {AGENT}")
+
     # **La trace de notre propre outillage**, sans laquelle une divergence
     # future est inattribuable. `GRIB_tablesVersion` dit la version des tables
     # du producteur ; rien ne disait la nôtre. Deux fichiers écrits depuis le
@@ -961,12 +1044,17 @@ def global_attributes(
     # différents — c'est arrivé le 22/10/2026 — et le lecteur doit pouvoir
     # dire lequel de nous ou du producteur a bougé.
     acquisitions.append(f"{_maintenant()} : normalised by {AGENT} ({_outillage()})")
+    par_regle: dict[str, list[str]] = {}
+    for exclusion in exclusions:
+        par_regle.setdefault(str(exclusion.rule), []).append(exclusion.name)
+    acquisitions += [
+        f"{_maintenant()} : excluded {', '.join(sorted(noms))} (rule {regle}) by {AGENT}"
+        for regle, noms in sorted(par_regle.items())
+    ]
 
     attrs: dict[str, str] = {
         "Conventions": CONVENTIONS,
-        "history": _history_line(
-            dataset.attrs.get("history"), *acquisitions, source_format=source_format
-        ),
+        "history": _history_line(dataset.attrs.get("history"), *acquisitions),
     }
     if institution := dataset.attrs.get("institution"):
         attrs["institution"] = str(institution)
@@ -992,11 +1080,21 @@ def global_attributes(
         # émis à côté, parce qu'il *identifie* là où l'URL *localise*.
         attrs["license"] = rights.license_url or rights.license_id
         attrs["x10_license_id"] = rights.license_id
-        attrs["creator_name"] = rights.licensor.name
-        if rights.licensor.url:
-            attrs["creator_url"] = rights.licensor.url
+        # ACDD et DCAT disent tous deux producteur pour `creator` ; ACDD n'a
+        # aucun emplacement de concédant, qui sort donc en contributeur, sous
+        # un rôle ISO 19115-1 (révision du 07/12/2026 de la décision du 24/11).
+        if rights.producer is None:
+            raise MissingProducerError(
+                f"Rights for {rights.license_id} name no producer; creator_name would be "
+                "missing or guessed from the licensor."
+            )
+        attrs["creator_name"] = rights.producer.name
+        if rights.producer.url:
+            attrs["creator_url"] = rights.producer.url
+        attrs["contributor_name"] = rights.licensor.name
+        attrs["contributor_role"] = LICENSOR_ROLE
         if rights.attribution:
-            attrs["acknowledgement"] = rights.attribution
+            attrs.update(_attribution(rights.attribution, dataset))
         if rights.copyright_notice:
             attrs["x10_copyright_notice"] = rights.copyright_notice
         if rights.disclaimer:
@@ -1012,6 +1110,10 @@ def global_attributes(
     # l'Information réutilisée ». Le nom de l'attribut dit d'où elle vient :
     # c'est l'horodatage que l'origine déclare pour les objets rapportés, et
     # non une affirmation du producteur sur sa donnée.
+    # La forme vient du connecteur, qui sait ce qu'il rapporte ; le fichier
+    # seul ne la dit pas sans heuristique (C3).
+    if retrieval is not None and retrieval.cdm_data_type is not None:
+        attrs["cdm_data_type"] = retrieval.cdm_data_type
     if retrieval is not None and retrieval.origin_last_modified is not None:
         attrs["x10_origin_last_modified"] = retrieval.origin_last_modified.isoformat()
     if title:
@@ -1077,6 +1179,7 @@ def write_netcdf(
     strict_units: bool = True,
     compress: int = COMPRESSION,
     source_format: str = "GRIB2",
+    exclusions: Sequence[Exclusion] = (),
 ) -> Path:
     """Écrit un jeu décodé en NetCDF, avec ses attributs CF et sa licence.
 
@@ -1093,7 +1196,15 @@ def write_netcdf(
 
     prepare = convert_units(dataset, strict=strict_units)
     prepare.attrs = {
-        **prepare.attrs,
+        # Un droit hérité du fichier décodé n'a été instruit par personne :
+        # seule l'acquisition en pose. La forme non plus ne s'hérite pas — les
+        # ABI de la NOAA portent leur propre `cdm_data_type` : elle vient du
+        # connecteur seul.
+        **{
+            k: v
+            for k, v in prepare.attrs.items()
+            if k not in RIGHTS_ATTRIBUTES and k not in FORM_ATTRIBUTES
+        },
         **global_attributes(
             prepare,
             retrieval=retrieval,
@@ -1101,6 +1212,7 @@ def write_netcdf(
             source=source,
             references=references,
             source_format=source_format,
+            exclusions=exclusions,
         ),
     }
     methodes = cell_methods(prepare)
@@ -1186,14 +1298,18 @@ __all__ = [
     "UNITS_METADATA_ON_SCALE",
     "UNTRANSLATED_UNIT_COMMENT",
     "WITHOUT_CELL_METHOD",
+    "YEAR_PLACEHOLDER",
+    "MissingProducerError",
     "UnconvertibleUnitError",
     "UnknownStatisticalProcessingError",
     "UnrepresentableIntervalError",
+    "UnresolvedAttributionError",
     "cell_method",
     "cell_methods",
     "cf_shape",
     "convert_units",
     "crs_wkt",
+    "forecast_reference_time",
     "global_attributes",
     "grid_mapping",
     "is_circular",

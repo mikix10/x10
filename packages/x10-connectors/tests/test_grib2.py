@@ -30,6 +30,7 @@ from x10_connectors.grib2 import (
     WITHOUT_CF_NAME,
     apply_cf_names,
     denotes_a_rate,
+    derived_wind,
     drop_derived_wind,
     normalise,
     open_granule,
@@ -242,6 +243,46 @@ def test_la_direction_se_reconstitue_sauf_par_vent_faible(tmp_path):
     faible = force < 0.5
     if faible.any():
         assert np.max(ecart[faible]) >= np.max(ecart[etabli])
+
+
+def test_le_vent_derive_reconstituable_est_seul_ecartable(tmp_path):
+    """Les composantes sont là, au même niveau et aux mêmes échéances."""
+    ecartables, gardes = derived_wind(_jeu_vent(tmp_path, steps=(0, 1)))
+    assert sorted(ecartables) == ["wdir", "ws"]
+    assert gardes == ()
+
+
+def test_un_vent_derive_sans_ses_composantes_est_garde(tmp_path):
+    """L'écarter serait une perte : rien dans la sortie ne le reconstituerait."""
+    fichier = granule(tmp_path / "ff.grib2", [Field(category=2, number=1, values=np.full(N, 5.0))])
+    jeu = drop_derived_wind(open_granule(fichier)[0])
+    assert [triplet(v) for v in jeu.data_vars.values()] == [(0, 2, 1)]
+
+
+def test_un_vent_derive_d_un_autre_traitement_est_garde(tmp_path):
+    """Une force maximale ne se recalcule pas de composantes instantanées."""
+    champs = [
+        Field(category=2, number=2, values=np.full(N, 3.0)),
+        Field(category=2, number=3, values=np.full(N, 4.0)),
+        Field(category=2, number=1, accumulation=1, statistic=2, values=np.full(N, 9.0)),
+    ]
+    jeux = open_granule(granule(tmp_path / "max.grib2", champs))
+    gardes = {nom for jeu in jeux for nom in derived_wind(jeu)[1]}
+    ecartables = {nom for jeu in jeux for nom in derived_wind(jeu)[0]}
+    assert ecartables == set()
+    assert len(gardes) == 1
+
+
+def test_un_vent_derive_dont_une_composante_manque_par_endroits_est_garde(tmp_path):
+    """Partout où la force est valide, u et v doivent l'être aussi."""
+    champs = [
+        Field(category=2, number=2, missing=3, values=np.full(N, 3.0)),
+        Field(category=2, number=3, values=np.full(N, 4.0)),
+        Field(category=2, number=1, values=np.full(N, 5.0)),
+    ]
+    ecartables, gardes = derived_wind(open_granule(granule(tmp_path / "trou.grib2", champs))[0])
+    assert ecartables == ()
+    assert gardes == ("ws",)
 
 
 def test_ecarter_le_vent_derive_allege_sans_rien_perdre(tmp_path):
@@ -708,3 +749,51 @@ def test_un_instantane_garde_le_nom_du_debit(tmp_path):
     noms = {jeu[v].attrs.get("standard_name") for v in jeu.data_vars}
 
     assert noms == {"precipitation_flux"}
+
+
+# --- Nom d'un hypercube --------------------------------------------------------
+
+
+def _cube(niveau: str | None, valeur: float, traitement: str, *noms: str):
+    import xarray as xr
+
+    axe = niveau or "level"
+    attrs = {"GRIB_stepType": traitement}
+    if niveau is not None:
+        attrs["GRIB_typeOfLevel"] = niveau
+    return xr.Dataset(
+        {nom: ((axe, "x"), np.zeros((1, 2)), dict(attrs)) for nom in noms},
+        coords={axe: [valeur]},
+    )
+
+
+def test_deux_hypercubes_du_meme_type_de_niveau_portent_deux_noms():
+    """Mesuré sur AROME SP1 : deux jeux `heightAboveGround` instantanés, à
+    10 m et à 2 m. Le type de niveau seul les confondrait."""
+    from x10_connectors.grib2 import hypercube_label
+
+    vent = hypercube_label(_cube("heightAboveGround", 10.0, "instant", "v10", "u10"))
+    temperature = hypercube_label(_cube("heightAboveGround", 2.0, "instant", "t2m", "r2"))
+
+    assert vent == "heightAboveGround10-instant__u10-v10"
+    assert temperature == "heightAboveGround2-instant__r2-t2m"
+
+
+def test_le_nom_d_un_hypercube_ne_depend_pas_de_l_ordre_de_ses_variables():
+    from x10_connectors.grib2 import hypercube_label
+
+    assert hypercube_label(_cube("surface", 0.0, "instant", "t", "sp")) == hypercube_label(
+        _cube("surface", 0.0, "instant", "sp", "t")
+    )
+
+
+def test_un_champ_sans_type_de_niveau_et_deux_traitements_se_nomment():
+    from x10_connectors.grib2 import hypercube_label
+
+    sans_type = _cube(None, 0.0, "instant", "CAPE_INS")
+    extremes = _cube("heightAboveGround", 2.0, "max", "mx2t")
+    extremes["mn2t"] = extremes["mx2t"].copy()
+    extremes["mn2t"].attrs["GRIB_stepType"] = "min"
+
+    assert hypercube_label(sans_type) == "level0-instant__CAPE_INS"
+    assert hypercube_label(extremes) == "heightAboveGround2-max-min__mn2t-mx2t"

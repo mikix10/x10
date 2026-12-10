@@ -88,6 +88,38 @@ def test_un_granule_sain_est_enchaine_jusqu_a_la_sortie(session, tmp_path, monke
     assert all(p.exists() for p in granule.outputs)
 
 
+def test_les_sorties_d_un_granule_sont_nommees_par_leur_hypercube(session, tmp_path, monkeypatch):
+    """Le rang de `cfgrib` (`__00`) n'avait aucun sens métier, et devient un
+    identifiant de collection : le nom vient de ce que le jeu porte."""
+    source = minimal_granule(tmp_path / "nomme.grib2", ((0, 0), (2, 2)))
+    _wire(monkeypatch, (source,))
+
+    [sortie] = session.run(FakeRequest()).granules[0].outputs
+
+    assert sortie.name.startswith("nomme__surface0-instant__")
+    assert "__00" not in sortie.name
+
+
+def test_deux_hypercubes_au_meme_nom_font_echouer_le_granule(session, tmp_path, monkeypatch):
+    """Deux sorties au même nom : la seconde écraserait la première."""
+    from x10_connectors import grib2
+
+    source = minimal_granule(tmp_path / "double.grib2", ((0, 0),))
+    _wire(monkeypatch, (source,))
+    monkeypatch.setattr(grib2, "open_granule", lambda *a, **k: (_jeu(source), _jeu(source)))
+
+    granule = session.run(FakeRequest()).granules[0]
+
+    assert granule.verdict is Verdict.FAILED
+    assert "share an output name" in granule.reason
+
+
+def _jeu(source):
+    import cfgrib
+
+    return cfgrib.open_datasets(str(source))[0]
+
+
 def test_le_compte_rendu_reference_le_contrat_sans_le_contenir(session, tmp_path, monkeypatch):
     """La séparation arrêtée : une référence, jamais le contrat lui-même.
 
@@ -222,3 +254,59 @@ def test_l_enchainement_n_ajoute_aucune_requete(session, tmp_path, monkeypatch):
     monkeypatch.setattr(socket, "create_connection", forbidden)
 
     assert session.run(FakeRequest()).verdict is Verdict.COMPLETE
+
+
+# --- Pertes et retraits ---------------------------------------------------------
+
+
+def test_le_vent_derive_est_un_retrait_nomme_qui_laisse_le_granule_complet(
+    session, tmp_path, monkeypatch
+):
+    """Le vent dérivé se reconstitue de u et v : retiré, nommé, et pas une perte."""
+    source = minimal_granule(tmp_path / "vent.grib2", ((2, 2), (2, 3), (2, 0), (2, 1)))
+    _wire(monkeypatch, (source,))
+
+    report = session.run(FakeRequest())
+    granule = report.granules[0]
+
+    assert report.verdict is Verdict.COMPLETE
+    assert granule.dropped == ()
+    assert [(e.name, str(e.rule)) for e in granule.excluded] == [
+        ("GRIB2 (0, 2, 0)", "derived_from_components"),
+        ("GRIB2 (0, 2, 1)", "derived_from_components"),
+    ]
+    assert report.excluded == granule.excluded
+    import xarray as xr
+
+    with xr.open_dataset(granule.outputs[0]) as ds:
+        assert "rule derived_from_components" in ds.attrs["history"]
+
+
+def test_un_vent_derive_sans_composantes_est_garde_et_signale(session, tmp_path, monkeypatch):
+    source = minimal_granule(tmp_path / "ff.grib2", ((2, 1),))
+    _wire(monkeypatch, (source,))
+
+    granule = session.run(FakeRequest()).granules[0]
+
+    assert granule.verdict is Verdict.COMPLETE
+    assert granule.excluded == ()
+    assert granule.fields_out == 1
+    assert "derived wind kept" in granule.reason
+    assert "GRIB2 (0, 2, 1)" in granule.reason
+
+
+def test_un_granule_d_edition_1_compte_ses_parametres_en_entree(session, tmp_path):
+    """L'inventaire suit l'édition : un fichier d'édition 1 n'est pas vu vide."""
+    import eccodes
+
+    h = eccodes.codes_grib_new_from_samples("GRIB1")
+    try:
+        source = tmp_path / "edition1.grib"
+        source.write_bytes(bytes(eccodes.codes_get_message(h)))
+    finally:
+        eccodes.codes_release(h)
+
+    granule = session.normalise_granule(source)
+
+    assert granule.parameters_in == 1
+    assert granule.dropped == ()

@@ -18,6 +18,7 @@ from x10_client import GranuleReport, PipelineReport, Verdict
 from x10_client.report import contract_fingerprint
 
 from x10_connectors import ConnectorResult
+from x10_models import Exclusion, ExclusionRule
 
 
 def _acquisition(
@@ -185,3 +186,26 @@ def test_une_empreinte_par_fichier_ecrit_ou_aucune(tmp_path):
             outputs=(premier, second),
             output_digests=("a" * 64,),
         )
+
+
+# --- Pertes et retraits ----------------------------------------------------------
+
+
+def test_un_retrait_nomme_laisse_l_execution_complete_et_se_lit_sans_les_granules():
+    """Deux notions, deux champs : le retrait remonte, et le verdict ne bouge pas."""
+    vent = Exclusion(name="GRIB2 (0, 2, 1)", rule=ExclusionRule.DERIVED_FROM_COMPONENTS)
+    report = PipelineReport(
+        source="essai",
+        run_id="r1",
+        started_at=datetime.now(UTC),
+        acquisition=_acquisition(),
+        granules=(
+            _granule_report(Verdict.COMPLETE, excluded=(vent,)),
+            _granule_report(Verdict.COMPLETE, excluded=(vent,)),
+        ),
+    )
+    assert report.verdict is Verdict.COMPLETE
+    assert report.dropped == ()
+    ligne = json.loads(report.model_dump_json())
+    assert ligne["excluded"] == [{"name": "GRIB2 (0, 2, 1)", "rule": "derived_from_components"}]
+    assert "excluded=GRIB2 (0, 2, 1) (derived_from_components)" in report.summary()

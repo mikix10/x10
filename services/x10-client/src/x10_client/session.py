@@ -24,9 +24,11 @@ pouvoir être traité sans acquisition du tout.
 from __future__ import annotations
 
 import functools
+import re
+import shutil
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -48,6 +50,8 @@ from x10_connectors.stac import StacRequest
 from x10_models import (
     ConversionAssertion,
     EarlOutcome,
+    Exclusion,
+    ExclusionRule,
     PlausibilityTable,
     QartodFlag,
     QualityMeasurement,
@@ -63,6 +67,8 @@ from .report import (
     ErrorType,
     GranuleReport,
     PipelineReport,
+    Publication,
+    PublicationStatus,
     Verdict,
     contract_fingerprint,
 )
@@ -165,6 +171,70 @@ class _Assessment:
     @property
     def revision(self) -> str | None:
         return self.table.revision if self.table else None
+
+
+def _join(*raisons: str) -> str:
+    """Des raisons non vides, séparées comme le fait l'imagerie."""
+    return " ; ".join(r for r in raisons if r)
+
+
+def _grib_name(variable: xr.DataArray) -> str:
+    """L'identifiant lisible d'un champ GRIB, ou son nom de variable à défaut."""
+    code = grib2.identity(variable)
+    return grib2.format_identity(code) if code is not None else str(variable.name)
+
+
+def _reference_time(path: Path) -> datetime | None:
+    """Le réseau qu'un fichier écrit porte, lu dans le fichier : il fait foi."""
+    import xarray
+
+    with xarray.open_dataset(path, engine="netcdf4", decode_timedelta=True) as dataset:
+        return netcdf_cf.forecast_reference_time(dataset)
+
+
+class _Superseded(Exception):
+    """Un réseau plus récent est servi : la bascule n'a pas lieu."""
+
+
+def _more_recent(served: Path, run: datetime | None) -> datetime | None:
+    """Le réseau servi, s'il est plus récent que `run` ; `None` sinon."""
+    if run is None or not served.exists():
+        return None
+    current = _reference_time(served)
+    return current if current is not None and current > run else None
+
+
+def _switch(output: Path, served: Path, run: datetime | None) -> str:
+    """Copie `output` sur `served`, **atomiquement** : un provisoire voisin, puis un
+    renommage. Rend la raison de ne pas l'avoir fait, ou `""`.
+
+    Le réseau servi est relu **juste avant le renommage** : une exécution
+    concurrente a pu publier entre-temps un réseau plus récent.
+    """
+    if (current := _more_recent(served, run)) is not None:
+        return f"run {current:%Y-%m-%dT%H:%MZ} is served, and is more recent"
+    try:
+        with base.atomic_write(served) as provisional:
+            shutil.copyfile(output, provisional)
+            if (current := _more_recent(served, run)) is not None:
+                raise _Superseded(f"run {current:%Y-%m-%dT%H:%MZ} was served meanwhile")
+    except _Superseded as superseded:
+        return str(superseded)
+    return ""
+
+
+def _losses(
+    incoming: Collection[str], served: Collection[str], excluded: tuple[Exclusion, ...]
+) -> tuple[str, ...]:
+    """Les **pertes** : ce qui est entré, ni servi ni écarté par une règle nommée.
+
+    **Une comparaison d'identités, la même pour tous les formats**, et non de
+    comptes. Mesuré le 07/12/2026 : AROME SP2 porte 11 paramètres et en sort
+    13 variables, un paramètre sur deux types de niveau ; comparer les comptes
+    serait faux dans les deux sens.
+    """
+    ecartes = {e.name for e in excluded}
+    return tuple(sorted(set(incoming) - set(served) - ecartes))
 
 
 @dataclass(frozen=True)
@@ -296,18 +366,17 @@ class Session:
         if source.suffix.lower() in _RASTER_SUFFIXES:
             return self._normalise_raster(source, retrieval, options)
         if noaa_goes.is_granule(source):
+            jeu = noaa_goes.open_granule(source)
             return self._normalise_cf(
                 source,
-                noaa_goes.open_granule(source),
+                jeu,
                 retrieval,
                 options,
-                verdict=Verdict.COMPLETE,
                 reason="",
                 source_format="netCDF-4",
+                accounting=noaa_goes.account(source, jeu),
             )
-        incoming = grib2.file_triplets(source)
-        dropped: tuple[str, ...] = ()
-        verdict = Verdict.COMPLETE
+        incoming = grib2.file_identities(source)
         reason = ""
 
         try:
@@ -319,17 +388,49 @@ class Session:
             # refuse une perte silencieuse, le client la **nomme** plutôt que
             # d'abandonner un granule dont le reste est bon.
             datasets = grib2.open_granule(source, errors="ignore")
-            dropped = tuple(
-                grib2.format_identity(code)
-                for code in sorted(grib2.dropped_fields(source, datasets))
-            )
-            verdict = Verdict.PARTIAL
             reason = (
-                f"{len(dropped)} parameter(s) present on input do not appear in "
-                "the decoded output: two parameters share a short name there."
+                f"{len(grib2.dropped_fields(source, datasets))} parameter(s) present on input "
+                "do not appear in the decoded output: two parameters share a short name there."
             )
 
+        # **Ce que la normalisation écarte est nommé avant d'être écarté**, jeu
+        # par jeu : la règle va au compte rendu et à `history`. Un vent dérivé
+        # sans ses composantes est gardé, et dit.
+        exclusions: list[tuple[Exclusion, ...]] = []
+        gardes: set[str] = set()
+        for dataset in datasets:
+            ecartables, orphelins = grib2.derived_wind(dataset)
+            exclusions.append(
+                tuple(
+                    Exclusion(
+                        name=_grib_name(dataset[nom]), rule=ExclusionRule.DERIVED_FROM_COMPONENTS
+                    )
+                    for nom in ecartables
+                )
+            )
+            gardes |= {_grib_name(dataset[nom]) for nom in orphelins}
+        if gardes:
+            reason = _join(
+                reason,
+                "derived wind kept, its components are not all present in the same "
+                f"context: {', '.join(sorted(gardes))}",
+            )
         normalised = tuple(grib2.normalise(dataset) for dataset in datasets)
+        excluded = tuple(
+            sorted({e for lot in exclusions for e in lot}, key=lambda e: (e.name, e.rule))
+        )
+        served = {
+            grib2.format_identity(code)
+            for dataset in normalised
+            for var in dataset.data_vars.values()
+            if (code := grib2.identity(var)) is not None
+        }
+        dropped = _losses({grib2.format_identity(c) for c in incoming}, served, excluded)
+        if dropped and not reason:
+            reason = (
+                f"{len(dropped)} parameter(s) present on input are neither served nor "
+                "excluded by a named rule."
+            )
         # Le contrat prend **le même réglage que l'écriture** : bâti sans lui,
         # il levait sur une unité intraduisible trois lignes avant que
         # `strict_units` ne soit consulté, et la tolérance paraissait sans effet.
@@ -337,19 +438,30 @@ class Session:
             output_contract(normalised, strict_units=options.strict_units).json_stable()
         )
 
+        # **Un hypercube se nomme par ce qu'il porte**, pas par son rang dans le
+        # découpage de `cfgrib` : le rang change quand le découpage change, et
+        # le nom de sortie devient un identifiant de collection.
+        labels = [grib2.hypercube_label(dataset) for dataset in normalised]
+        if duplicates := sorted({e for e in labels if labels.count(e) > 1}):
+            raise ValueError(
+                f"{source.name}: several hypercubes would share an output name: "
+                f"{', '.join(duplicates)}."
+            )
+
         outputs: list[Path] = []
         digests: list[str] = []
         evaluation = _Assessment()
         for index, dataset in enumerate(normalised):
             ecrit: Path | None = None
             if options.write:
-                target = self.settings.destination / f"{source.stem}__{index:02d}.nc"
+                target = self.settings.destination / f"{source.stem}__{labels[index]}.nc"
                 ecrit = netcdf_cf.write_netcdf(
                     dataset,
                     target,
                     retrieval=retrieval,
                     strict_units=options.strict_units,
                     compress=options.compress,
+                    exclusions=exclusions[index],
                 )
                 outputs.append(ecrit)
                 # L'empreinte se prend **ici**, sur le fichier publié, et non
@@ -366,8 +478,9 @@ class Session:
             parameters_in=len(incoming),
             fields_out=sum(len(d.data_vars) for d in normalised),
             dropped=dropped,
+            excluded=excluded,
             contract=reference,
-            verdict=verdict,
+            verdict=Verdict.PARTIAL if dropped else Verdict.COMPLETE,
             reason=reason,
             plausibility=evaluation.measurements,
             conversion=evaluation.assertions,
@@ -382,20 +495,24 @@ class Session:
         **Le verdict suit ce qui est perdu, pas ce qui est signalé.** Un
         écrêtage par l'hôte ampute la donnée — les réflectances sous le
         plancher n'existent plus —, et un compte sans échelle déclarée sort
-        sans son nom standard : les deux rendent `PARTIAL`. Une contradiction
-        entre catalogue et fichier, tranchée par le fichier, laisse la donnée
-        entière : `COMPLETE`, et la raison écrite.
+        sans son nom standard : les deux sont des pertes, nommées dans
+        `dropped` sous `<bande>:clipped` et `<bande>:scale`, et rendent
+        `PARTIAL`. Une contradiction entre catalogue et fichier, tranchée par
+        le fichier, laisse la donnée entière : `COMPLETE`, et la raison écrite.
         """
         dataset, evaluation = geotiff.open_granule(source)
-        partiel = evaluation.clipped or evaluation.radiometry == "undeclared"
+        bande = next(str(n) for n in dataset.data_vars if n != netcdf_cf.CRS_VARIABLE)
+        pertes: tuple[str, ...] = (f"{bande}:clipped",) if evaluation.clipped else ()
+        if evaluation.radiometry == "undeclared":
+            pertes += (f"{bande}:scale",)
         return self._normalise_cf(
             source,
             dataset,
             retrieval,
             options,
-            verdict=Verdict.PARTIAL if partiel else Verdict.COMPLETE,
             reason=" ; ".join(evaluation.signals),
             source_format="GeoTIFF",
+            losses=pertes,
         )
 
     def _normalise_cf(
@@ -405,15 +522,37 @@ class Session:
         retrieval: Retrieval | None,
         options: NormaliseOptions,
         *,
-        verdict: Verdict,
         reason: str,
         source_format: str,
+        accounting: tuple[frozenset[str], frozenset[str], tuple[Exclusion, ...]] | None = None,
+        losses: tuple[str, ...] = (),
     ) -> GranuleReport:
         """Contracte et écrit un jeu **déjà normalisé** par son module de format.
 
         Le partage est celui du GRIB : le module de format décide de la
         grandeur, ce client contracte, écrit, empreinte et rend compte.
+
+        `accounting` est l'inventaire du module de format — `(entrée, servi,
+        écarté)` — quand l'entrée porte plus que ce qui sort. Sans lui, une
+        bande raster entre et sort sous le même nom. `losses` nomme ce que le
+        module de format a perdu **dans** une grandeur servie : des valeurs
+        écrêtées, une échelle absente. **Le verdict ne vient que de `dropped`**,
+        pour tous les formats.
         """
+        grandeurs = [
+            str(n)
+            for n in dataset.data_vars
+            if n != netcdf_cf.CRS_VARIABLE and not str(n).endswith(netcdf_cf.BOUNDS_SUFFIX)
+        ]
+        entree, servi, excluded = accounting or (frozenset(grandeurs), frozenset(grandeurs), ())
+        perdues = _losses(entree, servi, excluded)
+        if perdues:
+            reason = _join(
+                reason,
+                f"{len(perdues)} variable(s) present on input are neither served nor "
+                "excluded by a named rule",
+            )
+        dropped = tuple(sorted({*perdues, *losses}))
         reference = contract_fingerprint(
             output_contract((dataset,), strict_units=options.strict_units).json_stable()
         )
@@ -428,20 +567,22 @@ class Session:
                 strict_units=options.strict_units,
                 compress=options.compress,
                 source_format=source_format,
+                exclusions=excluded,
             )
             outputs.append(ecrit)
             digests.append(base.file_digest(ecrit))
         evaluation = _Assessment()
         self._assess(evaluation, dataset, ecrit, digests[-1] if ecrit else "", options)
-        grandeurs = [n for n in dataset.data_vars if n != netcdf_cf.CRS_VARIABLE]
         return GranuleReport(
             source=source,
             outputs=tuple(outputs),
             output_digests=tuple(digests),
-            parameters_in=len(grandeurs),
+            parameters_in=len(entree),
             fields_out=len(grandeurs),
+            dropped=dropped,
+            excluded=excluded,
             contract=reference,
-            verdict=verdict,
+            verdict=Verdict.PARTIAL if dropped else Verdict.COMPLETE,
             reason=reason,
             plausibility=evaluation.measurements,
             conversion=evaluation.assertions,
@@ -596,8 +737,13 @@ class Session:
             )
 
         granules: tuple[GranuleReport, ...] = ()
+        publication: list[Publication] = []
+        expired: list[Path] = []
+        failures: list[str] = []
         try:
             granules = self.normalise(acquisition, options=options)
+            self._publish(acquisition, granules, publication, failures)
+            self._expire(granules, acquisition, expired, failures)
         finally:
             # Dans un `finally` : aucun chemin ne doit sauter l'accumulation,
             # sous peine de reproduire le défaut qu'on corrige.
@@ -608,9 +754,168 @@ class Session:
                 acquisition=acquisition,
                 granules=granules,
                 run_plausibility=self._assess_run(granules, options),
+                publication=tuple(publication),
+                expired=tuple(expired),
+                cleanup_failures=tuple(failures),
             )
             self._accumulate(report, storage)
         return report
+
+    # --- Publier le dernier réseau complet ----------------------------------
+
+    def _publish(
+        self,
+        acquisition: ConnectorResult,
+        granules: tuple[GranuleReport, ...],
+        publication: list[Publication],
+        failures: list[str],
+    ) -> None:
+        """Bascule les sorties d'une exécution **complète** dans le dossier servi.
+
+        **Une adresse par produit, et le dernier réseau complet derrière elle.**
+        Chaque sortie y prend le nom de son produit — la source, puis son nom
+        sans le réseau —, et chaque remplacement est atomique : un lecteur voit
+        l'ancien fichier ou le nouveau. Rien n'est basculé quand un granule de
+        l'exécution n'est pas complet, ni quand la source n'a pas pu juger la
+        complétude du réseau : le précédent reste servi. Un réseau plus ancien
+        que celui qui est servi ne le remplace pas non plus.
+
+        **La bascule n'est pas tout-ou-rien** : un échec sur une sortie la
+        retient, et laisse basculées celles qui l'ont été. Chacune est inscrite
+        dans `publication` au fil de la boucle, pour qu'aucune bascule faite ne
+        manque au journal.
+
+        **Deux exécutions concurrentes d'un même produit ne sont pas
+        sérialisées** au-delà d'une relecture du réseau servi juste avant le
+        renommage.
+
+        Ne lève pas : un échec se lit dans la raison de la sortie retenue.
+        """
+        served_dir = self.settings.publish
+        if served_dir is None:
+            return
+        source = acquisition.source
+        outputs = [
+            (output, digest)
+            for g in granules
+            for output, digest in zip(g.outputs, g.output_digests, strict=True)
+        ]
+        incomplete = sorted({str(g.verdict) for g in granules if g.verdict is not Verdict.COMPLETE})
+        selection = acquisition.retrieval.selection if acquisition.retrieval else {}
+        references = selection.get("completeness_reference")
+        common = ""
+        if incomplete:
+            common = f"the run is not complete ({', '.join(incomplete)})"
+        elif isinstance(references, dict) and None in references.values():
+            common = "no reference of the same cycle: completeness was not judged"
+        try:
+            served_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            common = common or f"the served folder is not writable: {self._reportable_text(error)}"
+        collections: set[str] = set()
+        for output, digest in outputs:
+            product, _run = base.split_run(output.stem)
+            collection = f"{source}__{product}"
+            collections.add(collection)
+            run: datetime | None = None
+            reason = common
+            try:
+                run = _reference_time(output)
+                if not reason:
+                    reason = _switch(output, served_dir / f"{collection}{output.suffix}", run)
+            except Exception as error:
+                reason = f"the switch failed: {self._reportable_text(error)}"
+            publication.append(
+                Publication(
+                    collection=collection,
+                    output=output,
+                    digest=digest,
+                    forecast_reference_time=run,
+                    status=PublicationStatus.WITHHELD if reason else PublicationStatus.PUBLISHED,
+                    reason=reason,
+                )
+            )
+        if outputs:
+            self._retire(source, collections, publication, failures)
+
+    def _retire(
+        self,
+        source: str,
+        current: set[str],
+        publication: list[Publication],
+        failures: list[str],
+    ) -> None:
+        """Retire du dossier servi les collections de la source **que plus rien ne
+        renouvelle** : leur réseau a dépassé la rétention.
+
+        Une collection servie ne disparaissait jamais : un produit arrêté, ou
+        renommé — regroupement de `cfgrib`, contenu d'un paquet, tables
+        d'`eccodes` —, restait servi sous son dernier réseau, aussi vieux
+        soit-il. Seuls sont touchés les fichiers que X10 a publiés pour cette
+        source — nom `<source>__…nc`, réseau lisible — et jamais ceux de
+        l'exécution en cours.
+        """
+        served_dir = self.settings.publish
+        if served_dir is None:
+            return
+        limit = datetime.now(UTC) - self.settings.retention
+        pattern = re.compile(rf"^{re.escape(source)}__.+\.nc$")
+        for served in sorted(served_dir.iterdir()):
+            if not pattern.match(served.name) or served.stem in current or not served.is_file():
+                continue
+            try:
+                run = _reference_time(served)
+                if run is None or run >= limit:
+                    continue
+                digest = base.file_digest(served)
+                served.unlink()
+            except Exception as error:
+                failures.append(f"{served.name}: {self._reportable_text(error)}")
+                continue
+            hours = self.settings.retention.total_seconds() / 3600
+            publication.append(
+                Publication(
+                    collection=served.stem,
+                    output=served,
+                    digest=digest,
+                    forecast_reference_time=run,
+                    status=PublicationStatus.RETIRED,
+                    reason=f"run older than the {hours:.0f} h retention, and not renewed",
+                )
+            )
+
+    def _expire(
+        self,
+        granules: tuple[GranuleReport, ...],
+        acquisition: ConnectorResult,
+        expired: list[Path],
+        failures: list[str],
+    ) -> None:
+        """Retire de la destination les fichiers des réseaux **antérieurs** à la rétention.
+
+        Seulement quand la publication est configurée, et seulement les
+        fichiers dont le nom porte un réseau : une image ou un relief n'a pas
+        de réseau, et rien ne dit qu'il soit périmé. Ce que l'exécution vient
+        de produire n'est jamais retiré, quel que soit son réseau. Un échec —
+        un nom illisible, une suppression refusée — est inscrit, et ne fait
+        pas échouer l'exécution.
+        """
+        if self.settings.publish is None:
+            return
+        limit = datetime.now(UTC) - self.settings.retention
+        own = {p.resolve() for g in granules for p in (g.source, *g.outputs)}
+        if acquisition.retrieval is not None:
+            own |= {Path(a).resolve() for a in acquisition.retrieval.artefacts}
+        for path in sorted(self.settings.destination.iterdir()):
+            if not path.is_file() or path.name.startswith(".") or path.resolve() in own:
+                continue
+            try:
+                _product, run = base.split_run(path.stem)
+                if run is not None and run < limit:
+                    path.unlink(missing_ok=True)
+                    expired.append(path)
+            except Exception as error:
+                failures.append(f"{path.name}: {self._reportable_text(error)}")
 
     # --- La redondance comme contrôle ----------------------------------------
 

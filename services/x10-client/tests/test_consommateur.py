@@ -162,6 +162,32 @@ def test_l_aller_retour_tient_malgre_les_champs_calcules(tmp_path):
     assert relu.granule_count == 1
 
 
+def test_une_ligne_ecrite_avant_le_producteur_se_relit_sans_le_deviner():
+    """Un journal écrit avant le 07/12/2026 n'a pas de `producer` dans ses
+    droits : il se relit, et le producteur est absent, pas recopié du
+    concédant."""
+    from x10_models import Agent, Rights
+
+    report = _report()
+    assert report.acquisition is not None and report.acquisition.retrieval is not None
+    droits = Rights(
+        producer=Agent(name="Météo-France", roles=("producer",)),
+        licensor=Agent(name="Météo-France", roles=("licensor",)),
+        license_id="etalab-2.0",
+    )
+    retrieval = report.acquisition.retrieval.model_copy(update={"rights": droits})
+    acquisition = report.acquisition.model_copy(update={"retrieval": retrieval})
+    ligne = _journal(report.model_copy(update={"acquisition": acquisition}))
+    del ligne["acquisition"]["retrieval"]["rights"]["producer"]
+
+    relu = PipelineReport.model_validate(ligne)
+    assert relu.acquisition is not None and relu.acquisition.retrieval is not None
+    relus = relu.acquisition.retrieval.rights
+    assert relus is not None
+    assert relus.producer is None
+    assert relus.licensor.name == "Météo-France"
+
+
 def test_sans_lignage_la_licence_et_la_selection_sont_vides_et_non_fausses():
     """Une acquisition en échec ne porte aucun lignage. Rendre une licence
     inventée serait pire que d'en rendre aucune."""

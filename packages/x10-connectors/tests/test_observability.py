@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from fixtures_ecmwf import latest, message
 
 from x10_connectors import (
     RESERVED_RECORD_ATTRIBUTES,
@@ -31,7 +32,10 @@ class _ClientSimule:
         self.kwargs = kwargs
 
     def retrieve(self, request: dict[str, object], target: str) -> None:
-        Path(target).write_bytes(b"GRIB" + b"\x00" * 1016 + b"7777")
+        Path(target).write_bytes(message())
+
+    def latest(self, request: dict[str, object]) -> object:
+        return latest(request)
 
 
 class _ClientEnPanne:
@@ -40,6 +44,9 @@ class _ClientEnPanne:
 
     def retrieve(self, request: dict[str, object], target: str) -> None:
         raise ConnectionError("la source ne repond pas")
+
+    def latest(self, request: dict[str, object]) -> object:
+        return latest(request)
 
 
 def _fabrique(client: type) -> object:

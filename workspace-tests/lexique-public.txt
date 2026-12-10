@@ -49,11 +49,15 @@ x10_api.collection.Collection.latitude
 x10_api.collection.Collection.license
 x10_api.collection.Collection.license_id
 x10_api.collection.Collection.licensor
+x10_api.collection.Collection.licensor_role
 x10_api.collection.Collection.longitude
 x10_api.collection.Collection.native_crs
 x10_api.collection.Collection.path
+x10_api.collection.Collection.producer
+x10_api.collection.Collection.reference_time
 x10_api.collection.Collection.terms
 x10_api.collection.Collection.time
+x10_api.collection.Collection.time_extent
 x10_api.collection.Collection.title
 x10_api.collection.Collection.unitless
 x10_api.collection.Collection.variables
@@ -62,15 +66,22 @@ x10_api.collection.__all__: Collection
 x10_api.collection.__all__: UnservableFile
 x10_api.collection.__all__: describe
 x10_api.collection.__all__: identifier_of
+x10_api.coverage_query.Axes.extent
 x10_api.coverage_query.Axes.latitude
 x10_api.coverage_query.Axes.longitude
+x10_api.coverage_query.Axes.parameters
 x10_api.coverage_query.Axes.time
+x10_api.coverage_query._Instant.end
+x10_api.coverage_query._Instant.start
+x10_api.coverage_query._Instant.text
 x10_api.coverage_query.__all__: Axes
 x10_api.coverage_query.__all__: CoverageQuery
 x10_api.coverage_query.__all__: CoverageQueryRefused
 x10_api.coverage_query.__all__: PROFILES
 x10_api.coverage_query.__all__: check_edr_query
 x10_api.coverage_query.__all__: rewrite_query
+x10_api.provider.__all__: XarrayCoverageProvider
+x10_api.provider.__all__: XarrayEDRProvider
 x10_api.pygeoapi_config.Service.contact
 x10_api.pygeoapi_config.Service.cors
 x10_api.pygeoapi_config.Service.description
@@ -116,6 +127,8 @@ x10_client.__all__: Outcome
 x10_client.__all__: PipelineReport
 x10_client.__all__: Probe
 x10_client.__all__: ProbeReport
+x10_client.__all__: Publication
+x10_client.__all__: PublicationStatus
 x10_client.__all__: Registered
 x10_client.__all__: Replay
 x10_client.__all__: Session
@@ -145,7 +158,10 @@ x10_client.config.Settings.destination
 x10_client.config.Settings.journal
 x10_client.config.Settings.max_bytes
 x10_client.config.Settings.plausibility_table
+x10_client.config.Settings.publish
+x10_client.config.Settings.retention
 x10_client.config.Settings.state
+x10_client.config.__all__: DEFAULT_RETENTION
 x10_client.config.__all__: DEFAULT_STATE_DIR
 x10_client.config.__all__: MissingConfiguration
 x10_client.config.__all__: Settings
@@ -250,6 +266,7 @@ x10_client.report.GranuleReport.contract
 x10_client.report.GranuleReport.conversion
 x10_client.report.GranuleReport.dropped
 x10_client.report.GranuleReport.error_type
+x10_client.report.GranuleReport.excluded
 x10_client.report.GranuleReport.fields_out
 x10_client.report.GranuleReport.output_digests
 x10_client.report.GranuleReport.outputs
@@ -260,9 +277,12 @@ x10_client.report.GranuleReport.reason
 x10_client.report.GranuleReport.source
 x10_client.report.GranuleReport.verdict
 x10_client.report.PipelineReport.acquisition
+x10_client.report.PipelineReport.cleanup_failures
 x10_client.report.PipelineReport.complete_count
 x10_client.report.PipelineReport.conversion_outcome
 x10_client.report.PipelineReport.dropped
+x10_client.report.PipelineReport.excluded
+x10_client.report.PipelineReport.expired
 x10_client.report.PipelineReport.failed_count
 x10_client.report.PipelineReport.fields_out
 x10_client.report.PipelineReport.finished_at
@@ -274,12 +294,22 @@ x10_client.report.PipelineReport.parameters_in
 x10_client.report.PipelineReport.partial_count
 x10_client.report.PipelineReport.plausibility_coverage
 x10_client.report.PipelineReport.plausibility_flag
+x10_client.report.PipelineReport.publication
 x10_client.report.PipelineReport.run_id
 x10_client.report.PipelineReport.run_plausibility
 x10_client.report.PipelineReport.selection
 x10_client.report.PipelineReport.source
 x10_client.report.PipelineReport.started_at
 x10_client.report.PipelineReport.verdict
+x10_client.report.Publication.collection
+x10_client.report.Publication.digest
+x10_client.report.Publication.forecast_reference_time
+x10_client.report.Publication.output
+x10_client.report.Publication.reason
+x10_client.report.Publication.status
+x10_client.report.PublicationStatus.PUBLISHED = 'published'
+x10_client.report.PublicationStatus.RETIRED = 'retired'
+x10_client.report.PublicationStatus.WITHHELD = 'withheld'
 x10_client.report.Verdict.COMPLETE = 'complete'
 x10_client.report.Verdict.FAILED = 'failed'
 x10_client.report.Verdict.NOT_ASSESSED = 'not_assessed'
@@ -287,6 +317,8 @@ x10_client.report.Verdict.PARTIAL = 'partial'
 x10_client.report.__all__: ErrorType
 x10_client.report.__all__: GranuleReport
 x10_client.report.__all__: PipelineReport
+x10_client.report.__all__: Publication
+x10_client.report.__all__: PublicationStatus
 x10_client.report.__all__: Verdict
 x10_client.report.__all__: contract_fingerprint
 x10_client.session.Session.credentials
@@ -364,11 +396,14 @@ x10_connectors.base.__all__: FingerprintUnavailableError
 x10_connectors.base.__all__: NoOutputFileError
 x10_connectors.base.__all__: Outcome
 x10_connectors.base.__all__: PARTIAL_SUFFIX
+x10_connectors.base.__all__: RUN_IN_NAME
 x10_connectors.base.__all__: UnsafeDestinationError
 x10_connectors.base.__all__: atomic_write
 x10_connectors.base.__all__: file_digest
 x10_connectors.base.__all__: module_constants
+x10_connectors.base.__all__: run_label
 x10_connectors.base.__all__: safe_target
+x10_connectors.base.__all__: split_run
 x10_connectors.base.__all__: table_fingerprint
 x10_connectors.contract.AxisSummary.fingerprint
 x10_connectors.contract.AxisSummary.first
@@ -420,15 +455,19 @@ x10_connectors.contract.__all__: source_terms
 x10_connectors.copernicus_dem.__all__: BANDS
 x10_connectors.copernicus_dem.__all__: BUCKET
 x10_connectors.copernicus_dem.__all__: BUCKET_HTTPS
+x10_connectors.copernicus_dem.__all__: CDM_DATA_TYPE
 x10_connectors.copernicus_dem.__all__: CopernicusDemConnector
 x10_connectors.copernicus_dem.__all__: CopernicusDemRequest
 x10_connectors.copernicus_dem.__all__: DATASET
 x10_connectors.copernicus_dem.__all__: ORIGINS
 x10_connectors.copernicus_dem.__all__: SOURCE
 x10_connectors.copernicus_dem.__all__: SOURCE_LICENSE
+x10_connectors.copernicus_dem.__all__: SOURCE_LICENSE_URL
 x10_connectors.copernicus_dem.__all__: SOURCE_NAME
 x10_connectors.copernicus_dem.__all__: SOURCE_PRODUCER
+x10_connectors.copernicus_dem.__all__: SOURCE_RIGHTS
 x10_connectors.copernicus_sentinel2.__all__: BANDS
+x10_connectors.copernicus_sentinel2.__all__: CDM_DATA_TYPE
 x10_connectors.copernicus_sentinel2.__all__: DATASET
 x10_connectors.copernicus_sentinel2.__all__: EARTH_SEARCH
 x10_connectors.copernicus_sentinel2.__all__: ORIGINS
@@ -448,6 +487,7 @@ x10_connectors.crosscheck.FieldComparison.median_difference
 x10_connectors.crosscheck.FieldComparison.tolerance
 x10_connectors.crosscheck.FieldComparison.variable
 x10_connectors.crosscheck.__all__: FieldComparison
+x10_connectors.crosscheck.__all__: PRODUCT_ATTRIBUTE
 x10_connectors.crosscheck.__all__: UndeclaredQuantizationError
 x10_connectors.crosscheck.__all__: compare_fields
 x10_connectors.crosscheck.__all__: quantization_step
@@ -460,7 +500,12 @@ x10_connectors.ecmwf_ifs.EcmwfIfsRequest.step
 x10_connectors.ecmwf_ifs.EcmwfIfsRequest.stream
 x10_connectors.ecmwf_ifs.EcmwfIfsRequest.time
 x10_connectors.ecmwf_ifs.EcmwfIfsRequest.type
+x10_connectors.ecmwf_ifs._Attempt.artefacts
+x10_connectors.ecmwf_ifs._Attempt.downloaded
+x10_connectors.ecmwf_ifs._Attempt.run
+x10_connectors.ecmwf_ifs._Attempt.sent
 x10_connectors.ecmwf_ifs.__all__: AGENT
+x10_connectors.ecmwf_ifs.__all__: CDM_DATA_TYPE
 x10_connectors.ecmwf_ifs.__all__: DEFAULT_MAX_BYTES
 x10_connectors.ecmwf_ifs.__all__: DEFAULT_PARAMETERS
 x10_connectors.ecmwf_ifs.__all__: ENSEMBLE_STREAMS
@@ -469,9 +514,13 @@ x10_connectors.ecmwf_ifs.__all__: EcmwfIfsOpenDataConnector
 x10_connectors.ecmwf_ifs.__all__: EcmwfIfsRequest
 x10_connectors.ecmwf_ifs.__all__: LEVTYPES
 x10_connectors.ecmwf_ifs.__all__: MEMBERS
+x10_connectors.ecmwf_ifs.__all__: MODEL
 x10_connectors.ecmwf_ifs.__all__: NOT_RETRYABLE
 x10_connectors.ecmwf_ifs.__all__: ORIGINS
 x10_connectors.ecmwf_ifs.__all__: OpenDataClient
+x10_connectors.ecmwf_ifs.__all__: PARAMETER
+x10_connectors.ecmwf_ifs.__all__: RESOLUTION
+x10_connectors.ecmwf_ifs.__all__: RunNotFoundError
 x10_connectors.ecmwf_ifs.__all__: SOURCE_FORMAT
 x10_connectors.ecmwf_ifs.__all__: SOURCE_KIND
 x10_connectors.ecmwf_ifs.__all__: SOURCE_LICENSE
@@ -481,6 +530,7 @@ x10_connectors.ecmwf_ifs.__all__: SOURCE_RIGHTS
 x10_connectors.ecmwf_ifs.__all__: SOURCE_URL
 x10_connectors.ecmwf_ifs.__all__: STREAMS
 x10_connectors.ecmwf_ifs.__all__: TYPES
+x10_connectors.ecmwf_ifs.__all__: reference_times
 x10_connectors.geotiff.Assessment.floor_fraction
 x10_connectors.geotiff.Assessment.offset
 x10_connectors.geotiff.Assessment.radiometry
@@ -527,6 +577,7 @@ x10_connectors.grib2.__all__: RATE_TOKENS
 x10_connectors.grib2.__all__: READ_KEYS
 x10_connectors.grib2.__all__: TEMPLATE_RESTRICTED
 x10_connectors.grib2.__all__: VALUES_DTYPE
+x10_connectors.grib2.__all__: WIND_COMPONENTS
 x10_connectors.grib2.__all__: WITHOUT_CF_NAME
 x10_connectors.grib2.__all__: apply_cf_names
 x10_connectors.grib2.__all__: cf_name_for_param_id
@@ -535,11 +586,13 @@ x10_connectors.grib2.__all__: check_local_tables
 x10_connectors.grib2.__all__: check_tables_version
 x10_connectors.grib2.__all__: decoder_versions
 x10_connectors.grib2.__all__: denotes_a_rate
+x10_connectors.grib2.__all__: derived_wind
 x10_connectors.grib2.__all__: drop_derived_wind
 x10_connectors.grib2.__all__: dropped_fields
 x10_connectors.grib2.__all__: file_identities
 x10_connectors.grib2.__all__: file_triplets
 x10_connectors.grib2.__all__: format_identity
+x10_connectors.grib2.__all__: hypercube_label
 x10_connectors.grib2.__all__: identity
 x10_connectors.grib2.__all__: normalise
 x10_connectors.grib2.__all__: open_granule
@@ -560,12 +613,14 @@ x10_connectors.meteofrance_pnt.RemoteObject.size_bytes
 x10_connectors.meteofrance_pnt.RemoteObject.time_range
 x10_connectors.meteofrance_pnt.__all__: AGENT
 x10_connectors.meteofrance_pnt.__all__: BASE_URL
+x10_connectors.meteofrance_pnt.__all__: CDM_DATA_TYPE
 x10_connectors.meteofrance_pnt.__all__: DEFAULT_MAX_BYTES
 x10_connectors.meteofrance_pnt.__all__: MeteoFrancePntConnector
 x10_connectors.meteofrance_pnt.__all__: MeteoFrancePntError
 x10_connectors.meteofrance_pnt.__all__: MeteoFrancePntRequest
 x10_connectors.meteofrance_pnt.__all__: ORIGIN
 x10_connectors.meteofrance_pnt.__all__: PREFIX
+x10_connectors.meteofrance_pnt.__all__: RUN
 x10_connectors.meteofrance_pnt.__all__: RemoteObject
 x10_connectors.meteofrance_pnt.__all__: SOURCE_FORMAT
 x10_connectors.meteofrance_pnt.__all__: SOURCE_HARVESTER
@@ -579,6 +634,7 @@ x10_connectors.meteofrance_pnt.__all__: Transport
 x10_connectors.meteofrance_pnt.__all__: TransportHttp
 x10_connectors.meteofrance_pnt.__all__: VALID_KEY
 x10_connectors.nasa_hls.__all__: BANDS
+x10_connectors.nasa_hls.__all__: CDM_DATA_TYPE
 x10_connectors.nasa_hls.__all__: CREDENTIAL
 x10_connectors.nasa_hls.__all__: DATASET
 x10_connectors.nasa_hls.__all__: HlsL30Connector
@@ -589,6 +645,7 @@ x10_connectors.nasa_hls.__all__: SOURCE
 x10_connectors.nasa_hls.__all__: SOURCE_LICENSE
 x10_connectors.nasa_hls.__all__: SOURCE_NAME
 x10_connectors.nasa_hls.__all__: SOURCE_PRODUCER
+x10_connectors.nasa_hls.__all__: SOURCE_RIGHTS
 x10_connectors.netcdf_cf.__all__: BOUNDS_SUFFIX
 x10_connectors.netcdf_cf.__all__: CELL_METHODS
 x10_connectors.netcdf_cf.__all__: CIRCULAR_COMMENT
@@ -601,6 +658,7 @@ x10_connectors.netcdf_cf.__all__: DIRECTION_SUFFIXES
 x10_connectors.netcdf_cf.__all__: ECCODES_MISSING
 x10_connectors.netcdf_cf.__all__: INTERVAL_UNITS
 x10_connectors.netcdf_cf.__all__: LENGTH_ATTRS
+x10_connectors.netcdf_cf.__all__: MissingProducerError
 x10_connectors.netcdf_cf.__all__: PROCESS_TYPE
 x10_connectors.netcdf_cf.__all__: PRODUCTION_STATUS
 x10_connectors.netcdf_cf.__all__: STEP_TYPE_DIFFERENCE
@@ -611,12 +669,15 @@ x10_connectors.netcdf_cf.__all__: UNTRANSLATED_UNIT_COMMENT
 x10_connectors.netcdf_cf.__all__: UnconvertibleUnitError
 x10_connectors.netcdf_cf.__all__: UnknownStatisticalProcessingError
 x10_connectors.netcdf_cf.__all__: UnrepresentableIntervalError
+x10_connectors.netcdf_cf.__all__: UnresolvedAttributionError
 x10_connectors.netcdf_cf.__all__: WITHOUT_CELL_METHOD
+x10_connectors.netcdf_cf.__all__: YEAR_PLACEHOLDER
 x10_connectors.netcdf_cf.__all__: cell_method
 x10_connectors.netcdf_cf.__all__: cell_methods
 x10_connectors.netcdf_cf.__all__: cf_shape
 x10_connectors.netcdf_cf.__all__: convert_units
 x10_connectors.netcdf_cf.__all__: crs_wkt
+x10_connectors.netcdf_cf.__all__: forecast_reference_time
 x10_connectors.netcdf_cf.__all__: global_attributes
 x10_connectors.netcdf_cf.__all__: grid_mapping
 x10_connectors.netcdf_cf.__all__: is_circular
@@ -630,8 +691,13 @@ x10_connectors.noaa_goes.GoesAbiRequest.channel
 x10_connectors.noaa_goes.GoesAbiRequest.day
 x10_connectors.noaa_goes.GoesAbiRequest.hour
 x10_connectors.noaa_goes.GoesAbiRequest.origins
+x10_connectors.noaa_goes.__all__: CARRIED
+x10_connectors.noaa_goes.__all__: CARRIED_AS_ATTRIBUTES
+x10_connectors.noaa_goes.__all__: CDM_DATA_TYPE
 x10_connectors.noaa_goes.__all__: DATASET
 x10_connectors.noaa_goes.__all__: DEFAULT_MAX_BYTES
+x10_connectors.noaa_goes.__all__: EXCLUDED
+x10_connectors.noaa_goes.__all__: GLOBAL_ATTRIBUTES
 x10_connectors.noaa_goes.__all__: GoesAbiConnector
 x10_connectors.noaa_goes.__all__: GoesAbiRequest
 x10_connectors.noaa_goes.__all__: HDF5_MAGIC
@@ -642,11 +708,14 @@ x10_connectors.noaa_goes.__all__: ORIGINS
 x10_connectors.noaa_goes.__all__: PRODUCT
 x10_connectors.noaa_goes.__all__: REFLECTIVE_CHANNELS
 x10_connectors.noaa_goes.__all__: SOURCE_LICENSE
+x10_connectors.noaa_goes.__all__: SOURCE_LICENSE_URL
 x10_connectors.noaa_goes.__all__: SOURCE_NAME
 x10_connectors.noaa_goes.__all__: SOURCE_PRODUCER
+x10_connectors.noaa_goes.__all__: SOURCE_RIGHTS
 x10_connectors.noaa_goes.__all__: Transport
 x10_connectors.noaa_goes.__all__: TransportHttp
 x10_connectors.noaa_goes.__all__: VALID_KEY
+x10_connectors.noaa_goes.__all__: account
 x10_connectors.noaa_goes.__all__: is_granule
 x10_connectors.noaa_goes.__all__: open_granule
 x10_connectors.observability.__all__: EVENT_CATEGORY
@@ -672,6 +741,14 @@ x10_connectors.plausibility.__all__: internal_consistency_across
 x10_connectors.plausibility.__all__: load_table
 x10_connectors.plausibility.__all__: unit_identity
 x10_connectors.plausibility.__all__: write_roundtrip
+x10_connectors.rights_attributes.__all__: CARRIED_ATTRIBUTES
+x10_connectors.rights_attributes.__all__: FORM_ATTRIBUTES
+x10_connectors.rights_attributes.__all__: INSTRUCTED_RIGHTS
+x10_connectors.rights_attributes.__all__: LICENSOR_ROLE
+x10_connectors.rights_attributes.__all__: PROVENANCE_ATTRIBUTES
+x10_connectors.rights_attributes.__all__: RIGHTS_ATTRIBUTES
+x10_connectors.rights_attributes.__all__: missing_rights
+x10_connectors.rights_attributes.__all__: rights_refusal
 x10_connectors.stac.Band.asset
 x10_connectors.stac.Band.central_wavelength_um
 x10_connectors.stac.Band.common_name
@@ -701,6 +778,7 @@ x10_connectors.stac.StacRequest.max_items
 x10_connectors.stac.StacRequest.origins
 x10_connectors.stac.StacRequest.start
 x10_connectors.stac.StacSource.bands
+x10_connectors.stac.StacSource.cdm_data_type
 x10_connectors.stac.StacSource.constellation
 x10_connectors.stac.StacSource.dataset
 x10_connectors.stac.StacSource.license
@@ -777,6 +855,13 @@ x10_models.EarlOutcome.FAILED = 'failed'
 x10_models.EarlOutcome.INAPPLICABLE = 'inapplicable'
 x10_models.EarlOutcome.PASSED = 'passed'
 x10_models.EarlOutcome.UNTESTED = 'untested'
+x10_models.Exclusion.name
+x10_models.Exclusion.rule
+x10_models.ExclusionRule.DERIVED_FROM_COMPONENTS = 'derived_from_components'
+x10_models.ExclusionRule.NOT_IN_CF_STANDARD_NAME_TABLE = 'not_in_cf_standard_name_table'
+x10_models.ExclusionRule.OUTSIDE_SERVED_QUANTITIES = 'outside_served_quantities'
+x10_models.ExclusionRule.RECOMPUTABLE_FROM_GRID = 'recomputable_from_grid'
+x10_models.ExclusionRule.RECOMPUTABLE_STATISTIC = 'recomputable_statistic'
 x10_models.ExternalComparison.share
 x10_models.ExternalComparison.source
 x10_models.ExternalComparison.standard_name
@@ -829,6 +914,7 @@ x10_models.QualityMeasurement.value
 x10_models.QualityMeasurement.variable
 x10_models.Retrieval.agent
 x10_models.Retrieval.artefacts
+x10_models.Retrieval.cdm_data_type
 x10_models.Retrieval.dataset
 x10_models.Retrieval.license
 x10_models.Retrieval.origin
@@ -843,6 +929,7 @@ x10_models.Rights.disclaimer
 x10_models.Rights.license_id
 x10_models.Rights.license_url
 x10_models.Rights.licensor
+x10_models.Rights.producer
 x10_models.SourceTerms.grib
 x10_models.SourceTerms.grib_short_name
 x10_models.SourceTerms.level_type
@@ -868,12 +955,15 @@ x10_models.__all__: Acquisition
 x10_models.__all__: Agent
 x10_models.__all__: AgentRole
 x10_models.__all__: BandName
+x10_models.__all__: CdmDataType
 x10_models.__all__: ConversionAssertion
 x10_models.__all__: Dataset
 x10_models.__all__: Distribution
 x10_models.__all__: DomainThreshold
 x10_models.__all__: EARL_SEVERITY
 x10_models.__all__: EarlOutcome
+x10_models.__all__: Exclusion
+x10_models.__all__: ExclusionRule
 x10_models.__all__: ExternalComparison
 x10_models.__all__: GeoPoint
 x10_models.__all__: InternalRelation

@@ -30,6 +30,12 @@ if TYPE_CHECKING:  # pragma: no cover
     import xarray as xr
 
 
+#: L'attribut qui identifie le produit d'une prise de vue, recopié du
+#: catalogue STAC. Deux origines d'un même jeu servent le même produit ; un
+#: produit différent est un retraitement, pas une seconde origine.
+PRODUCT_ATTRIBUTE = "x10_property_s2_product_uri"
+
+
 class UndeclaredQuantizationError(ValueError):
     """Aucune tolérance ne se déduit : ni pas de quantification, ni valeur fournie."""
 
@@ -94,6 +100,13 @@ def compare_fields(
     - `share`, la part de pixels en désaccord qui fait une rupture, est une
       **politique** : elle appartient à l'appelant, et le paquet n'en fixe
       aucune.
+
+    **Deux origines ne se comparent qu'au même instant, et sur le même
+    produit.** Chacune choisit sa prise de vue : un écart dû à la date
+    s'imputerait sinon à un désaccord entre hébergeurs. Une date différente,
+    ou présente d'un seul côté, est une rupture `time/<grandeur>` ; un
+    identifiant de produit différent, quand les deux le portent, une rupture
+    `product/<grandeur>`. Un relief sans date se compare tel quel.
     """
     import numpy as np
 
@@ -113,8 +126,33 @@ def compare_fields(
             )
         )
 
+    produits = [
+        str(j.attrs[PRODUCT_ATTRIBUTE])
+        for j in (reference, observed)
+        if PRODUCT_ATTRIBUTE in j.attrs
+    ]
     for nom in sorted(noms_ref & noms_obs):
         a, b = reference[nom], observed[nom]
+        if (rupture := _instant_differs(a, b)) is not None:
+            ruptures.append(
+                Divergence(
+                    category="breaking",
+                    path=f"time/{nom}",
+                    reference=rupture[0],
+                    observed=rupture[1],
+                )
+            )
+            continue
+        if len(produits) == 2 and produits[0] != produits[1]:
+            ruptures.append(
+                Divergence(
+                    category="breaking",
+                    path=f"product/{nom}",
+                    reference=produits[0],
+                    observed=produits[1],
+                )
+            )
+            continue
         if (
             a.dims != b.dims
             or a.shape != b.shape
@@ -135,6 +173,10 @@ def compare_fields(
             raise UndeclaredQuantizationError(
                 f"{nom}: no quantization step is declared by either file; pass a tolerance."
             )
+        # La marge d'un demi-pas ne vaut que pour un seuil **déduit** du pas de
+        # quantification. Une tolérance fournie s'applique telle quelle : 0,6
+        # contre 0,5 est un désaccord, et le compte rendu affiche 0,5.
+        marge = seuil if tolerance is not None else 1.5 * seuil
         va, vb = a.values, b.values
         communs = ~np.isnan(va) & ~np.isnan(vb)
         manquants = int((np.isnan(va) != np.isnan(vb)).sum())
@@ -157,7 +199,7 @@ def compare_fields(
             # demi-pas est sûre — et nécessaire : en `float32`, un pas de 1e-4
             # porte une erreur de l'ordre de 3e-8, qu'une marge relative de
             # 1e-6 ne couvrait pas (relecture du 03/12/2026).
-            disagreeing=int((ecarts > 1.5 * seuil).sum()),
+            disagreeing=int((ecarts > marge).sum()),
             median_difference=float(np.median(ecarts)) if ecarts.size else None,
             max_difference=float(ecarts.max()) if ecarts.size else None,
         )
@@ -194,7 +236,31 @@ def compare_fields(
     )
 
 
+def _instant_differs(a: xr.DataArray, b: xr.DataArray) -> tuple[str | None, str | None] | None:
+    """Les deux instants s'ils diffèrent, ou `None` s'ils concordent.
+
+    Absent des deux côtés — un relief —, l'instant ne départage rien.
+    """
+    import numpy as np
+
+    instants = [np.asarray(v.coords["time"].values) if "time" in v.coords else None for v in (a, b)]
+    if instants[0] is None and instants[1] is None:
+        return None
+    if (
+        instants[0] is not None
+        and instants[1] is not None
+        and instants[0].shape == instants[1].shape
+        and np.array_equal(instants[0], instants[1])
+    ):
+        return None
+    return (
+        str(instants[0]) if instants[0] is not None else None,
+        str(instants[1]) if instants[1] is not None else None,
+    )
+
+
 __all__ = [
+    "PRODUCT_ATTRIBUTE",
     "FieldComparison",
     "UndeclaredQuantizationError",
     "compare_fields",

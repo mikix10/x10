@@ -409,7 +409,7 @@ eux-mêmes plutôt que de présumer.
 | Descriptif technique des paquets ARPEGE | <https://static.data.gouv.fr/resources/paquets-arpege-resolution-0-25deg/20240228-192954/description-paquets-modele-arpege.pdf> |
 | Glossaire des paramètres ARPEGE/AROME | <https://static.data.gouv.fr/resources/paquets-arome-resolution-0-025deg/20241127-114612/description-parametres-modeles-arpege-arome-v2-185.pdf> |
 | Service de republication, code source | <https://github.com/datagouv/mf-data-extract-service> |
-| Licence Ouverte 2.0 | <https://www.etalab.gouv.fr/licence-ouverte-open-licence/> |
+| Licence Ouverte 2.0 | <https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf> — le texte ; l'ancienne adresse de la page renvoie depuis vers l'accueil de data.gouv.fr (relevé du 07/12/2026) |
 | Conventions CF, tableau des noms standards | <https://cfconventions.org/Data/cf-standard-names/current/build/cf-standard-name-table.html> |
 | ecCodes | <https://confluence.ecmwf.int/display/ECC> |
 | Données ouvertes de l'ECMWF, où figurent les fichiers d'index | <https://data.ecmwf.int/forecasts/> |

@@ -110,6 +110,16 @@ sortie en `float32` (I-13) ; un inventaire d'imagerie dérivé des
 - **Le volume** : fenêtre ou tuile entière décidera du stockage et du format.
 - **Trois licences non instruites** — Copernicus DEM, NASA HLS, NOAA — dont
   le texte n'a pu être relu depuis le poste de mesure.
+  **Révision du 07/12/2026 : instruites.** Le relief, sur le texte de sa
+  licence (annexe CSCDA de l'ESA, version du 15/02/2024, article 6) :
+  producteur Airbus Defence and Space GmbH, concédant l'ESA ; le catalogue,
+  qui nommait l'ESA producteur, est corrigé (X10-DIV-0029 pour le champ
+  STAC). HLS, sur la déclaration `CC0-1.0` du producteur, écrite comme
+  telle : producteur le LP DAAC, que la collection STAC déclare ; elle ne
+  déclare aucun concédant, et X10 écrit en concédant le déclarant de la
+  renonciation — une lecture, pas un constat. GOES, sur les conditions NODD. **Une sortie dont les droits ne sont
+  pas instruits n'est plus exposée** : le constat du tableau ci-dessus,
+  « licence non instruite, visible », ne vaut plus pour le relief.
 
 ## Registre des choix
 
@@ -138,9 +148,9 @@ seule et ce qui vaut pour X10.
 | I-17 | Deux familles de référentiels seulement : **UTM/WGS84** et **latitude-longitude WGS84** | une traduction générale par PROJ | aucun `grid_mapping` deviné ; une troisième famille lèvera | non — C8, à généraliser au troisième cas |
 | I-18 | Les noms CF de l'imagerie vivent dans **`geotiff.CF_IMAGERY`**, relevée par le test réseau du tableau CF | des littéraux | le contrôle existant couvre l'imagerie sans rien ajouter | oui — sixième table relevée |
 | I-19 | Une adresse d'actif n'est lue que si elle est en `https` **et** chez un hôte que la source déclare | faire confiance au catalogue | un catalogue compromis ne fait pas lire GDAL ailleurs | oui — toute URL venue d'un tiers |
-| I-20 | La mention d'attribution est **recopiée mot pour mot** de l'avis juridique, `[Year]` compris | remplir l'année | conforme au texte ; l'année des données se lit dans `time` | à revoir — un intégrateur peut préférer l'année remplie |
+| I-20 | La mention d'attribution est **recopiée mot pour mot** de l'avis juridique, `[Year]` compris | remplir l'année | conforme au texte ; l'année des données se lit dans `time`. **Révisé le 07/12/2026** : `[Year]` est rempli de l'année UTC de l'acquisition dans `acknowledgement`, et la mention telle que l'avis l'écrit reste lisible sous `x10_attribution_template` ; sans instant d'acquisition, l'écriture est refusée | à revoir — un intégrateur peut préférer l'année remplie |
 | I-21 | Une adresse `s3://` n'est lue qu'**après réécriture** vers l'adresse `https` d'un compartiment que la source déclare | la lire par le pilote S3 de GDAL ; deviner l'adresse publique | un seul chemin de lecture, contrôlé comme les autres | oui — toute source sur compartiment public |
-| I-22 | Une licence dont le texte n'a pas pu être lu sort par son **seul identifiant**, `rights` à `None` | reconstituer la mention de mémoire | l'absence se voit dans le fichier ; elle appelle une instruction | oui — c'est la gradation « non instruit » de `Retrieval` |
+| I-22 | Une licence dont le texte n'a pas pu être lu sort par son **seul identifiant**, `rights` à `None` | reconstituer la mention de mémoire | l'absence se voit dans le fichier ; elle appelle une instruction. **Révisé le 07/12/2026** : un tel fichier n'est plus exposé, et les trois sources concernées sont instruites | oui — c'est la gradation « non instruit » de `Retrieval` |
 | I-23 | Le **jeton** n'est envoyé qu'à l'origine qui l'exige, et ne franchit pas une redirection vers un autre hôte | un jeton par connecteur | un hôte sans compte ne reçoit jamais l'identifiant d'un autre | oui — tout identifiant porté par en-tête |
 | I-24 | HLS **L30 et S30 sont deux jeux**, et seul L30 est intégré | deux origines d'un même jeu | des prises de vue différentes ne se substituent pas ; S30 recouperait Sentinel-2 | oui — « deux origines ne sont interchangeables que si elles servent le même contenu » |
 | I-25 | Un module source déclare **`CREDENTIAL`** ; le client résout l'identifiant de l'utilisateur et le transmet | le connecteur lit l'environnement | aucun secret dans `packages/` ; jusqu'à la v1.0, l'identifiant est celui de qui exécute (D5) | oui — toute source authentifiée |

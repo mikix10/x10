@@ -13,12 +13,16 @@ qu'un fichier précis porte.
   toute emprise qui franchit le méridien d'origine ;
 - des variables sur des grilles différentes ;
 - un fichier sans licence, puisque toute donnée exposée doit porter la
-  sienne.
+  sienne ;
+- un fichier dont les droits n'ont pas été instruits — sans identifiant de
+  licence **ou** sans concédant : la licence seule ne porte pas les mentions qu'elle
+  impose, et les servir sans elles enfreindrait la licence (C1).
 
 **Les conditions annexes d'une licence voyagent avec elle.** Le rédacteur
 NetCDF les écrit parce que les taire « annoncerait une licence plus
 permissive que celle qui s'applique ». Les perdre à l'exposition reviendrait
-au même.
+au même. La liste est celle du rédacteur, `x10_connectors.rights_attributes`,
+la même que celle du COG : un canal ne publie pas moins qu'un autre.
 """
 
 from __future__ import annotations
@@ -27,6 +31,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from x10_connectors.rights_attributes import CARRIED_ATTRIBUTES, rights_refusal
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -37,8 +43,20 @@ _FORBIDDEN_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 #: Les orthographes d'unité que CF admet pour chaque axe géographique.
 _LATITUDE_UNITS = {"degrees_north", "degree_north", "degree_N", "degrees_N", "degreeN", "degreesN"}
 _LONGITUDE_UNITS = {"degrees_east", "degree_east", "degree_E", "degrees_E", "degreeE", "degreesE"}
-#: Attributs globaux qui conditionnent la licence, tels que le rédacteur les écrit.
-_LICENSE_TERMS = ("x10_additional_terms", "x10_copyright_notice", "x10_disclaimer")
+#: Les attributs de droits et de provenance que `Collection` ne range pas dans
+#: un champ propre : ils sont publiés tels quels, sous leur nom.
+_FIELDED = frozenset(
+    {
+        "license",
+        "x10_license_id",
+        "creator_name",
+        "contributor_name",
+        "contributor_role",
+        "acknowledgement",
+        "title",
+    }
+)
+_TERMS = tuple(a for a in CARRIED_ATTRIBUTES if a not in _FIELDED and a != "history")
 
 
 class UnservableFile(ValueError):
@@ -55,8 +73,11 @@ class Collection:
     #: L'attribut `license` tel qu'écrit : une URL, ou un identifiant SPDX.
     license: str
     license_id: str | None
-    #: Qui accorde la licence (`creator_name`).
+    #: Qui a produit la donnée (`creator_name`).
+    producer: str | None
+    #: Qui accorde la licence (`contributor_name`), et sous quel rôle.
     licensor: str | None
+    licensor_role: str | None
     #: Le texte d'attribution que la licence exige (`acknowledgement`).
     attribution: str | None
     history: str | None
@@ -65,13 +86,19 @@ class Collection:
     longitude: str
     time: str | None
     bbox: tuple[float, float, float, float]
-    #: Conditions annexes de la licence, par nom d'attribut.
+    #: Les autres attributs de droits et de provenance, par nom d'attribut :
+    #: conditions annexes, avis, exclusion de garantie, adresse du créateur.
     terms: dict[str, str] = field(default_factory=dict)
     #: La définition d'origine du système de coordonnées, telle que le
     #: fichier la porte. Le serveur annonce CRS84 ; ceci reste lisible à côté.
     native_crs: dict[str, str] = field(default_factory=dict)
     #: Variables du fichier que le serveur ne sert pas, faute d'unités.
     unitless: tuple[str, ...] = ()
+    #: Le premier et le dernier pas de l'axe daté, en UTC à la seconde.
+    time_extent: tuple[str, str] | None = None
+    #: Le réseau de prévision que le fichier porte, en UTC à la seconde
+    #: (`forecast_reference_time`). `None` hors prévision.
+    reference_time: str | None = None
 
     @property
     def license_url(self) -> str | None:
@@ -162,6 +189,8 @@ def describe(path: Path) -> Collection:
             raise UnservableFile(
                 f"{path.name}: no license attribute; unlicensed data is not exposed."
             )
+        if refusal := rights_refusal(path.name, ds.attrs):
+            raise UnservableFile(refusal)
         lat = ds.coords[latitude].values
         lon = ds.coords[longitude].values
         if float(lon.max()) > 180.0:
@@ -177,7 +206,9 @@ def describe(path: Path) -> Collection:
             title=f"{ds.attrs.get('title', path.stem)} ({identifier})",
             license=str(license_value),
             license_id=_text(ds.attrs.get("x10_license_id")),
-            licensor=_text(ds.attrs.get("creator_name")),
+            producer=_text(ds.attrs.get("creator_name")),
+            licensor=_text(ds.attrs.get("contributor_name")),
+            licensor_role=_text(ds.attrs.get("contributor_role")),
             attribution=_text(ds.attrs.get("acknowledgement")),
             history=_text(ds.attrs.get("history")),
             variables=variables,
@@ -185,10 +216,44 @@ def describe(path: Path) -> Collection:
             longitude=longitude,
             time=time_axis,
             bbox=(float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())),
-            terms={k: str(ds.attrs[k]) for k in _LICENSE_TERMS if ds.attrs.get(k)},
+            terms={k: str(ds.attrs[k]) for k in _TERMS if ds.attrs.get(k)},
             unitless=unitless,
             native_crs={str(k): str(v) for k, v in ds[mapping].attrs.items()},
+            time_extent=_time_extent(ds, time_axis),
+            reference_time=_reference_time(ds),
         )
+
+
+def _time_extent(ds: xr.Dataset, axis: str | None) -> tuple[str, str] | None:
+    import numpy as np
+
+    if axis is None:
+        return None
+    # Un pas sans date (`NaT`) ne borne rien : il est ignoré, et un axe qui
+    # n'en a pas d'autre n'a pas d'étendue.
+    values = ds.coords[axis].values
+    values = values[~np.isnat(values)]
+    if values.size == 0:
+        return None
+    first, last = (str(np.datetime_as_string(v, unit="s")) for v in (values.min(), values.max()))
+    return first, last
+
+
+def _reference_time(ds: xr.Dataset) -> str | None:
+    """Le réseau, lu sur la coordonnée scalaire `forecast_reference_time`.
+
+    Une adresse stable sert le dernier réseau : sans lui, rien ne dirait
+    lequel. Plusieurs réseaux dans un fichier : aucun n'est affirmé.
+    """
+    import numpy as np
+
+    for coord in ds.coords.values():
+        if coord.attrs.get("standard_name") != "forecast_reference_time":
+            continue
+        if coord.size != 1 or coord.dtype.kind != "M" or np.isnat(coord.values.reshape(-1)[0]):
+            return None
+        return f"{np.datetime_as_string(coord.values.reshape(-1)[0], unit='s')}Z"
+    return None
 
 
 def _text(value: object) -> str | None:

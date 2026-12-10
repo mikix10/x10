@@ -257,3 +257,58 @@ def test_la_comparaison_transmet_une_tolerance_par_bande(
         tolerance={"red": 0.5},
     )
     assert vues == [(0.05, 0.5)]
+
+
+def test_la_perte_d_un_raster_est_nommee_dans_dropped(session: Session, tmp_path: Path) -> None:
+    """Écrêtage et échelle absente : deux pertes, chacune sous son nom."""
+    eau = np.array([[1, 1, 1], [1, 1, 40]], dtype="uint16")
+    ecretee = session.normalise_granule(
+        _granule(tmp_path / "eau.tif", eau, CATALOGUE_OFFSET_APPLIED="True")
+    )
+    terre = np.array([[864, 900], [800, 864]], dtype="uint16")
+    sans_echelle = session.normalise_granule(
+        _granule(tmp_path / "brut.tif", terre, CATALOGUE_SCALE="", CATALOGUE_OFFSET="")
+    )
+    assert ecretee.dropped == ("red:clipped",)
+    assert sans_echelle.dropped == ("red:scale",)
+
+
+def test_la_confrontation_de_deux_prises_de_vue_de_dates_differentes_rompt(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Chaque origine choisit sa prise de vue : deux dates ne se comparent pas."""
+    from datetime import UTC, datetime
+
+    from x10_connectors import ConnectorResult, Sentinel2Request
+    from x10_models import Retrieval
+
+    terre = np.array([[1864, 1900], [1800, 1864]], dtype="uint16")
+    granules = {
+        "earth-search-c1": _granule(tmp_path / "c1.tif", terre, DATETIME="2023-06-01T08:59:47Z"),
+        "earth-search-l2a": _granule(tmp_path / "l2a.tif", terre, DATETIME="2023-06-21T08:59:47Z"),
+    }
+
+    def acquerir(requete: Sentinel2Request) -> ConnectorResult:
+        (origine,) = requete.origins
+        return ConnectorResult(
+            source="s",
+            outcome="success",
+            run_id="r",
+            started_at=datetime.now(UTC),
+            duration_ns=0,
+            retrieval=Retrieval(
+                artefacts=(granules[origine],),
+                retrieved_at=datetime.now(UTC),
+                dataset="d",
+                origin=origine,
+                agent="a",
+            ),
+        )
+
+    monkeypatch.setattr(Session, "acquire", lambda self, requete: acquerir(requete))
+    resultat = session.cross_check(
+        Sentinel2Request(bbox=(27.9, 36.08, 27.96, 36.13), bands=("red",)),
+        ("earth-search-c1", "earth-search-l2a"),
+    )
+    ecarts, _ = resultat["red"]
+    assert [d.path for d in ecarts.breaking_changes] == ["time/red"]

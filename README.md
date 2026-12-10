@@ -72,6 +72,12 @@ uv run mypy                    # typage strict
 uv build --all-packages        # construire les distributions
 ```
 
+**Pour voir ce que X10 produit sans lire le dépôt**, le carnet
+[examples/x10-en-dix-minutes](examples/x10-en-dix-minutes.ipynb) s'exécute
+tel quel, dans n'importe quel environnement Python 3.12 à 3.14 ayant un
+accès sortant : il acquiert un paramètre et une échéance d'un modèle ouvert,
+puis lit les noms standards, la provenance et la licence **dans la sortie**.
+
 Pour aller plus loin : [CONTRIBUTING.md](CONTRIBUTING.md) décrit la mise en
 route complète, les portes de qualité et ce qui est attendu d'une
 modification. Les notes techniques — chacune une décision mesurée et datée —
@@ -86,7 +92,11 @@ L'objectif et les axes en cours sont dans [PLAN.md](PLAN.md).
 **Deux sources de prévision sont intégrées de bout en bout** : les
 prévisions IFS d'ECMWF, et les paquets AROME et ARPEGE de Météo-France. La
 donnée est téléchargée avec sa provenance et sa licence, décodée en tableaux
-maillés, et normalisée vers les noms standards des conventions CF.
+maillés, et normalisée vers les noms standards des conventions CF. Le
+réseau de prévision est résolu une fois, vérifié dans le fichier reçu, et
+porté par le nom et les attributs de chaque sortie ; seul un réseau complet
+est publié, sous une adresse stable par produit — voir le
+[README du client](services/x10-client/README.md).
 
 **Quatre sources d'imagerie satellite le sont aussi** : Sentinel-2 L2A,
 Copernicus DEM, NASA HLS L30 et GOES-19 ABI. Une fenêtre est lue à distance
@@ -97,10 +107,18 @@ de valeurs — voir [imagerie-et-acces-raster](docs/imagerie-et-acces-raster.md)
 Le catalogue est peuplé depuis le 19/10/2026, d'un inventaire **dérivé des
 fichiers** plutôt que des descriptifs des producteurs. Le journal des
 exécutions est persisté — un objet par exécution, sur disque ou sur magasin
-d'objets — et c'est tout ce qui l'est : la donnée acquise n'a pas de
-stockage durable. L'API sert les sorties d'un dossier en OGC API — EDR,
-Coverages, Records — par pygeoapi, et le relief et l'imagerie en COG sur
-`/files` : voir [exposition-ogc](docs/exposition-ogc.md).
+d'objets — et c'est tout ce qui l'est : la donnée acquise n'est gardée que le
+temps d'une rétention courte, et une livraison passée se retrouve par son
+réseau et son empreinte au journal. L'API sert les sorties d'un dossier en
+OGC API — EDR, Coverages, Records — par pygeoapi, et le relief et l'imagerie
+en COG sur `/files`. Une requête hors de la grammaire servie est refusée avec
+sa cause, et une sortie sans droits n'est pas exposée : voir
+[exposition-ogc](docs/exposition-ogc.md).
+
+**Chaque sortie porte son producteur et sa licence**, identiques d'un canal à
+l'autre, et un **verdict** qui distingue ce qui a été perdu — que la sortie
+ne permet plus de reconstituer — de ce que X10 a retiré par décision, nommé :
+voir [qualite-des-sorties](docs/qualite-des-sorties.md).
 
 Des relevés publiés établissent **par la mesure** ce que les sources
 exposent réellement, là où les descriptifs des producteurs s'en écartent ;

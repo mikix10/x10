@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fixtures_ecmwf import latest, message
 
 from x10_connectors import (
     EcmwfIfsError,
@@ -67,6 +68,25 @@ def test_un_echec_preserve_la_version_precedente(tmp_path):
         raise _PanneSimulee
     assert cible.read_bytes() == b"ancien mais valide"
     assert _residus(tmp_path) == [cible]
+
+
+def test_un_renommage_refuse_ne_laisse_pas_de_provisoire(tmp_path, monkeypatch):
+    """Sous Windows, une cible tenue ouverte par un autre processus — un
+    serveur qui la lit — fait refuser le renommage. Le provisoire ne doit pas
+    rester à côté d'elle, et l'ancienne version reste en place."""
+    import os
+
+    cible = tmp_path / "servi.nc"
+    cible.write_bytes(b"ancien")
+
+    def refuse(src, dst):
+        raise PermissionError(13, "The process cannot access the file", str(dst))
+
+    monkeypatch.setattr(os, "replace", refuse)
+    with pytest.raises(PermissionError), atomic_write(cible) as provisoire:
+        provisoire.write_bytes(b"nouveau")
+    assert _residus(tmp_path) == [cible]
+    assert cible.read_bytes() == b"ancien"
 
 
 def test_une_ecriture_reussie_remplace_la_version_precedente(tmp_path):
@@ -200,7 +220,10 @@ class _ClientTropGros:
         self.size = size
 
     def retrieve(self, request: dict[str, Any], target: str) -> None:
-        Path(target).write_bytes(b"GRIB" + b"\x00" * (self.size - 8) + b"7777")
+        Path(target).write_bytes(message(size=self.size))
+
+    def latest(self, request: dict[str, Any]) -> Any:
+        return latest(request)
 
 
 def test_ecmwf_un_depassement_de_plafond_ne_laisse_aucun_residu(tmp_path):
@@ -231,4 +254,6 @@ def test_ecmwf_une_acquisition_normale_publie_bien_la_cible(tmp_path):
     ).fetch()
 
     assert resultat.outcome == "success"
-    assert _residus(tmp_path) == [tmp_path / "2t-0h.grib2"]
+    assert _residus(tmp_path) == [
+        tmp_path / "ifs__0p25__2026-12-07T06-00-00Z__oper__fc__sfc__2t__0h.grib2"
+    ]

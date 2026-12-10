@@ -99,15 +99,12 @@ CLAUDE.local.md
 # Analyses et positionnement : locaux tant que la version publique
 # factuelle et verifiee n'est pas prete (voir docs-local/README.md)
 docs-local/
-.claude/skills/positioning/
-.claude/skills/echanges/
 
-# Procedure de poste : elle nomme une cible d'exploitation que le depot
-# public ne nomme pas (voir « Confidentialite des tiers » dans AGENTS.md)
-.claude/skills/deploiement/
-# Procedures de poste : elles decrivent la tenue des trois niveaux et
-# le rythme des seances du mainteneur, pas le travail d'un contributeur.
-# Elles ne portent ni secret ni nom de tiers ; elles n'ont simplement
-# aucun lecteur dans un clone.
-.claude/skills/fin-de-session/
-.claude/skills/debut-de-session/
+# Skills : prives par defaut. Seuls ceux qu'un contributeur invoque sont
+# versionnes, et AGENTS.md les nomme ; un skill neuf reste hors du depot
+# tant qu'il n'est pas ajoute ici.
+.claude/skills/*
+!.claude/skills/commit/
+!.claude/skills/github-protection/
+!.claude/skills/historique/
+!.claude/skills/security/
