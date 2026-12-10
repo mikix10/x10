@@ -47,6 +47,21 @@ spec:
           # Image PUBLIQUE epinglee par empreinte -- la meme base que
           # `deploy/Dockerfile`, et la facon d'en relever une nouvelle y est
           # ecrite. Une etiquette est mutable, une empreinte non.
+          #
+          # ECART CONNU, mesure le 10/12/2026 : cette image ne porte AUCUN
+          # `libexpat`, et les roues de `rasterio` l'exigent. Les trois
+          # sources qui passent par l'extra `stac` -- l'imagerie
+          # Sentinel-2, le relief Copernicus, NASA HLS -- s'installent ici
+          # mais n'y demarrent pas : `ImportError: libexpat.so.1`. Mesure :
+          # zero entree sur `slim` trixie ET sur `slim-bookworm`, quatre
+          # sur `python:3.12` complete, qui coute 398 Mio contre 41. Les
+          # trois autres sources ne sont pas concernees.
+          #
+          # Le correctif n'est PAS une image plus grosse : c'est une ligne
+          # `apt-get install libexpat1` dans `deploy/Dockerfile`, une
+          # centaine de kilo-octets, qui suppose une image construite et
+          # poussee. Tant qu'elle ne l'est pas, ce manifeste couvre trois
+          # sources sur six.
           image: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
           envFrom:
             # Le nom est le NOTRE, pas celui d'une plateforme : un manifeste
@@ -62,25 +77,37 @@ spec:
             # `AWS_DEFAULT_REGION`. Le depot n'invente aucun nom de reglage
             # d'acces : la bibliotheque en a deja.
             #
-            # Il porte AUSSI `X10_JOURNAL`, qui dit ou vit le journal des
+            # Il porte AUSSI `X10_REVISION` -- la revision du depot a
+            # installer, qui sous un controleur est le `targetRevision` de
+            # l'application, et qui sans controleur est le commit que
+            # l'exploitant a decide de faire tourner.
+            #
+            # Et il porte `X10_JOURNAL`, qui dit ou vit le journal des
             # executions -- une adresse `s3://` le fait survivre au pod, un
-            # chemin nu le fait mourir avec lui. Ce n'est pas un secret,
-            # mais c'est un reglage d'exploitant : le mettre ici plutot
-            # qu'en gabarit a trous evite un trou de plus, et c'est
-            # precisement ce que ce manifeste corrige.
+            # chemin nu le fait mourir avec lui.
+            #
+            # Ni l'un ni l'autre n'est un secret ; ce sont des reglages
+            # d'exploitant, et les mettre la plutot qu'en gabarit a trous
+            # evite un trou de plus -- ce que ce manifeste corrige.
             #
             # PAS `optional: true` : un secret absent doit faire echouer le
             # depart, pas produire une collecte sans journal.
             - secretRef:
                 name: x10-stockage
           env:
-            # EPINGLEE, et c'est `D1` : tout fichier produit doit nommer la
-            # revision qui l'a produit. `main` bouge, donc `main` ne convient
-            # pas. Sous un controleur de deploiement, c'est le
-            # `targetRevision` de l'`Application` qui fait autorite et cette
-            # valeur suit.
-            - name: X10_REVISION
-              value: ad7d02e7a2d7e2d4f86802ae1746772f8c105937
+            # `X10_REVISION` N'EST PLUS ICI, et c'est un correctif, pas un
+            # oubli. Il y etait en dur, avec un commentaire disant qu'il
+            # *suivait* le `targetRevision` du controleur. Il ne le suivait
+            # pas et ne pouvait pas : mesure du 08/12/2026, la valeur ecrite
+            # etait treize commits derriere la reference, et rien ne
+            # comparait les deux. Pire, un `env` l'emporte sur un `envFrom`
+            # a cle identique : un exploitant qui aurait pose la bonne
+            # valeur dans son `Secret` se la serait vu ecraser en silence.
+            #
+            # Elle entre donc par le `Secret`, comme tout ce que l'exploitant
+            # decide, et le depart est refuse si elle manque -- meme garde
+            # que `X10_JOURNAL`. `D1` exige de nommer la revision qui a
+            # produit un fichier ; une revision fausse la nomme aussi.
             - name: X10_DESTINATION
               value: /tmp/x10
             - name: UV_CACHE_DIR
@@ -95,7 +122,6 @@ spec:
           args:
             - |
               set -eu
-              echo "x10 — revision ${X10_REVISION}"
 
               # SANS CE GARDE, le defaut de la bibliotheque s'applique et le
               # journal part dans `<destination>/.x10` -- c'est-a-dire sur
@@ -107,6 +133,17 @@ spec:
                 echo "X10_JOURNAL absent du Secret : le journal mourrait avec le pod." >&2
                 exit 2
               }
+
+              # Meme garde, meme raison : sans revision, il faudrait en
+              # choisir une, et toute valeur choisie ici serait fausse pour
+              # quelqu'un. Un refus se lit ; une revision de repli se
+              # decouvre des mois plus tard dans un journal.
+              test -n "${X10_REVISION:-}" || {
+                echo "X10_REVISION absent du Secret : la revision produite serait inconnue." >&2
+                exit 2
+              }
+
+              echo "x10 — revision ${X10_REVISION}"
 
               # Ni `git` ni `curl` dans cette image, et aucun `apt` : le
               # depot se tire par l'archive que GitHub sert, avec la seule
@@ -135,7 +172,20 @@ spec:
 
               # Les arguments de collecte viennent du `command:` surchargé
               # au lancement, ou de la valeur par defaut ci-dessous.
-              exec uv run x10 "$@"
+              # `--no-sync` N'EST PAS UN DETAIL DE VITESSE. Sans lui, `uv
+              # run` resynchronise l'environnement par defaut juste avant
+              # d'executer, et DEFAIT le `--no-dev` de la ligne precedente :
+              # mesure du 10/12/2026 sur la cible, 33 paquets installes par
+              # le `sync`, puis 87 par le `run` -- 12 roues de plus, 109
+              # Mio, dont la chaine d'outillage de test et de typage. Le
+              # conteneur durci embarquait alors ce qu'il etait cense ne pas
+              # embarquer, sans qu'aucune ligne ne le dise.
+              #
+              # Conséquence à retenir au-delà du durcissement : tant que
+              # cette ligne resynchronisait, AUCUNE execution dans ce `Job`
+              # ne pouvait prouver qu'un extra suffit -- l'environnement
+              # etait complete derriere elle.
+              exec uv run --no-sync x10 "$@"
             - "--"
             # La selection par defaut. A surcharger dans la tache qui
             # planifie, pas ici : `x10 run --help` liste les sources, et la

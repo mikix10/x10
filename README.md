@@ -72,6 +72,12 @@ uv run mypy                    # typage strict
 uv build --all-packages        # construire les distributions
 ```
 
+**Pour voir ce que X10 produit sans lire le dépôt**, le carnet
+[examples/x10-en-dix-minutes](examples/x10-en-dix-minutes.ipynb) s'exécute
+tel quel, dans n'importe quel environnement Python 3.12 à 3.14 ayant un
+accès sortant : il acquiert un paramètre et une échéance d'un modèle ouvert,
+puis lit les noms standards, la provenance et la licence **dans la sortie**.
+
 Pour aller plus loin : [CONTRIBUTING.md](CONTRIBUTING.md) décrit la mise en
 route complète, les portes de qualité et ce qui est attendu d'une
 modification. Les notes techniques — chacune une décision mesurée et datée —
