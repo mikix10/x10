@@ -157,8 +157,20 @@ MARQUEURS = ("A_RENSEIGNER", "A_COMPLETER", "TODO", "FIXME", "XXX", "CHANGEME")
 _IMAGE = re.compile(r"^\s*(?:image:|FROM)\s+(\S+)", re.MULTILINE)
 
 
+#: Le repertoire que le controleur de deploiement reconcilie. **Il ne
+#: contient que des manifestes**, et c'est tout l'objet de la separation :
+#: mesure du 08/12/2026, un `deploy/` qui melangeait un `Dockerfile`, une
+#: composition et une configuration de client n'etait pas reconciliable --
+#: le controleur lit tous les `.yaml` et `.json` du chemin et echoue sur
+#: `Object 'Kind' is missing`.
+MANIFESTES = RACINE / "deploy" / "k8s"
+
+
 def _fichiers_de_deploiement() -> list[Path]:
-    return sorted(p for p in (RACINE / "deploy").iterdir() if p.is_file())
+    """**Recursif**, et ce n'est pas un detail : un balayage a plat aurait
+    cesse de voir le manifeste le jour ou il est descendu d'un cran, et les
+    deux controles ci-dessous seraient passes au vert sans rien couvrir."""
+    return sorted(p for p in (RACINE / "deploy").rglob("*") if p.is_file())
 
 
 def test_le_balayage_de_deploy_voit_des_fichiers():
@@ -169,7 +181,7 @@ def test_le_balayage_de_deploy_voit_des_fichiers():
 def test_aucun_manifeste_ne_porte_de_marqueur_a_renseigner():
     """**Le défaut mesuré le 03/12/2026, et il a duré dix jours.**
 
-    `deploy/job.yaml` épinglait `…/verifier@sha256:A_RENSEIGNER`, une
+    `deploy/k8s/job.yaml` épinglait `…/verifier@sha256:A_RENSEIGNER`, une
     empreinte que personne ne renseignait. Le seul manifeste du dépôt
     n'était donc pas déployable — et rien ne le disait, parce que rien ne
     l'exécutait. Un gabarit à trous se découvre au lancement, c'est-à-dire
@@ -194,3 +206,30 @@ def test_toute_image_de_deploiement_est_epinglee_par_empreinte():
         if "@sha256:" not in reference
     ]
     assert fautives == [], "image non épinglée par empreinte : " + "; ".join(fautives)
+
+
+def test_le_chemin_reconcilie_ne_contient_que_des_manifestes():
+    """**Le defaut mesure le 08/12/2026.** Le controleur lit chaque `.yaml`
+    et chaque `.json` du chemin qu'on lui donne, et refuse tout ce qui n'est
+    pas un objet Kubernetes. Un repertoire qui melange manifestes, recettes
+    de construction et configurations de client n'est donc pas
+    reconciliable -- et rien ne le dit avant la premiere synchronisation.
+    """
+    fautifs = [
+        chemin.name
+        for chemin in sorted(MANIFESTES.rglob("*"))
+        if chemin.is_file()
+        and chemin.suffix in {".yaml", ".yml", ".json"}
+        and not {"apiVersion:", "kind:"}
+        <= {
+            ligne.split(" ")[0]
+            for ligne in chemin.read_text(encoding="utf-8").splitlines()
+            if ligne and not ligne.startswith((" ", "#"))
+        }
+    ]
+    assert fautifs == [], "non reconciliable : " + "; ".join(fautifs)
+
+
+def test_le_chemin_reconcilie_porte_au_moins_un_manifeste():
+    """Un chemin vide se reconcilie sans rien faire, et passe au vert."""
+    assert [p for p in MANIFESTES.rglob("*") if p.is_file()] != []

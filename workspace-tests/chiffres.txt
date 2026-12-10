@@ -9,7 +9,7 @@ src.x10-api	1739
 src.x10-client	3444
 src.total	15818
 tests.fichiers	67
-tests.fonctions	1008
+tests.fonctions	1010
 lexique.termes	1004
 typage.derogations	24
 ecarts.entrees	29
