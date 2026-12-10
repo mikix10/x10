@@ -58,7 +58,12 @@ COPY services/ services/
 # `X10_JOURNAL` en `s3://` ferait refuser le depart -- franchement, mais
 # dans le cluster. Cout mesure le 01/12/2026 : 24 Mio installes, quatre
 # paquets en Python pur, sur une image qui porte deja la pile GRIB.
-RUN uv sync --frozen --no-dev --package x10-client --extra grib --extra s3
+#
+# `stac` apporte `pystac-client` et `rasterio`, donc les trois sources
+# d'imagerie -- Sentinel-2, le relief Copernicus, NASA HLS. Sans lui
+# l'image ne couvre que trois sources sur six, mesure du 10/12/2026 dans
+# l'image publiee elle-meme : `ModuleNotFoundError` sur les deux modules.
+RUN uv sync --frozen --no-dev --package x10-client --extra grib --extra s3 --extra stac
 
 # `libexpat1` N'EST PAS UNE DEPENDANCE PYTHON, et c'est pourquoi aucun
 # verrou ne la porte. Les roues de `rasterio` -- donc l'extra `stac`, donc
@@ -68,12 +73,15 @@ RUN uv sync --frozen --no-dev --package x10-client --extra grib --extra s3
 # l'image complete. L'ajouter ici coute une centaine de kilo-octets ;
 # passer a l'image complete en couterait 357 Mio.
 #
-# ELLE NE SUFFIT PAS A COUVRIR LES SIX SOURCES, et il faut le dire : cette
-# image n'installe pas l'extra `stac`, donc les trois sources d'imagerie
-# n'y tournent pas davantage. Ce que cette ligne ferme, c'est le PREALABLE
-# -- pour une centaine de kilo-octets, l'extra cesse d'etre bloque par le
-# systeme. L'ajouter, lui, coute 138 Mio de roues : c'est une decision de
-# taille d'image, et elle n'est pas prise ici.
+# ELLE NE SUFFIT PAS SEULE : ce que cette ligne ferme est le PREALABLE
+# SYSTEME -- pour une centaine de kilo-octets, l'extra cesse d'etre bloque.
+# L'extra lui-meme s'installe plus haut.
+#
+# Revision du 10/12/2026. Le texte precedent disait que l'extra coutait
+# 138 Mio de roues et que « la decision n'est pas prise ici ». Elle est
+# prise. Ce qui l'a emportee : une image qui porte la bibliotheque systeme
+# sans porter la roue qui s'en sert ne couvre toujours que trois sources
+# sur six, et le defaut ne se voit qu'a l'execution, dans le cluster.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends libexpat1 \
     && rm -rf /var/lib/apt/lists/*

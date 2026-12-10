@@ -20,6 +20,22 @@ COPY services/ services/
 
 RUN uv sync --frozen --no-dev --package x10-api --extra serve
 
+# `libexpat1` N'EST PAS UNE DEPENDANCE PYTHON, donc aucun verrou ne la porte.
+# L'extra `serve` apporte `rasterio`, dont les roues la chargent dynamiquement,
+# et aucune image `python:*-slim` ne la fournit.
+#
+# CE QUI TOMBE SANS ELLE, mesure le 10/12/2026 en servant reellement : la
+# CONVERSION COG, a l'assemblage du serveur --
+# `ImportError: libexpat.so.1` dans `cog.py`. Le serveur ne demarre pas du
+# tout ; ce n'est pas une source d'imagerie indisponible, c'est l'API
+# entiere. Le defaut avait ete corrige dans `deploy/Dockerfile` le matin
+# meme, et cette image-ci le portait encore -- « meme base, meme uv »
+# disait l'en-tete, et c'etait vrai jusque dans le manque.
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin x10
 USER 10001
 

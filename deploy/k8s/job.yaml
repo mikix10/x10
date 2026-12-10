@@ -5,12 +5,16 @@
 # par un `Secret` que l'exploitant pose. C'est ce qui lui permet de vivre
 # dans un depot public -- voir « Confidentialite des tiers » dans AGENTS.md.
 #
-# POURQUOI IL N'Y A PLUS D'IMAGE A NOUS. La version precedente epinglait
-# une image a nous dont l'empreinte etait laissee a renseigner, et que
-# personne ne renseignait : le seul manifeste du depot n'etait pas deployable. Il
-# installe desormais depuis le depot, dans une image publique epinglee.
-# Mesure du 03/12/2026 sur la cible : **7 s** pour 33 paquets, pile GRIB
-# comprise, puis 57,8 Mio acquis et normalises en 18 s.
+# L'IMAGE EST A NOUS, ET SON EMPREINTE EST RENSEIGNEE. Revision du
+# 10/12/2026 : le texte precedent disait pourquoi il n'y en avait plus --
+# une empreinte laissee a renseigner que personne ne renseignait, donc un
+# manifeste non deployable. Le defaut etait le TROU, pas l'image.
+#
+# CE QU'ELLE ACHETE N'EST PAS DE LA VITESSE. Mesure du 10/12/2026 : 12 s
+# de tirage et de demarrage, contre 7 s d'`uv sync` pour 33 paquets le
+# 03/12. Elle achete la TRACABILITE -- une empreinte fige le code ET les
+# tables d'ecCodes, ce qu'une revision seule ne fait pas -- et elle
+# supprime toute installation au demarrage.
 #
 # Les durcissements ci-dessous ne sont pas des defauts : rien ne les impose,
 # et personne ne les ajoute apres coup.
@@ -44,25 +48,23 @@ spec:
           type: RuntimeDefault
       containers:
         - name: collecte
-          # Image PUBLIQUE epinglee par empreinte -- la meme base que
-          # `deploy/Dockerfile`, et la facon d'en relever une nouvelle y est
-          # ecrite. Une etiquette est mutable, une empreinte non.
+          # NOTRE image, construite par `deploy/Dockerfile` et epinglee
+          # par EMPREINTE. Une etiquette est mutable, une empreinte non --
+          # et c'est elle, desormais, qui dit quelle revision a produit un
+          # fichier. Elle est PUBLIQUE : le tirage ne demande aucun
+          # `imagePullSecret`.
           #
-          # ECART CONNU, mesure le 10/12/2026 : cette image ne porte AUCUN
-          # `libexpat`, et les roues de `rasterio` l'exigent. Les trois
-          # sources qui passent par l'extra `stac` -- l'imagerie
-          # Sentinel-2, le relief Copernicus, NASA HLS -- s'installent ici
-          # mais n'y demarrent pas : `ImportError: libexpat.so.1`. Mesure :
-          # zero entree sur `slim` trixie ET sur `slim-bookworm`, quatre
-          # sur `python:3.12` complete, qui coute 398 Mio contre 41. Les
-          # trois autres sources ne sont pas concernees.
+          # ECART CLOS, et c'est la mesure qui le clot. Le texte precedent
+          # signalait trois sources sur six, faute de `libexpat1` dans
+          # l'image publique de base. L'image porte maintenant la
+          # bibliotheque ET l'extra `stac` qui s'en sert : les six sources
+          # y demarrent, verifie le 10/12/2026 dans l'image publiee. Un
+          # controle d'import tient les deux en integration continue, pour
+          # que le prochain manque apparaisse a la construction et non
+          # dans le cluster.
           #
-          # Le correctif n'est PAS une image plus grosse : c'est une ligne
-          # `apt-get install libexpat1` dans `deploy/Dockerfile`, une
-          # centaine de kilo-octets, qui suppose une image construite et
-          # poussee. Tant qu'elle ne l'est pas, ce manifeste couvre trois
-          # sources sur six.
-          image: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+          # Cout : 204 Mio, contre 165 sans l'imagerie.
+          image: ghcr.io/mikix10/x10@sha256:a2a1d39ee206f2af640652a6c52c09b13b9bea22856f17a14d7c821c800a27e6
           envFrom:
             # Le nom est le NOTRE, pas celui d'une plateforme : un manifeste
             # public ne nomme pas le `Secret` d'une cible. L'exploitant cree
@@ -77,47 +79,31 @@ spec:
             # `AWS_DEFAULT_REGION`. Le depot n'invente aucun nom de reglage
             # d'acces : la bibliotheque en a deja.
             #
-            # Il porte AUSSI `X10_REVISION` -- la revision du depot a
-            # installer, qui sous un controleur est le `targetRevision` de
-            # l'application, et qui sans controleur est le commit que
-            # l'exploitant a decide de faire tourner.
-            #
-            # Et il porte `X10_JOURNAL`, qui dit ou vit le journal des
+            # Il porte AUSSI `X10_JOURNAL`, qui dit ou vit le journal des
             # executions -- une adresse `s3://` le fait survivre au pod, un
-            # chemin nu le fait mourir avec lui.
+            # chemin nu le fait mourir avec lui. Ce n'est pas un secret :
+            # c'est un reglage d'exploitant, et le mettre la plutot qu'en
+            # gabarit a trous evite un trou de plus.
             #
-            # Ni l'un ni l'autre n'est un secret ; ce sont des reglages
-            # d'exploitant, et les mettre la plutot qu'en gabarit a trous
-            # evite un trou de plus -- ce que ce manifeste corrige.
+            # `X10_REVISION` N'Y EST PLUS ATTENDU. Revision du 10/12/2026 :
+            # il nommait la revision a installer, et plus rien ne
+            # s'installe. L'empreinte de l'image la nomme mieux -- elle
+            # fige aussi les tables d'ecCodes, qu'une revision laisse
+            # flotter. Un `Secret` qui le porte encore est sans effet.
             #
             # PAS `optional: true` : un secret absent doit faire echouer le
             # depart, pas produire une collecte sans journal.
             - secretRef:
                 name: x10-stockage
           env:
-            # `X10_REVISION` N'EST PLUS ICI, et c'est un correctif, pas un
-            # oubli. Il y etait en dur, avec un commentaire disant qu'il
-            # *suivait* le `targetRevision` du controleur. Il ne le suivait
-            # pas et ne pouvait pas : mesure du 08/12/2026, la valeur ecrite
-            # etait treize commits derriere la reference, et rien ne
-            # comparait les deux. Pire, un `env` l'emporte sur un `envFrom`
-            # a cle identique : un exploitant qui aurait pose la bonne
-            # valeur dans son `Secret` se la serait vu ecraser en silence.
-            #
-            # Elle entre donc par le `Secret`, comme tout ce que l'exploitant
-            # decide, et le depart est refuse si elle manque -- meme garde
-            # que `X10_JOURNAL`. `D1` exige de nommer la revision qui a
-            # produit un fichier ; une revision fausse la nomme aussi.
+            # DEUX VARIABLES, ET PLUS DE `PATH`. Les caches d'installation
+            # ont disparu avec l'installation ; quant a `PATH`, le poser
+            # ici MASQUERAIT `/opt/venv/bin` que l'image met en tete, donc
+            # la commande `x10` elle-meme.
             - name: X10_DESTINATION
               value: /tmp/x10
-            - name: UV_CACHE_DIR
-              value: /tmp/uv
-            - name: PIP_CACHE_DIR
-              value: /tmp/pip
             - name: HOME
               value: /tmp
-            - name: PATH
-              value: /tmp/outils/bin:/usr/local/bin:/usr/bin:/bin
           command: ["bash", "-c"]
           args:
             - |
@@ -134,58 +120,12 @@ spec:
                 exit 2
               }
 
-              # Meme garde, meme raison : sans revision, il faudrait en
-              # choisir une, et toute valeur choisie ici serait fausse pour
-              # quelqu'un. Un refus se lit ; une revision de repli se
-              # decouvre des mois plus tard dans un journal.
-              test -n "${X10_REVISION:-}" || {
-                echo "X10_REVISION absent du Secret : la revision produite serait inconnue." >&2
-                exit 2
-              }
-
-              echo "x10 — revision ${X10_REVISION}"
-
-              # Ni `git` ni `curl` dans cette image, et aucun `apt` : le
-              # depot se tire par l'archive que GitHub sert, avec la seule
-              # bibliotheque standard.
-              python3 - <<'PY'
-              import io, os, tarfile, urllib.request
-              revision = os.environ["X10_REVISION"]
-              url = f"https://codeload.github.com/mikix10/x10/tar.gz/{revision}"
-              with urllib.request.urlopen(url, timeout=120) as reponse:
-                  tarfile.open(fileobj=io.BytesIO(reponse.read())).extractall("/tmp/src")
-              PY
-              cd "/tmp/src/x10-${X10_REVISION}"
-
-              # `--prefix` plutot qu'une installation systeme : la racine
-              # reste en lecture seule, ce que `readOnlyRootFilesystem`
-              # impose plus bas.
-              pip install --quiet --disable-pip-version-check \
-                --prefix=/tmp/outils uv
-              export PYTHONPATH=/tmp/outils/lib/python3.12/site-packages
-
-              # `--frozen` installe EXACTEMENT ce que le verrou dit, sans
-              # reresoudre : sans lui, deux executions de la meme revision
-              # embarqueraient deux versions d'ecCodes, donc deux jeux de
-              # tables sous une meme empreinte de revision.
-              uv sync --frozen --no-dev --package x10-client --extra grib --extra s3
-
-              # Les arguments de collecte viennent du `command:` surchargé
-              # au lancement, ou de la valeur par defaut ci-dessous.
-              # `--no-sync` N'EST PAS UN DETAIL DE VITESSE. Sans lui, `uv
-              # run` resynchronise l'environnement par defaut juste avant
-              # d'executer, et DEFAIT le `--no-dev` de la ligne precedente :
-              # mesure du 10/12/2026 sur la cible, 33 paquets installes par
-              # le `sync`, puis 87 par le `run` -- 12 roues de plus, 109
-              # Mio, dont la chaine d'outillage de test et de typage. Le
-              # conteneur durci embarquait alors ce qu'il etait cense ne pas
-              # embarquer, sans qu'aucune ligne ne le dise.
-              #
-              # Conséquence à retenir au-delà du durcissement : tant que
-              # cette ligne resynchronisait, AUCUNE execution dans ce `Job`
-              # ne pouvait prouver qu'un extra suffit -- l'environnement
-              # etait complete derriere elle.
-              exec uv run --no-sync x10 "$@"
+              # L'ENVELOPPE SE REDUIT A CE GARDE. L'image porte `x10` en
+              # point d'entree et son environnement est fige a la
+              # construction : plus d'archive tiree au demarrage, plus de
+              # `pip`, plus d'`uv sync`. Ce qui s'executait ici se verifie
+              # desormais en integration continue, sur l'image elle-meme.
+              exec x10 "$@"
             - "--"
             # La selection par defaut. A surcharger dans la tache qui
             # planifie, pas ici : `x10 run --help` liste les sources, et la
@@ -211,8 +151,8 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
-        # La racine est en lecture seule ; l'installation, le cache et les
-        # granules vivent ici. `emptyDir` meurt avec le pod -- c'est voulu,
-        # et c'est pourquoi le journal va sur `X10_JOURNAL`.
+        # La racine est en lecture seule ; les granules et les sorties
+        # vivent ici. `emptyDir` meurt avec le pod -- c'est voulu, et c'est
+        # pourquoi le journal va sur `X10_JOURNAL`.
         - name: tmp
           emptyDir: {}

@@ -1,4 +1,10 @@
-# Construction de l'image de verification -- A LA DEMANDE, et rien d'autre.
+# Construction des images de deploiement -- A LA DEMANDE, et rien d'autre.
+#
+# DEUX IMAGES, UN SEUL TRAVAIL : l'entree `cible` choisit `deploy/Dockerfile`
+# (collecte) ou `deploy/Dockerfile.api` (service). Revision du 10/12/2026 :
+# ce fichier ne construisait que la premiere, et la seconde a porte pendant
+# une journee un manque corrige le matin meme dans sa jumelle. Un controle
+# qui ne porte que sur une image des deux laisse l'autre entiere.
 #
 # `workflow_dispatch` est le SEUL declencheur : ni `push`, ni `pull_request`,
 # ni `schedule`. Ce travail ne part jamais tout seul, et n'entre dans aucune
@@ -10,23 +16,43 @@
 # declenchement manuel que ce qu'il y voit ; `--ref <branche>` execute
 # ensuite la version et le contenu de cette branche.
 #
-# Rien n'est publie : aucun registre, aucun login, aucun secret, aucun droit
-# d'ecriture. Il repond a « l'image construit-elle, et demarre-t-elle »,
-# jamais a « ou la tirer ». Une image publiee s'entretient, et installer les
-# paquets depuis le depot coute dix secondes.
+# CE QU'IL PUBLIE. Par defaut, rien : il repond a « l'image construit-elle,
+# et demarre-t-elle ». L'entree `publier` ajoute un seul geste -- etiqueter
+# et pousser vers le registre du depot.
+#
+# Revision du 10/12/2026. Le texte precedent disait « aucun registre, aucun
+# login, aucun secret, aucun droit d'ecriture » : c'etait la description de
+# ce qui n'etait pas branche, pas d'une capacite manquante. Le brancher
+# coute un droit -- `packages: write` -- et zero secret, le jeton
+# d'execution etant deja fourni au travail.
 #
 # Aucune action tierce hors `checkout`, epinglee par empreinte : le moyen le
-# plus sur d'epingler une action est de ne pas l'ajouter.
-name: Image de verification
+# plus sur d'epingler une action est de ne pas l'ajouter. La connexion passe
+# donc par `docker login`, pas par une action de plus.
+name: Images de deploiement
 
 on:
   workflow_dispatch:
+    inputs:
+      cible:
+        description: "Image a construire"
+        type: choice
+        default: collecte
+        options:
+          - collecte
+          - api
+      publier:
+        description: "Pousser l'image vers le registre du depot"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: image-${{ github.ref }}
+  # La cible entre dans le groupe : sans elle, construire l'API annulerait
+  # une construction de collecte en cours sur la meme reference.
+  group: image-${{ github.ref }}-${{ inputs.cible }}
   cancel-in-progress: true
 
 jobs:
@@ -35,16 +61,57 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # Le SEUL droit ajoute par la publication. Il reste porte par le
+      # travail et non par le fichier, pour qu'une lecture de la tete du
+      # fichier ne laisse pas croire que tout y a droit d'ecriture.
+      #
+      # CE QU'IL OUVRE, releve le 10/12/2026 : `workflow_dispatch` accepte
+      # `--ref <branche>` et execute le fichier DE CETTE BRANCHE. Qui peut
+      # pousser une branche peut donc faire tourner son propre contenu avec
+      # ce droit. Le declenchement exige deja l'ecriture sur le depot, donc
+      # aucun tiers ne gagne d'acces -- mais ce qu'un acces en ecriture
+      # atteint, lui, s'elargit. Aucun declencheur `pull_request` ici : une
+      # demande de fusion, de fork ou non, n'a pas de chemin vers ce jeton.
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resoudre la cible
+        # DEUX IMAGES, UN SEUL TRAVAIL, et les memes gardes sur les deux.
+        # Mesure du 10/12/2026 : `deploy/Dockerfile.api` portait encore le
+        # manque de `libexpat1` corrige le matin meme dans son jumeau, et
+        # rien ne le construisait -- donc rien ne pouvait le dire. Un
+        # controle qui ne porte que sur une image des deux laisse l'autre
+        # entiere.
+        #
+        # L'ETIQUETTE DISTINGUE LES DEUX DANS LE MEME PAQUET. Pousser sous
+        # un nom de paquet neuf a ete mesure comme refuse -- couches
+        # montees, version refusee, paquet orphelin. Une etiquette, elle,
+        # n'en cree aucun.
+        run: |
+          case "${{ inputs.cible }}" in
+            collecte)
+              echo "DOCKERFILE=deploy/Dockerfile" >> "$GITHUB_ENV"
+              echo "ETIQUETTE=${{ github.sha }}" >> "$GITHUB_ENV"
+              echo "MODULES=pystac_client, rasterio" >> "$GITHUB_ENV"
+              ;;
+            api)
+              echo "DOCKERFILE=deploy/Dockerfile.api" >> "$GITHUB_ENV"
+              echo "ETIQUETTE=api-${{ github.sha }}" >> "$GITHUB_ENV"
+              # `serve` apporte `rasterio`, PAS `pystac_client` : le
+              # controle dit ce que CETTE image doit porter, pas ce que
+              # l'autre porte.
+              echo "MODULES=rasterio" >> "$GITHUB_ENV"
+              ;;
+          esac
 
       - name: Exiger que la reference porte la sonde
         # Sur la branche par defaut, `deploy/` n'existe pas tant que la sonde
         # n'est pas fusionnee. Le dire franchement vaut mieux qu'un echec de
         # `grep` que personne ne sait lire.
         run: |
-          test -f deploy/Dockerfile || {
-            echo "::error::deploy/Dockerfile absent de cette reference."\
+          test -f "$DOCKERFILE" || {
+            echo "::error::$DOCKERFILE absent de cette reference."\
                  "Relancer avec --ref sur la branche qui porte la sonde."
             exit 1
           }
@@ -55,15 +122,16 @@ jobs:
         # silence -- et c'est elle qui fonde la promesse « une empreinte
         # d'image identifie le code ET les tables ».
         run: |
-          grep -qE '^FROM .+@sha256:[0-9a-f]{64}$' deploy/Dockerfile \
+          grep -qE '^FROM .+@sha256:[0-9a-f]{64}$' "$DOCKERFILE" \
             || { echo "::error::l'image de base doit etre epinglee par empreinte"; exit 1; }
 
       - name: Construire
         env:
           IMAGE: x10-verifier
-        run: docker build -f deploy/Dockerfile -t "$IMAGE:${{ github.sha }}" .
+        run: docker build -f "$DOCKERFILE" -t "$IMAGE:$ETIQUETTE" .
 
       - name: Verifier que le point d'entree de collecte se resout
+        if: inputs.cible == 'collecte'
         # Ce que ce controle attrape, et que rien d'autre n'attrape : un
         # `[project.scripts]` mal oriente. Une cible d'entree qui ne pointe
         # sur rien s'installe sans bruit -- l'erreur n'apparait qu'a
@@ -71,9 +139,10 @@ jobs:
         # apparait a la construction.
         env:
           IMAGE: x10-verifier
-        run: docker run --rm "$IMAGE:${{ github.sha }}" run --help
+        run: docker run --rm "$IMAGE:$ETIQUETTE" run --help
 
       - name: Verifier que le domaine pilote est joignable depuis l'image
+        if: inputs.cible == 'collecte'
         # L'IFS est le domaine pilote, et l'image n'installe PAS l'extra
         # `ecmwf` -- le client officiel n'y est pas. Ce controle mesure donc
         # deux choses qu'un test local ne mesure pas : que la selection IFS
@@ -82,9 +151,33 @@ jobs:
         # casserait ici, pas chez l'exploitant.
         env:
           IMAGE: x10-verifier
-        run: docker run --rm "$IMAGE:${{ github.sha }}" run ecmwf-ifs-opendata --help
+        run: docker run --rm "$IMAGE:$ETIQUETTE" run ecmwf-ifs-opendata --help
+
+      - name: Verifier que le point d'entree de service se resout
+        # Meme garde que pour la collecte, sur l'autre point d'entree : une
+        # cible de `[project.scripts]` qui ne pointe sur rien s'installe
+        # sans bruit, et l'erreur n'apparait qu'a l'appel.
+        if: inputs.cible == 'api'
+        env:
+          IMAGE: x10-verifier
+        run: docker run --rm "$IMAGE:$ETIQUETTE" serve --help
+
+      - name: Verifier que la pile d'imagerie s'importe
+        # DEUXIEME OCCURRENCE DU MEME ECART, donc un controle. Le
+        # 10/12/2026 l'image a manque `libexpat1`, puis l'extra `stac` --
+        # deux fois une piece absente du chemin d'imagerie, et deux fois le
+        # defaut n'est apparu qu'a l'execution, dans le cluster.
+        #
+        # `--help` ne l'attrape pas, et c'est tout l'interet : une
+        # selection s'exprime sans que la roue soit la. Seul un import le
+        # dit. `rasterio` charge `libexpat` dynamiquement, donc cette
+        # ligne couvre AUSSI la bibliotheque systeme.
+        env:
+          IMAGE: x10-verifier
+        run: docker run --rm --entrypoint python "$IMAGE:$ETIQUETTE" -c "import $MODULES; print('rasterio', rasterio.__version__)"
 
       - name: Verifier que l'image repond hors ligne
+        if: inputs.cible == 'collecte'
         # Le sortant du runner n'est pas celui de la cible : on ne sonde donc
         # pas les producteurs ici. On verifie ce qui ne depend que de
         # l'image -- qu'elle demarre, importe la pile et rende ses empreintes.
@@ -95,7 +188,7 @@ jobs:
         env:
           IMAGE: x10-verifier
         run: |
-          docker run --rm --entrypoint python "$IMAGE:${{ github.sha }}" \
+          docker run --rm --entrypoint python "$IMAGE:$ETIQUETTE" \
             /opt/verifier.py --skip-network
 
       - name: Rendre la taille construite
@@ -107,11 +200,62 @@ jobs:
         env:
           IMAGE: x10-verifier
         run: |
-          TAILLE=$(docker image inspect --format='{{.Size}}' "$IMAGE:${{ github.sha }}")
+          TAILLE=$(docker image inspect --format='{{.Size}}' "$IMAGE:$ETIQUETTE")
           MESSAGE="Taille : $((TAILLE / 1024 / 1024)) Mio"
           echo "$MESSAGE"
           {
-            echo "### Image construite, non publiee"
+            echo "### Image construite"
             echo ''
             echo "$MESSAGE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier au registre du depot
+        # MESURE, et non citation : si cette etape passe, pousser ne coute
+        # qu'un droit et aucun secret ; si elle echoue, la publication
+        # redevient une question ouverte et on ne contourne pas.
+        #
+        # `--password-stdin` : un jeton passe en argument serait lisible
+        # dans la table des processus du runner.
+        if: inputs.publier
+        env:
+          IMAGE: x10-verifier
+          REGISTRE: ghcr.io
+          JETON: ${{ github.token }}
+          ACTEUR: ${{ github.actor }}
+          # LE NOM DU PAQUET EST CELUI DU DEPOT, et ce n'est pas cosmetique.
+          # Mesure du 10/12/2026 : vise sous un autre nom, le meme appel
+          # monte toutes ses couches puis se voit refuser la creation de
+          # version -- « error from registry: denied ». Le paquet nait, et
+          # reste a zero etiquette.
+          PAQUET: ${{ github.repository }}
+        run: |
+          CIBLE="$REGISTRE/$PAQUET:$ETIQUETTE"
+          echo "$JETON" | docker login "$REGISTRE" -u "$ACTEUR" --password-stdin
+          docker tag "$IMAGE:$ETIQUETTE" "$CIBLE"
+
+          # `--debug` N'EST PAS UNE COMMODITE. Mesure du 10/12/2026 : sous
+          # deux noms de paquet, toutes les couches montent puis le
+          # manifeste est refuse par un « denied » nu. Le motif est dans le
+          # CORPS de la reponse, que la sortie normale de `push` avale. Une
+          # revendication de jeton ne le dit pas non plus -- le jeton de ce
+          # registre est opaque, pas un JWT.
+          docker --debug push "$CIBLE"
+          # C'est l'EMPREINTE qui se reprend dans un manifeste, jamais
+          # l'etiquette : une etiquette se reecrit, une empreinte non.
+          #
+          # ET C'EST CELLE DU REGISTRE VISE, filtree sur son prefixe. La
+          # premiere entree de `RepoDigests` ne l'est pas : mesure du
+          # 10/12/2026, elle a rendu `x10-verifier@sha256:...`, un depot
+          # qui n'existe nulle part. Une reference fausse recopiee dans un
+          # manifeste echouerait au tirage, loin d'ici.
+          EMPREINTE=$(docker image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$CIBLE" | grep "^$REGISTRE/$PAQUET@" | head -1)
+          test -n "$EMPREINTE" || {
+            echo "::error::aucune empreinte pour $REGISTRE/$PAQUET"
+            exit 1
+          }
+          echo "$EMPREINTE"
+          {
+            echo "### Image publiee"
+            echo ''
+            echo "    $EMPREINTE"
           } >> "$GITHUB_STEP_SUMMARY"
