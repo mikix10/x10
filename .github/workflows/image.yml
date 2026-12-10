@@ -10,17 +10,28 @@
 # declenchement manuel que ce qu'il y voit ; `--ref <branche>` execute
 # ensuite la version et le contenu de cette branche.
 #
-# Rien n'est publie : aucun registre, aucun login, aucun secret, aucun droit
-# d'ecriture. Il repond a « l'image construit-elle, et demarre-t-elle »,
-# jamais a « ou la tirer ». Une image publiee s'entretient, et installer les
-# paquets depuis le depot coute dix secondes.
+# CE QU'IL PUBLIE. Par defaut, rien : il repond a « l'image construit-elle,
+# et demarre-t-elle ». L'entree `publier` ajoute un seul geste -- etiqueter
+# et pousser vers le registre du depot.
+#
+# Revision du 10/12/2026. Le texte precedent disait « aucun registre, aucun
+# login, aucun secret, aucun droit d'ecriture » : c'etait la description de
+# ce qui n'etait pas branche, pas d'une capacite manquante. Le brancher
+# coute un droit -- `packages: write` -- et zero secret, le jeton
+# d'execution etant deja fourni au travail.
 #
 # Aucune action tierce hors `checkout`, epinglee par empreinte : le moyen le
-# plus sur d'epingler une action est de ne pas l'ajouter.
+# plus sur d'epingler une action est de ne pas l'ajouter. La connexion passe
+# donc par `docker login`, pas par une action de plus.
 name: Image de verification
 
 on:
   workflow_dispatch:
+    inputs:
+      publier:
+        description: "Pousser l'image vers le registre du depot"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,6 +46,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # Le SEUL droit ajoute par la publication. Il reste porte par le
+      # travail et non par le fichier, pour qu'une lecture de la tete du
+      # fichier ne laisse pas croire que tout y a droit d'ecriture.
+      #
+      # CE QU'IL OUVRE, releve le 10/12/2026 : `workflow_dispatch` accepte
+      # `--ref <branche>` et execute le fichier DE CETTE BRANCHE. Qui peut
+      # pousser une branche peut donc faire tourner son propre contenu avec
+      # ce droit. Le declenchement exige deja l'ecriture sur le depot, donc
+      # aucun tiers ne gagne d'acces -- mais ce qu'un acces en ecriture
+      # atteint, lui, s'elargit. Aucun declencheur `pull_request` ici : une
+      # demande de fusion, de fork ou non, n'a pas de chemin vers ce jeton.
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -111,7 +134,36 @@ jobs:
           MESSAGE="Taille : $((TAILLE / 1024 / 1024)) Mio"
           echo "$MESSAGE"
           {
-            echo "### Image construite, non publiee"
+            echo "### Image construite"
             echo ''
             echo "$MESSAGE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier au registre du depot
+        # MESURE, et non citation : si cette etape passe, pousser ne coute
+        # qu'un droit et aucun secret ; si elle echoue, la publication
+        # redevient une question ouverte et on ne contourne pas.
+        #
+        # `--password-stdin` : un jeton passe en argument serait lisible
+        # dans la table des processus du runner.
+        if: inputs.publier
+        env:
+          IMAGE: x10-verifier
+          REGISTRE: ghcr.io
+          JETON: ${{ github.token }}
+          ACTEUR: ${{ github.actor }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+        run: |
+          CIBLE="$REGISTRE/$PROPRIETAIRE/$IMAGE:${{ github.sha }}"
+          echo "$JETON" | docker login "$REGISTRE" -u "$ACTEUR" --password-stdin
+          docker tag "$IMAGE:${{ github.sha }}" "$CIBLE"
+          docker push "$CIBLE"
+          # C'est l'EMPREINTE qui se reprend dans un manifeste, jamais
+          # l'etiquette : une etiquette se reecrit, une empreinte non.
+          EMPREINTE=$(docker image inspect --format='{{index .RepoDigests 0}}' "$CIBLE")
+          echo "$EMPREINTE"
+          {
+            echo "### Image publiee"
+            echo ''
+            echo "    $EMPREINTE"
           } >> "$GITHUB_STEP_SUMMARY"
