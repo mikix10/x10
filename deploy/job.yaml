@@ -47,6 +47,21 @@ spec:
           # Image PUBLIQUE epinglee par empreinte -- la meme base que
           # `deploy/Dockerfile`, et la facon d'en relever une nouvelle y est
           # ecrite. Une etiquette est mutable, une empreinte non.
+          #
+          # ECART CONNU, mesure le 10/12/2026 : cette image ne porte AUCUN
+          # `libexpat`, et les roues de `rasterio` l'exigent. Les trois
+          # sources qui passent par l'extra `stac` -- l'imagerie
+          # Sentinel-2, le relief Copernicus, NASA HLS -- s'installent ici
+          # mais n'y demarrent pas : `ImportError: libexpat.so.1`. Mesure :
+          # zero entree sur `slim` trixie ET sur `slim-bookworm`, quatre
+          # sur `python:3.12` complete, qui coute 398 Mio contre 41. Les
+          # trois autres sources ne sont pas concernees.
+          #
+          # Le correctif n'est PAS une image plus grosse : c'est une ligne
+          # `apt-get install libexpat1` dans `deploy/Dockerfile`, une
+          # centaine de kilo-octets, qui suppose une image construite et
+          # poussee. Tant qu'elle ne l'est pas, ce manifeste couvre trois
+          # sources sur six.
           image: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
           envFrom:
             # Le nom est le NOTRE, pas celui d'une plateforme : un manifeste
@@ -135,7 +150,20 @@ spec:
 
               # Les arguments de collecte viennent du `command:` surchargé
               # au lancement, ou de la valeur par defaut ci-dessous.
-              exec uv run x10 "$@"
+              # `--no-sync` N'EST PAS UN DETAIL DE VITESSE. Sans lui, `uv
+              # run` resynchronise l'environnement par defaut juste avant
+              # d'executer, et DEFAIT le `--no-dev` de la ligne precedente :
+              # mesure du 10/12/2026 sur la cible, 33 paquets installes par
+              # le `sync`, puis 87 par le `run` -- 12 roues de plus, 109
+              # Mio, dont la chaine d'outillage de test et de typage. Le
+              # conteneur durci embarquait alors ce qu'il etait cense ne pas
+              # embarquer, sans qu'aucune ligne ne le dise.
+              #
+              # Conséquence à retenir au-delà du durcissement : tant que
+              # cette ligne resynchronisait, AUCUNE execution dans ce `Job`
+              # ne pouvait prouver qu'un extra suffit -- l'environnement
+              # etait complete derriere elle.
+              exec uv run --no-sync x10 "$@"
             - "--"
             # La selection par defaut. A surcharger dans la tache qui
             # planifie, pas ici : `x10 run --help` liste les sources, et la
