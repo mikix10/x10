@@ -161,6 +161,27 @@ jobs:
         run: |
           CIBLE="$REGISTRE/$PAQUET:${{ github.sha }}"
           echo "$JETON" | docker login "$REGISTRE" -u "$ACTEUR" --password-stdin
+
+          # CE QUE LE REGISTRE ACCORDE, avant d'essayer. Mesure du
+          # 10/12/2026 : le refus tombe au manifeste alors que toutes les
+          # couches montent, et « denied » ne dit pas pourquoi. La
+          # revendication `access` du jeton de registre, elle, le dit.
+          #
+          # `--config -` garde les identifiants hors de la ligne de
+          # commande, donc hors de la table des processus ; seule la
+          # revendication est imprimee, jamais le jeton.
+          curl -s --config - > /tmp/jeton-registre.json <<CONFIG
+          url = "https://$REGISTRE/token?scope=repository:$PAQUET:pull,push&service=$REGISTRE"
+          user = "$ACTEUR:$JETON"
+          CONFIG
+          python3 - <<'PY'
+          import base64, json
+          charge = json.load(open("/tmp/jeton-registre.json"))["token"].split(".")[1]
+          charge += "=" * (-len(charge) % 4)
+          accorde = json.loads(base64.urlsafe_b64decode(charge)).get("access")
+          print("Accorde par le registre :", json.dumps(accorde))
+          PY
+          rm -f /tmp/jeton-registre.json
           docker tag "$IMAGE:${{ github.sha }}" "$CIBLE"
           docker push "$CIBLE"
           # C'est l'EMPREINTE qui se reprend dans un manifeste, jamais
