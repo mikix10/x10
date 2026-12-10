@@ -128,7 +128,7 @@ jobs:
       - name: Construire
         env:
           IMAGE: x10-verifier
-        run: docker build -f "$DOCKERFILE" -t "$IMAGE:$ETIQUETTE" .
+        run: docker build -f "$DOCKERFILE" --build-arg X10_IMAGE_REVISION="${{ github.sha }}" -t "$IMAGE:$ETIQUETTE" .
 
       - name: Verifier que le point d'entree de collecte se resout
         if: inputs.cible == 'collecte'

@@ -93,4 +93,18 @@ COPY deploy/verifier.py /opt/verifier.py
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin x10
 USER 10001
 
+# **L'IMAGE NOMME LA REVISION QUI L'A CONSTRUITE.** Sans cela, un fichier
+# produit ne dit pas quel artefact l'a produit : l'empreinte de registre
+# n'est pas lisible depuis le conteneur, et l'objet de l'orchestrateur qui
+# la porte s'efface. L'etiquette OCI sert l'inspection du registre, la
+# variable sert la chaine -- `netcdf_cf._outillage()` la reporte en
+# `history`.
+#
+# Vide par defaut, et c'est delibere : une construction locale ne pretend
+# pas nommer une revision qu'elle ne connait pas.
+ARG X10_IMAGE_REVISION=""
+ENV X10_IMAGE_REVISION=${X10_IMAGE_REVISION}
+LABEL org.opencontainers.image.revision=${X10_IMAGE_REVISION}
+LABEL org.opencontainers.image.source="https://github.com/mikix10/x10"
+
 ENTRYPOINT ["x10"]

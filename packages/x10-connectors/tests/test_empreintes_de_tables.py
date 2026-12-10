@@ -111,3 +111,27 @@ def test_l_outillage_ecrit_les_deux_empreintes():
     outillage = netcdf_cf._outillage()
     assert f"x10 cf tables {grib2.cf_tables_revision()}" in outillage
     assert f"x10 output tables {netcdf_cf.output_tables_revision()}" in outillage
+
+
+def test_l_outillage_nomme_l_image_quand_elle_se_nomme():
+    """Le fichier doit dire quel artefact l'a ecrit, quand l'artefact le dit.
+
+    L'empreinte de registre n'est pas lisible depuis le conteneur -- mesure
+    du 10/12/2026, l'API descendante de l'orchestrateur la refuse. C'est donc
+    la construction qui inscrit la revision ; le client la resout et la
+    transmet, et cette ligne verifie qu'elle atteint le fichier.
+    """
+    assert "x10 image abc1234" in netcdf_cf._outillage("abc1234")
+
+
+def test_sans_revision_transmise_aucune_n_est_inventee():
+    """**Le cas qui compte.** Une revision inventee serait pire qu'absente :
+    elle designerait un artefact qui n'a pas ecrit ce fichier. Meme regime
+    que la licence sans lignage, qui ne se devine pas non plus.
+
+    Et le paquet ne va pas la chercher : il la recoit. C'est un controle
+    transverse qui l'a impose, le 10/12/2026.
+    """
+    assert "x10 image" not in netcdf_cf._outillage()
+    assert "x10 image" not in netcdf_cf._outillage(None)
+    assert "x10 image" not in netcdf_cf._outillage("   ")

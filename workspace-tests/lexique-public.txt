@@ -155,6 +155,7 @@ x10_client.availability.__all__: Availability
 x10_client.availability.__all__: observe
 x10_client.availability.__all__: summarise
 x10_client.config.Settings.destination
+x10_client.config.Settings.image_revision
 x10_client.config.Settings.journal
 x10_client.config.Settings.max_bytes
 x10_client.config.Settings.plausibility_table
