@@ -152,9 +152,14 @@ jobs:
           REGISTRE: ghcr.io
           JETON: ${{ github.token }}
           ACTEUR: ${{ github.actor }}
-          PROPRIETAIRE: ${{ github.repository_owner }}
+          # LE NOM DU PAQUET EST CELUI DU DEPOT, et ce n'est pas cosmetique.
+          # Mesure du 10/12/2026 : vise sous un autre nom, le meme appel
+          # monte toutes ses couches puis se voit refuser la creation de
+          # version -- « error from registry: denied ». Le paquet nait, et
+          # reste a zero etiquette.
+          PAQUET: ${{ github.repository }}
         run: |
-          CIBLE="$REGISTRE/$PROPRIETAIRE/$IMAGE:${{ github.sha }}"
+          CIBLE="$REGISTRE/$PAQUET:${{ github.sha }}"
           echo "$JETON" | docker login "$REGISTRE" -u "$ACTEUR" --password-stdin
           docker tag "$IMAGE:${{ github.sha }}" "$CIBLE"
           docker push "$CIBLE"
