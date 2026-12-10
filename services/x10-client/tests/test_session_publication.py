@@ -26,8 +26,16 @@ xr = pytest.importorskip("xarray")
 pytest.importorskip("cfgrib")
 pytest.importorskip("netCDF4")
 
-PREMIER = datetime(2026, 12, 7, 0, tzinfo=UTC)
-SECOND = datetime(2026, 12, 7, 6, tzinfo=UTC)
+# LES DEUX RESEAUX SONT RELATIFS A MAINTENANT, et ce n'est pas un confort
+# d'ecriture. La retention par defaut vaut 48 h et se mesure sur l'instant
+# du reseau, pas sur la date du fichier : une date ecrite en dur fait donc
+# passer le test tant qu'elle est fraiche, puis echouer POUR TOUJOURS, sans
+# qu'aucun changement de code n'en soit la cause. Mesure du 10/12/2026 —
+# figees au 07/12, ces deux constantes ont cesse de passer le 09/12, et
+# c'est l'integration continue qui l'a appris la premiere.
+_RESEAU = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+PREMIER = _RESEAU - timedelta(hours=6)
+SECOND = _RESEAU
 
 
 class FakeRequest:
@@ -107,7 +115,7 @@ def test_l_adresse_d_un_produit_ne_change_pas_d_un_reseau_a_l_autre(session, mon
     assert list(apres_premier) == list(apres_second), "même nom servi d'un réseau à l'autre"
     [nom] = apres_second
     assert nom.startswith("meteofrance-pnt-opendata__arome__0025__SP1__00H06H__surface0-instant")
-    assert "2026-12-07" not in nom
+    assert f"{SECOND:%Y-%m-%d}" not in nom
     assert apres_premier[nom] == PREMIER
     assert apres_second[nom] == SECOND
     assert {p.collection for p in premier.publication} == {p.collection for p in second.publication}
@@ -158,7 +166,7 @@ def test_le_journal_porte_le_reseau_et_l_empreinte_de_chaque_livraison(session, 
     [livraison] = enregistrement["publication"]
     servi = next(session.settings.publish.glob("*.nc"))  # type: ignore[union-attr]
     assert livraison["status"] == "published"
-    assert livraison["forecast_reference_time"] == "2026-12-07T00:00:00Z"
+    assert livraison["forecast_reference_time"] == f"{PREMIER:%Y-%m-%dT%H:%M:%S}Z"
     assert livraison["digest"] == module_session.base.file_digest(servi)
     assert livraison["collection"] == servi.stem
     assert livraison["digest"] == rapport.granules[0].output_digests[0]
