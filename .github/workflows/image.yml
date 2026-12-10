@@ -172,7 +172,17 @@ jobs:
           docker --debug push "$CIBLE"
           # C'est l'EMPREINTE qui se reprend dans un manifeste, jamais
           # l'etiquette : une etiquette se reecrit, une empreinte non.
-          EMPREINTE=$(docker image inspect --format='{{index .RepoDigests 0}}' "$CIBLE")
+          #
+          # ET C'EST CELLE DU REGISTRE VISE, filtree sur son prefixe. La
+          # premiere entree de `RepoDigests` ne l'est pas : mesure du
+          # 10/12/2026, elle a rendu `x10-verifier@sha256:...`, un depot
+          # qui n'existe nulle part. Une reference fausse recopiee dans un
+          # manifeste echouerait au tirage, loin d'ici.
+          EMPREINTE=$(docker image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$CIBLE" | grep "^$REGISTRE/$PAQUET@" | head -1)
+          test -n "$EMPREINTE" || {
+            echo "::error::aucune empreinte pour $REGISTRE/$PAQUET"
+            exit 1
+          }
           echo "$EMPREINTE"
           {
             echo "### Image publiee"
