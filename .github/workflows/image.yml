@@ -127,7 +127,11 @@ jobs:
 
       - name: Construire
         env:
-          IMAGE: x10-verifier
+          # LE NOM LOCAL EST CELUI DU PAQUET, et c'est l'ETIQUETTE qui
+          # distingue les deux images -- ici comme au registre. Revision du
+          # 11/12/2026 : il valait `x10-verifier`, qui n'en designait
+          # qu'une, et la plus ancienne des deux.
+          IMAGE: x10
         run: docker build -f "$DOCKERFILE" --build-arg X10_IMAGE_REVISION="${{ github.sha }}" -t "$IMAGE:$ETIQUETTE" .
 
       - name: Verifier que le point d'entree de collecte se resout
@@ -138,7 +142,7 @@ jobs:
         # l'appel, donc dans l'orchestrateur, donc trop tard. Ici elle
         # apparait a la construction.
         env:
-          IMAGE: x10-verifier
+          IMAGE: x10
         run: docker run --rm "$IMAGE:$ETIQUETTE" run --help
 
       - name: Verifier que le domaine pilote est joignable depuis l'image
@@ -150,7 +154,7 @@ jobs:
         # reclame pas le client officiel. Un import deplace en tete de module
         # casserait ici, pas chez l'exploitant.
         env:
-          IMAGE: x10-verifier
+          IMAGE: x10
         run: docker run --rm "$IMAGE:$ETIQUETTE" run ecmwf-ifs-opendata --help
 
       - name: Verifier que le point d'entree de service se resout
@@ -159,7 +163,7 @@ jobs:
         # sans bruit, et l'erreur n'apparait qu'a l'appel.
         if: inputs.cible == 'api'
         env:
-          IMAGE: x10-verifier
+          IMAGE: x10
         run: docker run --rm "$IMAGE:$ETIQUETTE" serve --help
 
       - name: Verifier que la pile d'imagerie s'importe
@@ -173,7 +177,7 @@ jobs:
         # dit. `rasterio` charge `libexpat` dynamiquement, donc cette
         # ligne couvre AUSSI la bibliotheque systeme.
         env:
-          IMAGE: x10-verifier
+          IMAGE: x10
         run: docker run --rm --entrypoint python "$IMAGE:$ETIQUETTE" -c "import $MODULES; print('rasterio', rasterio.__version__)"
 
       - name: Verifier que l'image repond hors ligne
@@ -186,7 +190,7 @@ jobs:
         # defaut est la commande de collecte : sans lui, cette etape
         # passerait `--skip-network` a `x10`, qui le refuserait.
         env:
-          IMAGE: x10-verifier
+          IMAGE: x10
         run: |
           docker run --rm --entrypoint python "$IMAGE:$ETIQUETTE" \
             /opt/verifier.py --skip-network
@@ -198,7 +202,7 @@ jobs:
         # 30/11/2026 : la taille n'allait qu'au resume, donc nulle part
         # d'exploitable.
         env:
-          IMAGE: x10-verifier
+          IMAGE: x10
         run: |
           TAILLE=$(docker image inspect --format='{{.Size}}' "$IMAGE:$ETIQUETTE")
           MESSAGE="Taille : $((TAILLE / 1024 / 1024)) Mio"
@@ -218,7 +222,7 @@ jobs:
         # dans la table des processus du runner.
         if: inputs.publier
         env:
-          IMAGE: x10-verifier
+          IMAGE: x10
           REGISTRE: ghcr.io
           JETON: ${{ github.token }}
           ACTEUR: ${{ github.actor }}
@@ -245,9 +249,10 @@ jobs:
           #
           # ET C'EST CELLE DU REGISTRE VISE, filtree sur son prefixe. La
           # premiere entree de `RepoDigests` ne l'est pas : mesure du
-          # 10/12/2026, elle a rendu `x10-verifier@sha256:...`, un depot
-          # qui n'existe nulle part. Une reference fausse recopiee dans un
-          # manifeste echouerait au tirage, loin d'ici.
+          # 10/12/2026, elle a rendu le nom de construction local suivi de
+          # `@sha256:...`, un depot qui n'existe nulle part. Une reference
+          # fausse recopiee dans un manifeste echouerait au tirage, loin
+          # d'ici.
           EMPREINTE=$(docker image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$CIBLE" | grep "^$REGISTRE/$PAQUET@" | head -1)
           test -n "$EMPREINTE" || {
             echo "::error::aucune empreinte pour $REGISTRE/$PAQUET"
