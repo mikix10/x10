@@ -92,8 +92,24 @@ spec:
           # declencheur, et il se lance une fois par valeur de `cible`. Un
           # controle qui se lit, presente comme un controle qui s'execute.
           #
-          # Cout : 204 Mio, contre 165 sans l'imagerie.
-          image: ghcr.io/mikix10/x10@sha256:a2a1d39ee206f2af640652a6c52c09b13b9bea22856f17a14d7c821c800a27e6
+          # RE-EPINGLEE LE 11/12/2026, et c'est le seul ecart que ce
+          # geste ferme. L'empreinte precedente datait d'avant la recette
+          # qui nomme la revision, et son etiquette etait un commit de
+          # branche que la fusion en squash efface de `main` : elle ne se
+          # resolvait donc plus vers aucune revision. Celle-ci est
+          # construite depuis `main` a `210d643`, publiee le 11/12 a
+          # 16:08 UTC, et porte `X10_IMAGE_REVISION` ainsi que le label
+          # `org.opencontainers.image.revision`.
+          #
+          # CE QU'ELLE NE FERME PAS : les deux enonces faux ci-dessus
+          # restent vrais tels quels -- cinq sources sur six, controle
+          # d'import a declenchement manuel --, et RIEN N'ECRIT ENCORE LA
+          # REVISION DANS UN FICHIER PRODUIT. La chaine est tenue piece par
+          # piece et nulle part de bout en bout ; `docs/conformite.md` le
+          # dit, promesse `PRO-214`.
+          #
+          # Cout : 204 Mio, mesure le 11/12/2026 a la construction.
+          image: ghcr.io/mikix10/x10@sha256:598ee511b994d5e330a5aa84cdace296011f2799e5612288df1b528675a3d7ce
           envFrom:
             # Le nom est le NOTRE, pas celui d'une plateforme : un manifeste
             # public ne nomme pas le `Secret` d'une cible. L'exploitant cree
