@@ -28,6 +28,21 @@ spec:
   # L'objet s'efface une heure apres sa fin, pour qu'un rejeu ne bute pas
   # sur le precedent et qu'aucun debris ne subsiste.
   ttlSecondsAfterFinished: 3600
+  # UN BLOCAGE N'EST PAS UN ECHEC, et rien ne le couvrait. `backoffLimit`
+  # tranche le rejeu, `ttlSecondsAfterFinished` ne court qu'APRES la fin :
+  # une execution qui ne finit jamais tient sa demande de 1 Gi sans rendre
+  # de verdict. « Un echec est un verdict » ne dit rien d'une tache qui
+  # n'echoue pas.
+  #
+  # LA BORNE EST MESUREE, pas choisie ronde. Le 10/12/2026, la collecte par
+  # defaut a pris 28 s pour 56,4 Mio, et le tirage puis le demarrage 12 s :
+  # une execution nominale tient sous la minute. Une demi-heure laisse donc
+  # une quarantaine de fois le temps nominal -- de quoi absorber une
+  # selection bien plus large que `SP1 00H06H` et un producteur lent --, et
+  # borne le cas bloque a une demi-heure au lieu de l'infini.
+  #
+  # Le delai court depuis le depart du Job, tirage de l'image compris.
+  activeDeadlineSeconds: 1800
   template:
     spec:
       restartPolicy: Never

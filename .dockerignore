@@ -1,9 +1,16 @@
-# Contexte de construction de l'image -- voir `deploy/Dockerfile`.
+# Contexte de construction des images -- voir `deploy/Dockerfile*`.
 #
 # L'image publiee est PUBLIQUE, donc chacune de ses couches est inspectable
-# par quiconque. Ce fichier n'est donc pas une optimisation de taille : il
-# decide de ce qui devient lisible par tous. Une couche supprimee reste dans
-# l'image ; ce qui n'entre pas dans le contexte n'y entre jamais.
+# par quiconque. Une couche supprimee reste dans l'image ; ce qui n'entre pas
+# dans le contexte n'y entre jamais.
+#
+# REVISION DU 11/12/2026 -- CE FICHIER NE DECIDE PAS, IL COUVRE. Le texte
+# precedent disait qu'il « decide de ce qui devient lisible par tous ».
+# Aucune des deux recettes ne fait `COPY . .` : elles nomment leurs chemins,
+# et ce sont ces chemins-la qui decident. La liste est tenue par
+# `workspace-tests/test_concordance_deploiement.py`. Ce fichier reste une
+# SECONDE LIGNE -- il reduit ce que le demon recoit, et rattrape un `COPY`
+# de repertoire qui ratisserait trop large.
 
 # Historique et metadonnees de depot.
 .git/

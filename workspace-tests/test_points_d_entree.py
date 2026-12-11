@@ -30,8 +30,26 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 
-#: Le `Dockerfile` de déploiement, et la commande qu'il appelle par défaut.
-DOCKERFILE = RACINE / "deploy" / "Dockerfile"
+#: Le manifeste de tâche ponctuelle, et la commande que son enveloppe appelle.
+MANIFESTE = RACINE / "deploy" / "k8s" / "job.yaml"
+
+#: Une commande lancée par l'enveloppe du manifeste. `exec` est la forme
+#: retenue — le processus remplace le shell, de sorte que le code de sortie
+#: soit celui de la commande et non celui de `bash`.
+_EXEC = re.compile(r"^\s*exec\s+(\S+)", re.MULTILINE)
+
+
+def _images() -> list[Path]:
+    """**Toutes** les recettes d'image, jamais une seule.
+
+    Récursif, et nommément : un balayage à plat cesserait de voir une recette
+    le jour où elle descend d'un cran. Et `deploy/Dockerfile*`, pas
+    `deploy/Dockerfile` : couvrir une image des deux est l'écart que ce dépôt
+    a payé le 10/12/2026 — `Dockerfile.api` portait encore un manque corrigé
+    le matin même dans sa jumelle, et rien ne le lisait.
+    """
+    return sorted(chemin for chemin in (RACINE / "deploy").rglob("Dockerfile*") if chemin.is_file())
+
 
 #: Points d'entrée légitimes qui ne sont pas des commandes du dépôt :
 #: l'interpréteur appelé directement, pour une sonde qui vit hors des
@@ -124,26 +142,54 @@ def test_chaque_commande_declaree_s_appelle_sans_argument():
         assert not sans_defaut, f"{nom} : parametre(s) nomme(s) exige(s) : {sans_defaut}"
 
 
-def test_le_point_d_entree_de_l_image_nomme_une_commande_du_depot():
+def test_le_point_d_entree_de_chaque_image_nomme_une_commande_du_depot():
     """Le lien entre l'image et le paquet, qui n'existe nulle part ailleurs.
 
     Renommer la commande sans toucher au `Dockerfile` produit une image qui
     se construit, se publie, et ne démarre pas.
-    """
-    ligne = next(
-        (
-            ligne
-            for ligne in DOCKERFILE.read_text(encoding="utf-8").splitlines()
-            if ligne.startswith("ENTRYPOINT ")
-        ),
-        None,
-    )
-    assert ligne is not None, f"{DOCKERFILE.name} : aucun ENTRYPOINT"
 
-    argv = json.loads(ligne.removeprefix("ENTRYPOINT ").strip())
-    assert argv, "ENTRYPOINT vide"
-    assert argv[0] in set(_commandes()) | set(INTERPRETEURS), (
-        f"ENTRYPOINT appelle « {argv[0]} », qui n'est ni une commande declaree ni un interpreteur"
+    **Les deux images, depuis le 11/12/2026.** Le contrôle ne lisait que
+    `deploy/Dockerfile` : `deploy/Dockerfile.api` pouvait nommer n'importe
+    quoi en `ENTRYPOINT`, et la suite restait verte.
+    """
+    images = _images()
+    assert images, "aucune recette d'image : le controle passerait a vide"
+    connues = set(_commandes()) | set(INTERPRETEURS)
+    for image in images:
+        nom = image.relative_to(RACINE)
+        ligne = next(
+            (
+                ligne
+                for ligne in image.read_text(encoding="utf-8").splitlines()
+                if ligne.startswith("ENTRYPOINT ")
+            ),
+            None,
+        )
+        assert ligne is not None, f"{nom} : aucun ENTRYPOINT"
+
+        argv = json.loads(ligne.removeprefix("ENTRYPOINT ").strip())
+        assert argv, f"{nom} : ENTRYPOINT vide"
+        assert argv[0] in connues, (
+            f"{nom} : ENTRYPOINT appelle « {argv[0]} », "
+            "qui n'est ni une commande declaree ni un interpreteur"
+        )
+
+
+def test_l_enveloppe_du_manifeste_appelle_une_commande_du_depot():
+    """**Le nom que le manifeste lance n'était relié à rien.**
+
+    L'enveloppe de `deploy/k8s/job.yaml` finit par `exec x10 "$@"`. Ce nom
+    vient de `[project.scripts]`, mais aucun contrôle ne le disait : le
+    renommer laissait la suite verte, l'image se construire, et la tâche
+    programmée échouer dans l'orchestrateur — là où personne ne lit les
+    journaux. Même défaut que l'`ENTRYPOINT`, un cran plus loin.
+    """
+    appels = _EXEC.findall(MANIFESTE.read_text(encoding="utf-8"))
+    assert appels, f"{MANIFESTE.name} : aucune commande lancee par `exec`"
+    connues = set(_commandes()) | set(INTERPRETEURS)
+    inconnues = sorted(set(appels) - connues)
+    assert inconnues == [], (
+        f"{MANIFESTE.name} lance {inconnues}, qui n'est ni une commande declaree ni un interpreteur"
     )
 
 
@@ -244,7 +290,7 @@ def test_toute_image_de_deploiement_nomme_la_revision_qui_la_construite():
     porte sur **toutes** les images de `deploy/`, parce qu'en couvrir une
     seule des deux est l'ecart que ce depot a deja laisse passer une fois.
     """
-    images = [p for p in _fichiers_de_deploiement() if p.name.startswith("Dockerfile")]
+    images = _images()
     assert images, "aucune image de deploiement : le controle passerait a vide"
     for image in images:
         texte = image.read_text(encoding="utf-8")

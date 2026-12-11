@@ -97,6 +97,18 @@ COPY deploy/verifier.py /opt/verifier.py
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin x10
 USER 10001
 
+# **L'IMAGE DECLARE CE QU'ELLE DOIT POUVOIR IMPORTER**, et `deploy/verifier.py`
+# importe cette liste-la sans en ecrire aucune. Les deux recettes du depot
+# n'installent pas la meme pile : une liste tenue dans la sonde serait fausse
+# pour l'une des deux, et la sonde rendrait tout-vert sur une image amputee.
+#
+# Ce que chaque nom couvre ici : `eccodes` et `cfgrib` le decodage GRIB2,
+# `pystac_client` et `rasterio` les trois sources d'imagerie de l'extra
+# `stac`, `boto3` le journal sur magasin d'objets de l'extra `s3` -- sans
+# lui, un `X10_JOURNAL` en `s3://` ne fait refuser le depart que dans le
+# cluster.
+ENV X10_IMAGE_MODULES="eccodes,cfgrib,pystac_client,rasterio,boto3"
+
 # **L'IMAGE NOMME LA REVISION QUI L'A CONSTRUITE.** Sans cela, un fichier
 # produit ne dit pas quel artefact l'a produit : l'empreinte de registre
 # n'est pas lisible depuis le conteneur, et l'objet de l'orchestrateur qui
