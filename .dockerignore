@@ -33,9 +33,28 @@ CLAUDE.local.md
 docs-local/
 .claude/
 
+# Un fichier d'identifiants, a quelque profondeur qu'il soit depose.
+#
+# **Seconde ligne, et elle est necessaire a ce rang** : ce qui decide est la
+# liste des `COPY`, et elle admet les arbres `packages/` et `services/`. Un
+# `.env` non versionne pose par un contributeur dans un membre entrerait
+# donc dans une couche PUBLIQUE, qu'une suppression ne retire pas. Ajoute le
+# 11/12/2026, et c'est la meme surface que `test_surface_identifiants.py`
+# tient du cote du code.
+**/.env
+**/.env.*
+**/.netrc
+**/.cdsapirc
+**/*.pem
+
 # Sans objet dans une image.
 docs/
 probes/
 workspace-tests/
 dist/
+
+# **Le seul `README.md` de la racine**, et non tous : en syntaxe
+# `.dockerignore`, `*` ne traverse pas `/`. Les `README.md` des membres
+# entrent, et ils le doivent -- chaque `pyproject.toml` declare
+# `readme = "README.md"`, donc la construction echouerait sans eux.
 *.md

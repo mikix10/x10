@@ -53,6 +53,15 @@ résolution, que nous ne coupons pas. `requests`, tiré par `pystac-client`,
 consulte `~/.netrc` de lui-même, et `x10_storage.s3` dit déjà la même chose
 de `boto3`.
 
+> **Révision du 11/12/2026, et ce qu'elle retire.** Ce paragraphe disait
+> jusqu'ici : « **X10 ne lit jamais un fichier d'identifiants** […] il lit
+> l'environnement, et rien d'autre. » C'était vrai de notre code et faux du
+> processus : `.netrc` y était nommément cité, alors que `requests` le
+> consulte sur le chemin STAC, qui est un chemin de source. Ce qui est
+> tenu par un contrôle — `workspace-tests/test_surface_identifiants.py` —
+> est l'énoncé en gras ci-dessus, et sa portée est celle des modules que X10
+> livre ou exécute.
+
 ### Sur une plateforme qui fournit un coffre par utilisateur
 
 **Déposez-y vos propres identifiants, un par chemin**, sous

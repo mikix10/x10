@@ -2,7 +2,7 @@
 # Tenu a la main. La table docs/conformite.md en est ENGENDREE par
 #   X10_CONFORMITE_UPDATE=1 uv run pytest workspace-tests/test_conformite.py
 # Modele : Invariant et Verdict de docs/standards-et-outillage.yaml (EARL).
-revision: 2026-12-11.2
+revision: 2026-12-11.3
 model: 'docs/standards-et-outillage.yaml: Invariant (earl:TestCriterion) and Verdict (earl:Assertion)'
 promises:
 - identifier: PRO-001
@@ -1013,7 +1013,7 @@ promises:
 - identifier: PRO-210
   stage: registry
   family: no_silent_loss
-  statement: "Les recettes d'image et le manifeste qui les lance s'accordent : même utilisateur sans privilège, même image de base, même version d'`uv`."
+  statement: "Les deux recettes d'image partent de la même base et du même `uv`, et le manifeste fait tourner l'utilisateur sans privilège que les recettes créent."
   sources: *id001
   scope: functional
   mode: automatic
@@ -1033,7 +1033,7 @@ promises:
 - identifier: PRO-212
   stage: registry
   family: no_guessing
-  statement: "Aucun module de X10 n'analyse un fichier d'identifiants — ni `.env`, ni `.netrc`, ni `.cdsapirc` : l'identifiant entre par l'environnement, et par là seulement."
+  statement: "Aucun module livré ou exécuté de X10 — les `src/` des membres, les sondes, et `deploy/`, qui part dans l'image — ne nomme ni n'analyse un fichier d'identifiants : ni `.env`, ni `.netrc`, ni `.cdsapirc`, et pas davantage l'analyseur que la bibliothèque standard en fournit."
   sources: *id001
   scope: security
   mode: automatic

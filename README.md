@@ -118,11 +118,24 @@ sa cause, et une sortie sans droits n'est pas exposée : voir
 **Le dépôt construit ses propres images de conteneur** : une pour la
 collecte, une pour le serveur OGC API. Les deux recettes, le manifeste de
 tâche ponctuelle qui lance la collecte et la sonde embarquée vivent dans
-[`deploy/`](deploy/). L'image de base y est épinglée par empreinte, et
-chaque image nomme la révision qui l'a construite — que la sortie reporte,
-de sorte qu'un fichier produit désigne l'artefact qui l'a produit. **Écart,
-au 11/12/2026** : cette construction est à déclenchement manuel, et n'entre
-dans aucune vérification obligatoire.
+[`deploy/`](deploy/). L'image de base y est épinglée par empreinte, chaque
+recette déclare les modules que son image doit pouvoir importer, et chaque
+image nomme la révision qui l'a construite — que la sortie reporte, de sorte
+qu'un fichier produit désigne l'artefact qui l'a produit.
+
+**Trois écarts, au 11/12/2026**, et ils portent sur ce que le paragraphe
+ci-dessus laisserait croire :
+
+- cette construction est à **déclenchement manuel**, et n'entre dans aucune
+  vérification obligatoire ;
+- l'image de collecte installe **cinq des six sources** : le domaine pilote
+  n'y démarre pas, et il lève à l'exécution, pas à `--help` ;
+- l'empreinte que le manifeste épingle **précède** la recette qui nomme la
+  révision, donc l'image qu'il lance ne la porte pas, et la sonde embarquée
+  n'y est que dans l'image de collecte ;
+- la chaîne qui mène la révision jusqu'au fichier est tenue pièce par pièce
+  et **nulle part de bout en bout** : rien n'écrit un fichier pour y relire
+  l'attribut, et la [table de conformité](docs/conformite.md) le dit.
 
 **Chaque sortie porte son producteur et sa licence**, identiques d'un canal à
 l'autre, et un **verdict** qui distingue ce qui a été perdu — que la sortie

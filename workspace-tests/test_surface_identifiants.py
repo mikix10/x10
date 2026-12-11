@@ -4,7 +4,7 @@
 de X10 n'analyse un fichier d'identifiants. Ni `.env`, ni `.netrc`, ni
 `.cdsapirc` : le client lit l'environnement, et c'est par là que tout
 identifiant entre dans notre code. » L'énoncé est vrai, mesuré le 11/12/2026
-sur les 71 modules balayés ici. Il ne tenait que par discipline.
+sur les 72 modules balayés ici. Il ne tenait que par discipline.
 
 C'est l'énoncé le plus structurant du dépôt — c'est lui qui dit *où poser un
 identifiant* —, et il était celui que rien ne contrôlait. Un `import netrc`,
@@ -44,7 +44,13 @@ FICHIERS_D_IDENTIFIANTS = ("env", "netrc", "cdsapirc")
 
 #: Un de ces noms, en fichier caché, et non en fin d'un identifiant plus
 #: long : sans la garde finale, `os.environ` se lirait comme `.env`.
-NOM_DE_FICHIER = re.compile(rf"\.(?:{'|'.join(FICHIERS_D_IDENTIFIANTS)})(?![A-Za-z0-9_])")
+#:
+#: **Insensible à la casse depuis le 11/12/2026** : un système de fichiers
+#: Windows ouvre `.ENV` comme `.env`, donc un motif sensible à la casse
+#: échouait ouvert.
+NOM_DE_FICHIER = re.compile(
+    rf"\.(?:{'|'.join(FICHIERS_D_IDENTIFIANTS)})(?![A-Za-z0-9_])", re.IGNORECASE
+)
 
 #: Le module de la bibliothèque standard qui analyse un `.netrc`. L'importer
 #: suffit à ouvrir le chemin que l'énoncé dit fermé, sans qu'aucun nom de
@@ -53,12 +59,26 @@ MODULE_PROSCRIT = "netrc"
 
 
 def _sources() -> list[Path]:
-    """Nos modules : les `src/` des membres, et le catalogue de sondes."""
+    """Nos modules : les `src/` des membres, le catalogue de sondes, `deploy/`.
+
+    **`deploy/` est entré le 11/12/2026, et il manquait.** `verifier.py` est
+    **expédié dans l'image publique** et s'exécute dans le cluster : y
+    ajouter `netrc.netrc()` pour atteindre un producteur authentifié aurait
+    laissé ce contrôle vert, la promesse `passed`, et l'affirmation publique
+    fausse. Un module livré est dans la surface qu'on tient, qu'il vive sous
+    `src/` ou non.
+
+    **Ce qui reste dehors, et pourquoi** : `examples/` et `workspace-tests/`
+    ne sont ni livrés ni exécutés en production, et ce fichier-ci y nommerait
+    sa propre règle. La promesse `PRO-212` dit donc cette portée, au lieu de
+    laisser croire qu'elle couvre le dépôt entier.
+    """
     trouves: list[Path] = []
     for famille in ("packages", "services"):
         for membre in sorted((RACINE / famille).glob("*")):
             trouves += sorted((membre / "src").rglob("*.py"))
     trouves += sorted((RACINE / "probes").glob("*.py"))
+    trouves += sorted((RACINE / "deploy").rglob("*.py"))
     return trouves
 
 
@@ -109,6 +129,30 @@ def test_aucun_module_ne_nomme_un_fichier_d_identifiants():
     )
 
 
+def _atteint_le_module_proscrit(noeud: ast.AST) -> bool:
+    """Les trois chemins par lesquels `netrc` entre dans un module.
+
+    Les deux premiers sont les formes d'import que l'on écrit ; **le
+    troisième a été ajouté le 11/12/2026** : un import par son nom n'est ni
+    un `Import` ni un `ImportFrom`, et la chaîne `netrc` ne porte pas de
+    point initial, donc le contrôle de nom de fichier ne la voit pas non
+    plus. Il passait entre les deux.
+    """
+    if isinstance(noeud, ast.Import):
+        return any(alias.name.split(".")[0] == MODULE_PROSCRIT for alias in noeud.names)
+    if isinstance(noeud, ast.ImportFrom):
+        return bool(noeud.module) and noeud.module.split(".")[0] == MODULE_PROSCRIT
+    return (
+        isinstance(noeud, ast.Call)
+        and isinstance(noeud.func, ast.Attribute)
+        and noeud.func.attr == "import_module"
+        and bool(noeud.args)
+        and isinstance(premier := noeud.args[0], ast.Constant)
+        and isinstance(premier.value, str)
+        and premier.value.split(".")[0] == MODULE_PROSCRIT
+    )
+
+
 def test_aucun_module_n_importe_l_analyseur_de_netrc():
     """Le chemin qui n'écrit aucun nom de fichier.
 
@@ -116,21 +160,10 @@ def test_aucun_module_n_importe_l_analyseur_de_netrc():
     part : le contrôle précédent ne le verrait pas, et c'est tout l'objet de
     celui-ci.
     """
-    fautifs: list[str] = []
-    for chemin in _sources():
-        arbre = ast.parse(chemin.read_text(encoding="utf-8"))
-        nom = chemin.relative_to(RACINE).as_posix()
-        for noeud in ast.walk(arbre):
-            if isinstance(noeud, ast.Import):
-                fautifs += [
-                    f"{nom}:{noeud.lineno}"
-                    for alias in noeud.names
-                    if alias.name.split(".")[0] == MODULE_PROSCRIT
-                ]
-            elif (
-                isinstance(noeud, ast.ImportFrom)
-                and noeud.module
-                and noeud.module.split(".")[0] == MODULE_PROSCRIT
-            ):
-                fautifs.append(f"{nom}:{noeud.lineno}")
+    fautifs = [
+        f"{chemin.relative_to(RACINE).as_posix()}:{noeud.lineno}"
+        for chemin in _sources()
+        for noeud in ast.walk(ast.parse(chemin.read_text(encoding="utf-8")))
+        if _atteint_le_module_proscrit(noeud)
+    ]
     assert fautifs == [], f"`{MODULE_PROSCRIT}` est importe par : {fautifs}"

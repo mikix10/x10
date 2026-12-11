@@ -116,8 +116,11 @@ jobs:
               echo "ETIQUETTE=api-${{ github.sha }}" >> "$GITHUB_ENV"
               ;;
             *)
-              # Une cible inconnue laisserait `DOCKERFILE` vide, et chaque
-              # garde suivante echouerait loin de sa cause.
+              # Une cible inconnue laisserait `DOCKERFILE` vide. L'etape
+              # suivante le dirait deja ; ce qu'on gagne ici est de nommer
+              # LA CIBLE plutot qu'un fichier absent. `cible` etant un
+              # `choice`, cette branche ne sert qu'au jour ou `options`
+              # gagne une valeur que ce `case` ignore.
               echo "::error::cible inconnue : ${{ inputs.cible }}"
               exit 1
               ;;
@@ -155,7 +158,7 @@ jobs:
         # apparait a la construction.
         run: docker run --rm "$IMAGE:$ETIQUETTE" run --help
 
-      - name: Verifier que le domaine pilote est joignable depuis l'image
+      - name: Verifier que la selection du domaine pilote s'exprime dans l'image
         if: inputs.cible == 'collecte'
         # L'IFS est le domaine pilote, et l'image n'installe PAS l'extra
         # `ecmwf` -- le client officiel n'y est pas. Ce controle mesure donc
@@ -300,7 +303,7 @@ jobs:
           # C'est l'EMPREINTE qui se reprend dans un manifeste, jamais
           # l'etiquette : une etiquette se reecrit, une empreinte non.
           #
-          # ET C'EST CELLE DU REGISTRE VISE, filtree sur son prefixe --
+          # ET C'EST CELLE DU REGISTRE VISE, ancree sur son debut --
           # `-F`, parce que le nom du registre porte un point, et qu'un
           # point d'expression reguliere accepte n'importe quel caractere. La
           # premiere entree de `RepoDigests` ne l'est pas : mesure du
@@ -308,7 +311,7 @@ jobs:
           # `@sha256:...`, un depot qui n'existe nulle part. Une reference
           # fausse recopiee dans un manifeste echouerait au tirage, loin
           # d'ici.
-          EMPREINTE=$(docker image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$CIBLE" | grep -F "$REGISTRE/$PAQUET@" | head -1)
+          EMPREINTE=$(docker image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$CIBLE" | awk -v prefixe="$REGISTRE/$PAQUET@" 'index($0, prefixe) == 1' | head -1)
           test -n "$EMPREINTE" || {
             echo "::error::aucune empreinte pour $REGISTRE/$PAQUET"
             exit 1

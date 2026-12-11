@@ -107,12 +107,20 @@ def _runtime_checks() -> list[Check]:
         return checks
 
     for nom in modules:
+        # **Le detail est DANS la protection, et c'est un correctif du
+        # 11/12/2026.** `_detail` appelle `codes_definition_path()` pour
+        # `eccodes` : une bibliotheque C presente mais au chemin de
+        # definitions casse faisait sortir ce script par une trace au lieu de
+        # rendre sa table de verdicts. Le code de sortie restait 1, donc
+        # l'orchestrateur voyait l'echec -- mais le diagnostic, qui est la
+        # raison d'etre du script, disparaissait.
         try:
             module = importlib.import_module(nom)
+            detail = _detail(nom, module)
         except Exception as exc:
             checks.append(Check(nom, False, f"{type(exc).__name__}: {exc}"))
         else:
-            checks.append(Check(nom, True, _detail(nom, module)))
+            checks.append(Check(nom, True, detail))
 
     return checks
 
