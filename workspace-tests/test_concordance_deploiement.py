@@ -24,6 +24,7 @@ les fichiers et les analyse, donc il tourne sans installation.
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
@@ -43,8 +44,12 @@ _UV = re.compile(r"\buv==(\S+)")
 #: lit : voir `deploy/verifier.py`.
 _MODULES = re.compile(r'^ENV X10_IMAGE_MODULES="([^"]*)"\s*$', re.MULTILINE)
 
-#: Une instruction `COPY`, dépouillée de ses options.
-_COPY = re.compile(r"^COPY\s+(.*)$", re.MULTILINE)
+#: Une instruction `COPY`, dépouillée de ses options. **Insensible à la
+#: casse, et c'est un correctif du 11/12/2026** : Docker accepte `copy`, donc
+#: un motif ancré sur `^COPY` échouait **ouvert** — une ligne en minuscules
+#: devenait invisible au contrôle au lieu de le faire rougir. Les motifs
+#: voisins échouent fermé ; celui-ci ne le faisait pas.
+_COPY = re.compile(r"^COPY\s+(.*)$", re.MULTILINE | re.IGNORECASE)
 
 #: **Ce qui a le droit d'entrer dans une image, et rien d'autre.**
 #:
@@ -177,3 +182,134 @@ def test_aucune_recette_ne_copie_autre_chose_que_ce_qui_est_admis():
             f"{nom} copie {hors} dans une image publique. Relire ce que ces chemins "
             "exposent avant de les ajouter a SOURCES_ADMISES."
         )
+
+
+#: La ligne qui installe, et ce qu'elle installe : le membre, et ses extras.
+_UV_SYNC = re.compile(r"^RUN uv sync .*$", re.MULTILINE)
+_PACKAGE = re.compile(r"--package\s+(\S+)")
+_EXTRA = re.compile(r"--extra\s+(\S+)")
+
+#: Le nom d'une dépendance, dépouillé de ses extras, de sa version et de son
+#: marqueur : `eccodeslib>=2.49; sys_platform != 'win32'` donne `eccodeslib`.
+_NOM_DE_DISTRIBUTION = re.compile(r"^\s*([A-Za-z0-9._-]+)")
+_EXTRAS_DEMANDES = re.compile(r"\[([^\]]*)\]")
+
+#: **Ce qu'il faut importer pour prouver qu'une distribution est là.**
+#:
+#: Tenue à la main, et c'est délibéré : dériver le nom d'un module de celui
+#: de sa distribution serait deviner à la place du producteur — `pystac-client`
+#: donne `pystac_client`, mais `eccodeslib` ne donne rien du tout. Une
+#: distribution absente de cette table **fait échouer** le contrôle : une
+#: dépendance nouvelle force donc une décision, au lieu de passer en silence.
+#:
+#: `None` veut dire « rien à importer », et la raison est écrite à côté.
+DISTRIBUTION_VERS_MODULE: dict[str, str | None] = {
+    "boto3": "boto3",
+    "cfgrib": "cfgrib",
+    "eccodes": "eccodes",
+    # Roue qui ne fournit que la bibliothèque C : `eccodes` la charge, elle
+    # n'expose aucun module Python à importer.
+    "eccodeslib": None,
+    "fsspec": "fsspec",
+    "netCDF4": "netCDF4",
+    "pygeoapi": "pygeoapi",
+    "pystac-client": "pystac_client",
+    "rasterio": "rasterio",
+    "tinydb": "tinydb",
+    "xarray": "xarray",
+}
+
+
+def _membres() -> dict[str, dict]:
+    """Les `pyproject.toml` du workspace, indexés par nom de distribution."""
+    trouves: dict[str, dict] = {}
+    for famille in ("packages", "services"):
+        for fichier in sorted((RACINE / famille).glob("*/pyproject.toml")):
+            contenu = tomllib.loads(fichier.read_text(encoding="utf-8"))
+            trouves[contenu["project"]["name"]] = contenu
+    return trouves
+
+
+def _distributions(membre: str, extras: list[str]) -> set[str]:
+    """Les distributions tierces qu'installent ces extras de ce membre.
+
+    Un extra d'un membre peut en viser un autre — `x10-client[grib]` vise
+    `x10-connectors[grib]` —, donc la résolution descend tant qu'elle reste
+    dans le workspace. Ce qui en sort est une distribution tierce.
+    """
+    membres = _membres()
+    trouvees: set[str] = set()
+    a_voir = [(membre, extra) for extra in extras]
+    vus: set[tuple[str, str]] = set()
+    while a_voir:
+        courant = a_voir.pop()
+        if courant in vus:
+            continue
+        vus.add(courant)
+        nom, extra = courant
+        declarees = membres[nom]["project"].get("optional-dependencies", {}).get(extra, [])
+        for brute in declarees:
+            correspondance = _NOM_DE_DISTRIBUTION.match(brute)
+            assert correspondance, f"dependance illisible : {brute}"
+            cible = correspondance.group(1)
+            if cible in membres:
+                demandes = _EXTRAS_DEMANDES.search(brute)
+                for suivant in demandes.group(1).split(",") if demandes else []:
+                    a_voir.append((cible, suivant.strip()))
+            else:
+                trouvees.add(cible)
+    return trouvees
+
+
+def _installe_par(texte: str) -> tuple[str, list[str]]:
+    """Le membre et les extras que la ligne `uv sync` de cette recette pose."""
+    ligne = _UV_SYNC.search(texte)
+    assert ligne, "aucune ligne `uv sync` dans la recette"
+    membre = _PACKAGE.search(ligne.group(0))
+    assert membre, "la ligne `uv sync` ne nomme pas de membre"
+    return membre.group(1), _EXTRA.findall(ligne.group(0))
+
+
+def test_chaque_distribution_installee_est_connue_de_la_table():
+    """Une dépendance nouvelle force une décision, elle ne passe pas en silence.
+
+    C'est ce qui ferme la classe. Sans ce test, la table ci-dessus se
+    désynchroniserait des extras sans que rien ne le dise, et le contrôle
+    suivant resterait vert en ne contrôlant plus rien.
+    """
+    inconnues: dict[str, set[str]] = {}
+    for chemin, texte in _textes().items():
+        membre, extras = _installe_par(texte)
+        manquantes = _distributions(membre, extras) - set(DISTRIBUTION_VERS_MODULE)
+        if manquantes:
+            inconnues[chemin] = manquantes
+    assert not inconnues, (
+        "distributions installees et absentes de DISTRIBUTION_VERS_MODULE : "
+        f"{inconnues}. Ajouter chacune, avec son module ou `None` et sa raison."
+    )
+
+
+def test_chaque_recette_declare_ce_que_ses_extras_installent():
+    """La declaration suit ce que la recette installe, et rien ne l'en dispense.
+
+    **Le defaut que ce test ferme a ete mesure le 11/12/2026** : la recette
+    de collecte installait `xarray` et `netCDF4` par les extras `grib` et
+    `stac` et ne les declarait pas. Or `grib2.py` et `netcdf_cf.py` ne les
+    importent que dans le chemin d'ecriture : la garde d'import passait, la
+    sonde passait, et la collecte levait dans le cluster. C'est exactement
+    le mode de panne que la declaration existe pour fermer.
+    """
+    manques: dict[str, list[str]] = {}
+    for chemin, texte in _textes().items():
+        declares = _MODULES.search(texte)
+        assert declares, f"{chemin} ne declare aucun module"
+        poses = {nom.strip() for nom in declares.group(1).split(",") if nom.strip()}
+        membre, extras = _installe_par(texte)
+        attendus = {
+            module
+            for distribution in _distributions(membre, extras)
+            if (module := DISTRIBUTION_VERS_MODULE.get(distribution)) is not None
+        }
+        if absents := sorted(attendus - poses):
+            manques[chemin] = absents
+    assert not manques, f"installes et non declares : {manques}"

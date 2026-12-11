@@ -44,11 +44,23 @@ USER 10001
 # declaration.
 #
 # `x10_api.app` tire `cog`, `collection`, `coverage_query` et
-# `pygeoapi_config` ; les cinq autres noms sont les roues de l'extra `serve`
-# qu'aucun de ces modules n'importe a son chargement. `rasterio` charge
+# `pygeoapi_config`, et `x10_api.provider` est le notre que pygeoapi
+# instancie PAR SON NOM. Des roues, cinq viennent de l'extra `serve` --
+# `pygeoapi`, `xarray`, `netCDF4`, `fsspec`, `rasterio`, plus `tinydb` --,
+# et `uvicorn` est une dependance DE BASE de `x10-api`, donc presente avec
+# ou sans l'extra : il est declare parce qu'une roue cassee se voit ici, pas
+# parce que l'extra l'apporte. Aucun de ces modules ne s'importe au
+# chargement des notres. `rasterio` charge
 # `libexpat` dynamiquement, donc l'importer couvre AUSSI la bibliotheque
 # systeme installee ci-dessus.
-ENV X10_IMAGE_MODULES="x10_api.app,pygeoapi,uvicorn,netCDF4,tinydb,rasterio"
+#
+# REVISION DU 11/12/2026 : `xarray` et `fsspec` MANQUAIENT, et la redaction
+# precedente disait « les cinq autres noms sont les roues de l'extra
+# `serve` » alors que `serve` en porte six. `x10_api.provider` est le seul
+# module qui importe `xarray` a son chargement, et pygeoapi l'instancie PAR
+# SON NOM au service d'une couverture : sans ces deux noms, l'image passait
+# la garde et tombait a la premiere requete de couverture.
+ENV X10_IMAGE_MODULES="x10_api.app,x10_api.provider,pygeoapi,uvicorn,xarray,netCDF4,fsspec,tinydb,rasterio"
 
 # **L'IMAGE NOMME LA REVISION QUI L'A CONSTRUITE.** Sans cela, un fichier
 # produit ne dit pas quel artefact l'a produit : l'empreinte de registre
