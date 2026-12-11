@@ -3,7 +3,7 @@
 <!-- Engendrée depuis docs/conformite/promesses.yaml par
      workspace-tests/test_conformite.py. Ne pas éditer à la main. -->
 
-Révision des promesses : **2026-12-11.1**. **89 promesses**, dont **7 non tenues** (`untested`) : énoncées, et qu'aucun test ne vérifie encore. Les montrer est l'objet de cette table.
+Révision des promesses : **2026-12-11.2**. **90 promesses**, dont **8 non tenues** (`untested`) : énoncées, et qu'aucun test ne vérifie encore. Les montrer est l'objet de cette table.
 
 Une promesse est un `Invariant` (`earl:TestCriterion`) de [standards-et-outillage.yaml](standards-et-outillage.yaml). Le mode dit comment elle est vérifiée, le résultat ce que la vérification rend : `passed` quand un test la tient et que la suite est verte, `untested` quand rien ne la tient.
 
@@ -20,6 +20,7 @@ Une promesse est un `Invariant` (`earl:TestCriterion`) de [standards-et-outillag
 | PRO-134 | exposure | Coverages (brouillon 1.0.0rc4) : une valeur temporelle unique réduit la dimension. | api | Écart : X10 rend un axe `t` à une seule valeur ; pygeoapi 0.24 découpe toujours par intervalle. |
 | PRO-135 | exposure | EDR `datetime` admet les listes d'instants (EDR 1.2, A.47). | api | Écart : refusées en 400 nommé ; pygeoapi 0.24 ne déclare que la classe `core` d'EDR 1.0. |
 | PRO-136 | exposure | EDR `position` hors de la grille ne rend pas la valeur d'un nœud lointain. | api | Écart : le nœud le plus proche est rendu en 200 ; la tolérance au bord de grille n'est pas fixée. |
+| PRO-214 | normalisation | Un fichier produit nomme l'artefact qui l'a produit : la révision de l'image qui l'a écrit figure dans `history`, et aucune n'est inventée quand l'exécution n'en porte pas. | all | Le mécanisme est tenu pièce par pièce — `_outillage` rend la révision qu'on lui transmet et n'en invente aucune, chaque recette la déclare, la construction la passe — mais **rien n'écrit un fichier pour y relire l'attribut**. La propriété de bout en bout reste donc non tenue, et la montrer est préférable à la taire. |
 
 ## catalogue
 
@@ -82,6 +83,7 @@ Une promesse est un `Invariant` (`earl:TestCriterion`) de [standards-et-outillag
 | PRO-033 | Une grandeur sans nom standard est exposée quand même, sans nom inventé. | on ne devine pas à la place du producteur | all | automatic | `passed` | `test_une_grandeur_sans_nom_standard_reste_exposee`, `test_un_compte_non_declare_sort_sans_nom_standard` |
 | PRO-034 | Tout nom CF commité est dimensionnellement cohérent avec son unité. | ce qui sort est exploitable | all | automatic | `passed` | `test_chaque_couple_nom_unite_est_dimensionnellement_coherent` |
 | PRO-104 | Le créateur écrit est le producteur, le concédant sort en contributeur ; une attribution imposée sort complète, son gabarit d'origine lisible à côté, ou l'écriture est refusée. | on ne devine pas à la place du producteur | all | automatic | `passed` | `test_le_createur_est_le_producteur_et_le_concedant_un_contributeur`, `test_des_droits_sans_producteur_ne_s_ecrivent_pas`, `test_l_annee_de_l_attribution_est_celle_de_l_acquisition_et_le_gabarit_reste`, `test_sans_instant_d_acquisition_l_attribution_a_trou_est_refusee`, `test_l_annee_de_l_attribution_suit_l_instant_utc_a_la_borne_du_fuseau`, `test_le_producteur_du_catalogue_est_celui_des_droits` |
+| PRO-214 | Un fichier produit nomme l'artefact qui l'a produit : la révision de l'image qui l'a écrit figure dans `history`, et aucune n'est inventée quand l'exécution n'en porte pas. | on ne devine pas à la place du producteur | all | — | `untested` | — |
 
 ## contract
 

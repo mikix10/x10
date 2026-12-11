@@ -2,7 +2,7 @@
 # Tenu a la main. La table docs/conformite.md en est ENGENDREE par
 #   X10_CONFORMITE_UPDATE=1 uv run pytest workspace-tests/test_conformite.py
 # Modele : Invariant et Verdict de docs/standards-et-outillage.yaml (EARL).
-revision: 2026-12-11.1
+revision: 2026-12-11.2
 model: 'docs/standards-et-outillage.yaml: Invariant (earl:TestCriterion) and Verdict (earl:Assertion)'
 promises:
 - identifier: PRO-001
@@ -1051,3 +1051,14 @@ promises:
   - workspace-tests/test_concordance_deploiement.py::test_chaque_recette_declare_ce_que_son_image_doit_importer
   - workspace-tests/test_points_d_entree.py::test_le_point_d_entree_de_chaque_image_nomme_une_commande_du_depot
   - workspace-tests/test_points_d_entree.py::test_l_enveloppe_du_manifeste_appelle_une_commande_du_depot
+- identifier: PRO-214
+  stage: normalisation
+  family: no_guessing
+  statement: "Un fichier produit nomme l'artefact qui l'a produit : la révision de l'image qui l'a écrit figure dans `history`, et aucune n'est inventée quand l'exécution n'en porte pas."
+  sources: *id001
+  scope: functional
+  note: "Le mécanisme est tenu pièce par pièce — `_outillage` rend la révision
+    qu'on lui transmet et n'en invente aucune, chaque recette la déclare, la
+    construction la passe — mais **rien n'écrit un fichier pour y relire
+    l'attribut**. La propriété de bout en bout reste donc non tenue, et la
+    montrer est préférable à la taire."
