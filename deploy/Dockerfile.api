@@ -39,6 +39,17 @@ RUN apt-get update \
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin x10
 USER 10001
 
+# **L'IMAGE DECLARE CE QU'ELLE DOIT POUVOIR IMPORTER.** Meme mecanisme que
+# dans `deploy/Dockerfile`, valeurs differentes : c'est tout l'objet de la
+# declaration.
+#
+# `x10_api.app` tire `cog`, `collection`, `coverage_query` et
+# `pygeoapi_config` ; les cinq autres noms sont les roues de l'extra `serve`
+# qu'aucun de ces modules n'importe a son chargement. `rasterio` charge
+# `libexpat` dynamiquement, donc l'importer couvre AUSSI la bibliotheque
+# systeme installee ci-dessus.
+ENV X10_IMAGE_MODULES="x10_api.app,pygeoapi,uvicorn,netCDF4,tinydb,rasterio"
+
 # **L'IMAGE NOMME LA REVISION QUI L'A CONSTRUITE.** Sans cela, un fichier
 # produit ne dit pas quel artefact l'a produit : l'empreinte de registre
 # n'est pas lisible depuis le conteneur, et l'objet de l'orchestrateur qui
