@@ -2,7 +2,7 @@
 # Tenu a la main. La table docs/conformite.md en est ENGENDREE par
 #   X10_CONFORMITE_UPDATE=1 uv run pytest workspace-tests/test_conformite.py
 # Modele : Invariant et Verdict de docs/standards-et-outillage.yaml (EARL).
-revision: 2026-12-07.7
+revision: 2026-12-11.1
 model: 'docs/standards-et-outillage.yaml: Invariant (earl:TestCriterion) and Verdict (earl:Assertion)'
 promises:
 - identifier: PRO-001
@@ -1010,3 +1010,44 @@ promises:
   enforced_by:
   - workspace-tests/test_divergences.py::test_les_vocabulaires_dits_earl_ne_prennent_que_des_valeurs_earl
   - workspace-tests/test_divergences.py::test_le_schema_rattache_mode_et_resultat_au_bon_vocabulaire_earl
+- identifier: PRO-210
+  stage: registry
+  family: no_silent_loss
+  statement: "Les recettes d'image et le manifeste qui les lance s'accordent : même utilisateur sans privilège, même image de base, même version d'`uv`."
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - workspace-tests/test_concordance_deploiement.py::test_chaque_recette_fait_tourner_l_utilisateur_qu_elle_cree
+  - workspace-tests/test_concordance_deploiement.py::test_le_manifeste_lance_l_utilisateur_que_les_recettes_creent
+  - workspace-tests/test_concordance_deploiement.py::test_les_deux_images_partent_de_la_meme_base_et_du_meme_uv
+- identifier: PRO-211
+  stage: registry
+  family: no_silent_loss
+  statement: "Ce qui entre dans une image publique est une liste nommée ; un chemin de plus se relit avant d'être copié."
+  sources: *id001
+  scope: security
+  mode: automatic
+  enforced_by:
+  - workspace-tests/test_concordance_deploiement.py::test_aucune_recette_ne_copie_autre_chose_que_ce_qui_est_admis
+- identifier: PRO-212
+  stage: registry
+  family: no_guessing
+  statement: "Aucun module de X10 n'analyse un fichier d'identifiants — ni `.env`, ni `.netrc`, ni `.cdsapirc` : l'identifiant entre par l'environnement, et par là seulement."
+  sources: *id001
+  scope: security
+  mode: automatic
+  enforced_by:
+  - workspace-tests/test_surface_identifiants.py::test_aucun_module_ne_nomme_un_fichier_d_identifiants
+  - workspace-tests/test_surface_identifiants.py::test_aucun_module_n_importe_l_analyseur_de_netrc
+- identifier: PRO-213
+  stage: registry
+  family: no_silent_loss
+  statement: "Chaque recette d'image déclare les modules que son image doit pouvoir importer, et tout point d'entrée nommé par une recette ou par le manifeste est une commande déclarée."
+  sources: *id001
+  scope: functional
+  mode: automatic
+  enforced_by:
+  - workspace-tests/test_concordance_deploiement.py::test_chaque_recette_declare_ce_que_son_image_doit_importer
+  - workspace-tests/test_points_d_entree.py::test_le_point_d_entree_de_chaque_image_nomme_une_commande_du_depot
+  - workspace-tests/test_points_d_entree.py::test_l_enveloppe_du_manifeste_appelle_une_commande_du_depot
