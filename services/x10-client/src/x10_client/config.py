@@ -65,6 +65,16 @@ class Settings:
     #: qui en a un : ne pas en imposer un ici évite d'en avoir deux.
     max_bytes: int | None = None
 
+    #: **La révision de l'artefact qui exécute**, posée à la construction de
+    #: l'image et reportée dans `history`. Vide hors conteneur, et c'est
+    #: voulu : une révision inventée désignerait un artefact qui n'a pas écrit
+    #: le fichier.
+    #:
+    #: **Le client la résout, le connecteur la reçoit.** Un paquet qui lirait
+    #: l'environnement détiendrait un secret, ce qu'un contrôle transverse
+    #: refuse — et il a refusé celui-ci le 10/12/2026.
+    image_revision: str = ""
+
     #: La table de plausibilité : bornes et relations que l'application tient
     #: pour vraisemblables. `None` prend celle que livre le client. **Le paquet
     #: fournit le mécanisme, l'application fournit les valeurs** : remplacer la
@@ -177,6 +187,7 @@ class Settings:
             state=state,
             journal=journal,
             max_bytes=max_bytes,
+            image_revision=env.get("X10_IMAGE_REVISION", "").strip(),
             plausibility_table=table,
             publish=publish,
             retention=retention,

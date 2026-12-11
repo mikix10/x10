@@ -919,7 +919,7 @@ def output_tables_revision() -> str:
     return table_fingerprint(sys.modules[__name__], exempt=UNFINGERPRINTED)
 
 
-def _outillage() -> str:
+def _outillage(image_revision: str | None = None) -> str:
     """Les versions qui décident de ce que le fichier dira.
 
     L'empreinte de nos tables répond à la question que deux fichiers
@@ -930,6 +930,23 @@ def _outillage() -> str:
         f"x10 cf tables {cf_tables_revision()}",
         f"x10 output tables {output_tables_revision()}",
     ]
+    # **L'ARTEFACT QUI A ECRIT, quand il se nomme.** Une image de conteneur
+    # porte son code ET ses tables sous une seule empreinte ; mais une
+    # empreinte de registre n'est pas lisible depuis le conteneur --
+    # l'API descendante de l'orchestrateur ne l'expose pas, mesure du
+    # 10/12/2026 : « field label not supported ». La construction y inscrit
+    # donc la revision, et le fichier la reporte.
+    #
+    # **Le paquet RECOIT, il ne lit pas.** Un connecteur qui lirait
+    # l'environnement detiendrait un secret, ce que « X10 ne porte aucun
+    # secret » interdit, et ce qu'un controle transverse refuse. C'est le
+    # client qui resout `X10_IMAGE_REVISION` et la transmet.
+    #
+    # **Rien n'est ecrit sans elle**, et c'est voulu : inventer une revision
+    # serait pire que n'en donner aucune -- elle designerait un artefact qui
+    # n'a pas ecrit ce fichier. Meme regime que la licence sans lignage.
+    if image_revision and image_revision.strip():
+        pieces.append(f"x10 image {image_revision.strip()}")
     # La pile GRIB est un extra : une sortie écrite sans elle reste traçable
     # par l'empreinte de nos tables, qui ne dépend d'aucune dépendance.
     with contextlib.suppress(Exception):  # pragma: no cover - extra absent
@@ -1005,6 +1022,7 @@ def global_attributes(
     references: str | None = None,
     source_format: str = "GRIB2",
     exclusions: Sequence[Exclusion] = (),
+    image_revision: str | None = None,
 ) -> dict[str, str]:
     """Attributs globaux à poser : les six de CF, plus les droits.
 
@@ -1043,7 +1061,7 @@ def global_attributes(
     # même granule à six mois d'écart peuvent porter deux `standard_name`
     # différents — c'est arrivé le 22/10/2026 — et le lecteur doit pouvoir
     # dire lequel de nous ou du producteur a bougé.
-    acquisitions.append(f"{_maintenant()} : normalised by {AGENT} ({_outillage()})")
+    acquisitions.append(f"{_maintenant()} : normalised by {AGENT} ({_outillage(image_revision)})")
     par_regle: dict[str, list[str]] = {}
     for exclusion in exclusions:
         par_regle.setdefault(str(exclusion.rule), []).append(exclusion.name)
@@ -1180,6 +1198,7 @@ def write_netcdf(
     compress: int = COMPRESSION,
     source_format: str = "GRIB2",
     exclusions: Sequence[Exclusion] = (),
+    image_revision: str | None = None,
 ) -> Path:
     """Écrit un jeu décodé en NetCDF, avec ses attributs CF et sa licence.
 
@@ -1213,6 +1232,7 @@ def write_netcdf(
             references=references,
             source_format=source_format,
             exclusions=exclusions,
+            image_revision=image_revision,
         ),
     }
     methodes = cell_methods(prepare)

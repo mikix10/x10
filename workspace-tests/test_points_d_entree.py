@@ -233,3 +233,36 @@ def test_le_chemin_reconcilie_ne_contient_que_des_manifestes():
 def test_le_chemin_reconcilie_porte_au_moins_un_manifeste():
     """Un chemin vide se reconcilie sans rien faire, et passe au vert."""
     assert [p for p in MANIFESTES.rglob("*") if p.is_file()] != []
+
+
+def test_toute_image_de_deploiement_nomme_la_revision_qui_la_construite():
+    """**Une image qui ne se nomme pas rend un fichier inattribuable.**
+
+    L'empreinte de registre ne se lit pas depuis le conteneur : l'API
+    descendante de l'orchestrateur la refuse, mesure du 10/12/2026. C'est
+    donc la construction qui doit inscrire la revision -- et ce controle
+    porte sur **toutes** les images de `deploy/`, parce qu'en couvrir une
+    seule des deux est l'ecart que ce depot a deja laisse passer une fois.
+    """
+    images = [p for p in _fichiers_de_deploiement() if p.name.startswith("Dockerfile")]
+    assert images, "aucune image de deploiement : le controle passerait a vide"
+    for image in images:
+        texte = image.read_text(encoding="utf-8")
+        nom = image.relative_to(RACINE)
+        assert "ARG X10_IMAGE_REVISION" in texte, f"{nom} ne declare pas l argument"
+        assert "ENV X10_IMAGE_REVISION" in texte, f"{nom} ne l expose pas au conteneur"
+        assert "org.opencontainers.image.revision" in texte, f"{nom} ne porte pas l etiquette OCI"
+
+
+def test_la_construction_passe_la_revision_a_chaque_image():
+    """L argument declare ne sert a rien si la construction ne le renseigne pas.
+
+    C est le defaut symetrique du precedent, et il est silencieux : une image
+    construite sans `--build-arg` porte une revision **vide**, donc ne se
+    nomme pas, et aucune etape ne s en plaint.
+    """
+    workflow = (RACINE / ".github" / "workflows" / "image.yml").read_text(encoding="utf-8")
+    constructions = [ligne for ligne in workflow.splitlines() if "docker build" in ligne]
+    assert constructions, "aucune construction trouvee : le controle passerait a vide"
+    for ligne in constructions:
+        assert "--build-arg X10_IMAGE_REVISION=" in ligne, ligne.strip()

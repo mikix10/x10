@@ -462,6 +462,7 @@ class Session:
                     strict_units=options.strict_units,
                     compress=options.compress,
                     exclusions=exclusions[index],
+                    image_revision=self.settings.image_revision,
                 )
                 outputs.append(ecrit)
                 # L'empreinte se prend **ici**, sur le fichier publié, et non
