@@ -1,9 +1,16 @@
-# Contexte de construction de l'image -- voir `deploy/Dockerfile`.
+# Contexte de construction des images -- voir `deploy/Dockerfile*`.
 #
 # L'image publiee est PUBLIQUE, donc chacune de ses couches est inspectable
-# par quiconque. Ce fichier n'est donc pas une optimisation de taille : il
-# decide de ce qui devient lisible par tous. Une couche supprimee reste dans
-# l'image ; ce qui n'entre pas dans le contexte n'y entre jamais.
+# par quiconque. Une couche supprimee reste dans l'image ; ce qui n'entre pas
+# dans le contexte n'y entre jamais.
+#
+# REVISION DU 11/12/2026 -- CE FICHIER NE DECIDE PAS, IL COUVRE. Le texte
+# precedent disait qu'il « decide de ce qui devient lisible par tous ».
+# Aucune des deux recettes ne fait `COPY . .` : elles nomment leurs chemins,
+# et ce sont ces chemins-la qui decident. La liste est tenue par
+# `workspace-tests/test_concordance_deploiement.py`. Ce fichier reste une
+# SECONDE LIGNE -- il reduit ce que le demon recoit, et rattrape un `COPY`
+# de repertoire qui ratisserait trop large.
 
 # Historique et metadonnees de depot.
 .git/
@@ -26,9 +33,28 @@ CLAUDE.local.md
 docs-local/
 .claude/
 
+# Un fichier d'identifiants, a quelque profondeur qu'il soit depose.
+#
+# **Seconde ligne, et elle est necessaire a ce rang** : ce qui decide est la
+# liste des `COPY`, et elle admet les arbres `packages/` et `services/`. Un
+# `.env` non versionne pose par un contributeur dans un membre entrerait
+# donc dans une couche PUBLIQUE, qu'une suppression ne retire pas. Ajoute le
+# 11/12/2026, et c'est la meme surface que `test_surface_identifiants.py`
+# tient du cote du code.
+**/.env
+**/.env.*
+**/.netrc
+**/.cdsapirc
+**/*.pem
+
 # Sans objet dans une image.
 docs/
 probes/
 workspace-tests/
 dist/
+
+# **Le seul `README.md` de la racine**, et non tous : en syntaxe
+# `.dockerignore`, `*` ne traverse pas `/`. Les `README.md` des membres
+# entrent, et ils le doivent -- chaque `pyproject.toml` declare
+# `readme = "README.md"`, donc la construction echouerait sans eux.
 *.md

@@ -1,9 +1,13 @@
-# Image de verification du deploiement X10 -- etape du conteneur dedie.
+# Image de collecte X10, et sonde de son propre deploiement.
 #
-# Elle ne collecte rien. Elle prouve trois choses dans un orchestrateur :
-# qu'une image a nous demarre, que la pile GRIB s'y importe avec les memes
-# tables que l'integration continue, et que le sortant atteint les
-# producteurs que les connecteurs declarent.
+# ELLE COLLECTE : c'est elle que `deploy/k8s/job.yaml` epingle et lance.
+# L'en-tete precedent disait « elle ne collecte rien » -- vrai jusqu'au
+# 30/11/2026, date que le paragraphe suivant porte.
+#
+# Elle prouve en outre trois choses dans un orchestrateur : qu'une image a
+# nous demarre, que la pile GRIB s'y importe avec les memes tables que
+# l'integration continue, et que le sortant atteint les producteurs que
+# les connecteurs declarent.
 #
 # Elle porte aussi le point d'entree de collecte depuis le 30/11/2026 :
 # `x10-client` declare `[project.scripts]`, et c'est cette commande qui est
@@ -92,6 +96,29 @@ COPY deploy/verifier.py /opt/verifier.py
 # quel par `runAsUser` dans le manifeste : les deux doivent concorder.
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin x10
 USER 10001
+
+# **L'IMAGE DECLARE CE QU'ELLE DOIT POUVOIR IMPORTER**, et `deploy/verifier.py`
+# importe cette liste-la sans en ecrire aucune. Les deux recettes du depot
+# n'installent pas la meme pile : une liste tenue dans la sonde serait fausse
+# pour l'une des deux, et la sonde rendrait tout-vert sur une image amputee.
+#
+# Ce que chaque nom couvre ici : `eccodes` et `cfgrib` le decodage GRIB2,
+# `xarray` et `netCDF4` le chemin decodage-ecriture, `pystac_client` et
+# `rasterio` les trois sources d'imagerie de l'extra `stac`, `boto3` le
+# journal sur magasin d'objets de l'extra `s3` -- sans lui, un `X10_JOURNAL`
+# en `s3://` ne fait refuser le depart que dans le cluster.
+#
+# REVISION DU 11/12/2026 : `xarray` et `netCDF4` MANQUAIENT, et c'etait le
+# defaut meme que cette declaration ferme. Les deux sont des entrees
+# EXPLICITES des extras `grib` et `stac` -- ni `cfgrib` ni `rasterio` ne les
+# tirent --, et `grib2.py` comme `netcdf_cf.py` ne les importent que dans le
+# chemin d'ecriture, jamais au chargement. Sans eux, la garde d'import
+# passait, la sonde passait, et la collecte levait dans le cluster.
+#
+# C'est desormais tenu : `test_concordance_deploiement` resout les extras
+# que la ligne `uv sync` ci-dessus installe et exige que chacune de leurs
+# distributions soit declaree ici, ou nommement dispensee.
+ENV X10_IMAGE_MODULES="eccodes,cfgrib,xarray,netCDF4,pystac_client,rasterio,boto3"
 
 # **L'IMAGE NOMME LA REVISION QUI L'A CONSTRUITE.** Sans cela, un fichier
 # produit ne dit pas quel artefact l'a produit : l'empreinte de registre

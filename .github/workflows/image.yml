@@ -59,6 +59,17 @@ jobs:
   construire:
     name: Construire l'image
     runs-on: ubuntu-latest
+    env:
+      # LE NOM LOCAL EST CELUI DU PAQUET, et c'est l'ETIQUETTE qui distingue
+      # les deux images -- ici comme au registre. Revision du 11/12/2026 : il
+      # valait `x10-verifier`, qui n'en designait qu'une, et la plus ancienne
+      # des deux.
+      #
+      # AU TRAVAIL, ET NON A CHAQUE ETAPE. Revision du 11/12/2026 : la meme
+      # valeur etait recopiee a la main dans huit `env:` d'etape. C'est la
+      # quatrieme occurrence de cette asymetrie dans ces fichiers, et la
+      # reponse est la meme partout : une valeur unique se declare une fois.
+      IMAGE: x10
     permissions:
       contents: read
       # Le SEUL droit ajoute par la publication. Il reste porte par le
@@ -88,20 +99,30 @@ jobs:
         # un nom de paquet neuf a ete mesure comme refuse -- couches
         # montees, version refusee, paquet orphelin. Une etiquette, elle,
         # n'en cree aucun.
+        #
+        # CE QUE CHAQUE IMAGE DOIT POUVOIR IMPORTER N'EST PLUS ECRIT ICI.
+        # Revision du 11/12/2026 : ce `case` portait la liste des modules de
+        # chaque cible, recopiee a la main a cote de celle que la recette
+        # installe. C'est l'image qui la declare, dans `X10_IMAGE_MODULES`,
+        # et la garde comme la sonde embarquee lisent la meme.
         run: |
           case "${{ inputs.cible }}" in
             collecte)
               echo "DOCKERFILE=deploy/Dockerfile" >> "$GITHUB_ENV"
               echo "ETIQUETTE=${{ github.sha }}" >> "$GITHUB_ENV"
-              echo "MODULES=pystac_client, rasterio" >> "$GITHUB_ENV"
               ;;
             api)
               echo "DOCKERFILE=deploy/Dockerfile.api" >> "$GITHUB_ENV"
               echo "ETIQUETTE=api-${{ github.sha }}" >> "$GITHUB_ENV"
-              # `serve` apporte `rasterio`, PAS `pystac_client` : le
-              # controle dit ce que CETTE image doit porter, pas ce que
-              # l'autre porte.
-              echo "MODULES=rasterio" >> "$GITHUB_ENV"
+              ;;
+            *)
+              # Une cible inconnue laisserait `DOCKERFILE` vide. L'etape
+              # suivante le dirait deja ; ce qu'on gagne ici est de nommer
+              # LA CIBLE plutot qu'un fichier absent. `cible` etant un
+              # `choice`, cette branche ne sert qu'au jour ou `options`
+              # gagne une valeur que ce `case` ignore.
+              echo "::error::cible inconnue : ${{ inputs.cible }}"
+              exit 1
               ;;
           esac
 
@@ -126,8 +147,6 @@ jobs:
             || { echo "::error::l'image de base doit etre epinglee par empreinte"; exit 1; }
 
       - name: Construire
-        env:
-          IMAGE: x10-verifier
         run: docker build -f "$DOCKERFILE" --build-arg X10_IMAGE_REVISION="${{ github.sha }}" -t "$IMAGE:$ETIQUETTE" .
 
       - name: Verifier que le point d'entree de collecte se resout
@@ -137,11 +156,9 @@ jobs:
         # sur rien s'installe sans bruit -- l'erreur n'apparait qu'a
         # l'appel, donc dans l'orchestrateur, donc trop tard. Ici elle
         # apparait a la construction.
-        env:
-          IMAGE: x10-verifier
         run: docker run --rm "$IMAGE:$ETIQUETTE" run --help
 
-      - name: Verifier que le domaine pilote est joignable depuis l'image
+      - name: Verifier que la selection du domaine pilote s'exprime dans l'image
         if: inputs.cible == 'collecte'
         # L'IFS est le domaine pilote, et l'image n'installe PAS l'extra
         # `ecmwf` -- le client officiel n'y est pas. Ce controle mesure donc
@@ -149,32 +166,64 @@ jobs:
         # s'exprime dans l'image livree, et qu'exprimer une selection ne
         # reclame pas le client officiel. Un import deplace en tete de module
         # casserait ici, pas chez l'exploitant.
-        env:
-          IMAGE: x10-verifier
         run: docker run --rm "$IMAGE:$ETIQUETTE" run ecmwf-ifs-opendata --help
 
       - name: Verifier que le point d'entree de service se resout
         # Meme garde que pour la collecte, sur l'autre point d'entree : une
         # cible de `[project.scripts]` qui ne pointe sur rien s'installe
         # sans bruit, et l'erreur n'apparait qu'a l'appel.
+        #
+        # CE QU'ELLE NE PROUVE PAS, revision du 11/12/2026 : rien de la pile
+        # installee. `argparse` rend 0 AVANT les imports du service, donc
+        # une image sans `pygeoapi` passerait ici. Elle a tenu lieu de garde
+        # d'image une journee durant ; c'est l'etape suivante qui tient ce
+        # role, et elle importe pour de bon.
         if: inputs.cible == 'api'
-        env:
-          IMAGE: x10-verifier
         run: docker run --rm "$IMAGE:$ETIQUETTE" serve --help
 
-      - name: Verifier que la pile d'imagerie s'importe
-        # DEUXIEME OCCURRENCE DU MEME ECART, donc un controle. Le
-        # 10/12/2026 l'image a manque `libexpat1`, puis l'extra `stac` --
-        # deux fois une piece absente du chemin d'imagerie, et deux fois le
-        # defaut n'est apparu qu'a l'execution, dans le cluster.
+      - name: Verifier que l'image importe ce qu'elle declare
+        # LA GARDE D'IMAGE, ET ELLE VAUT POUR LES DEUX CIBLES. Le 10/12/2026
+        # l'image a manque `libexpat1`, puis l'extra `stac` -- deux fois une
+        # piece absente du chemin d'imagerie, et deux fois le defaut n'est
+        # apparu qu'a l'execution, dans le cluster.
         #
-        # `--help` ne l'attrape pas, et c'est tout l'interet : une
-        # selection s'exprime sans que la roue soit la. Seul un import le
-        # dit. `rasterio` charge `libexpat` dynamiquement, donc cette
-        # ligne couvre AUSSI la bibliotheque systeme.
-        env:
-          IMAGE: x10-verifier
-        run: docker run --rm --entrypoint python "$IMAGE:$ETIQUETTE" -c "import $MODULES; print('rasterio', rasterio.__version__)"
+        # LA LISTE N'EST PAS ECRITE ICI : l'image declare dans
+        # `X10_IMAGE_MODULES` ce qu'elle doit pouvoir importer, et cette
+        # etape importe cette liste-la. Une liste tenue dans le travail
+        # divergerait de celle que la recette installe, et c'est exactement
+        # la divergence que ces gardes existent pour attraper. La sonde
+        # embarquee lit la meme declaration.
+        #
+        # `--help` ne l'attrape pas, et c'est tout l'interet : une selection
+        # s'exprime sans que la roue soit la. Seul un import le dit, et
+        # `rasterio` chargeant `libexpat` dynamiquement, l'import couvre
+        # AUSSI la bibliotheque systeme.
+        run: |
+          docker run --rm --entrypoint python "$IMAGE:$ETIQUETTE" -c '
+          import importlib, os, sys
+
+          noms = [n.strip() for n in os.environ.get("X10_IMAGE_MODULES", "").split(",") if n.strip()]
+          if not noms:
+              sys.exit("X10_IMAGE_MODULES absent de l image : elle ne declare rien a importer.")
+          for nom in noms:
+              print("ok", nom, getattr(importlib.import_module(nom), "__version__", ""))
+          '
+
+      - name: Relever la version de libexpat1 resolue a la construction
+        # ON NE L'EPINGLE PAS, ON LA RELEVE. La bibliotheque vient d'un
+        # index roulant : l'epingler coute de l'entretien a chaque montee de
+        # la distribution, la relever n'en coute aucun. Ce qui manquait
+        # n'etait pas le verrou mais la TRACE -- deux images du meme commit
+        # peuvent en porter deux versions, et rien ne le disait.
+        run: |
+          VERSION=$(docker run --rm --entrypoint dpkg-query "$IMAGE:$ETIQUETTE" -W -f='${Version}' libexpat1)
+          MESSAGE="libexpat1 : $VERSION"
+          echo "$MESSAGE"
+          {
+            echo "### Bibliotheque systeme resolue"
+            echo ''
+            echo "$MESSAGE"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verifier que l'image repond hors ligne
         if: inputs.cible == 'collecte'
@@ -185,8 +234,6 @@ jobs:
         # `--entrypoint` est OBLIGATOIRE depuis que le point d'entree par
         # defaut est la commande de collecte : sans lui, cette etape
         # passerait `--skip-network` a `x10`, qui le refuserait.
-        env:
-          IMAGE: x10-verifier
         run: |
           docker run --rm --entrypoint python "$IMAGE:$ETIQUETTE" \
             /opt/verifier.py --skip-network
@@ -197,8 +244,6 @@ jobs:
         # et c'est par la que la mesure revient dans une note. Releve le
         # 30/11/2026 : la taille n'allait qu'au resume, donc nulle part
         # d'exploitable.
-        env:
-          IMAGE: x10-verifier
         run: |
           TAILLE=$(docker image inspect --format='{{.Size}}' "$IMAGE:$ETIQUETTE")
           MESSAGE="Taille : $((TAILLE / 1024 / 1024)) Mio"
@@ -218,7 +263,6 @@ jobs:
         # dans la table des processus du runner.
         if: inputs.publier
         env:
-          IMAGE: x10-verifier
           REGISTRE: ghcr.io
           JETON: ${{ github.token }}
           ACTEUR: ${{ github.actor }}
@@ -231,24 +275,43 @@ jobs:
         run: |
           CIBLE="$REGISTRE/$PAQUET:$ETIQUETTE"
           echo "$JETON" | docker login "$REGISTRE" -u "$ACTEUR" --password-stdin
+          # LA SESSION SE FERME A LA SORTIE, ECHEC COMPRIS. Le runner est
+          # jetable, mais un fichier de configuration qui porte un jeton n'a
+          # aucune raison de survivre a l'etape qui s'en sert : c'est la
+          # seule forme qui tienne encore quand l'etape echoue.
+          #
+          # L'AVERTISSEMENT N'EST PAS DE LA POLITESSE. Mesure du 11/12/2026
+          # sous `bash -e` : une commande qui echoue DANS un piege de sortie
+          # rend l'etape rouge alors que la publication a reussi. La forme
+          # `|| echo` garde le verdict de l'etape et rend la fermeture
+          # manquee visible, au lieu de choisir entre faux rouge et silence.
+          trap 'docker logout "$REGISTRE" > /dev/null || echo "::warning::fermeture de session echouee"' EXIT
           docker tag "$IMAGE:$ETIQUETTE" "$CIBLE"
 
-          # `--debug` N'EST PAS UNE COMMODITE. Mesure du 10/12/2026 : sous
-          # deux noms de paquet, toutes les couches montent puis le
-          # manifeste est refuse par un « denied » nu. Le motif est dans le
-          # CORPS de la reponse, que la sortie normale de `push` avale. Une
-          # revendication de jeton ne le dit pas non plus -- le jeton de ce
-          # registre est opaque, pas un JWT.
-          docker --debug push "$CIBLE"
+          # `--debug` EN SECOND RECOURS, ET SEULEMENT LA. Mesure du
+          # 10/12/2026 : sous deux noms de paquet, toutes les couches
+          # montent puis le manifeste est refuse par un « denied » nu. Le
+          # motif est dans le CORPS de la reponse, que la sortie normale de
+          # `push` avale. Une revendication de jeton ne le dit pas non plus
+          # -- le jeton de ce registre est opaque, pas un JWT.
+          #
+          # Revision du 11/12/2026 : il etait inconditionnel. Le journal
+          # d'un depot public est PERMANENT, et ce que la trace d'echange
+          # porte n'est masque par rien. Le diffuser a chaque publication
+          # reussie n'achete aucun diagnostic.
+          docker push "$CIBLE" || docker --debug push "$CIBLE"
           # C'est l'EMPREINTE qui se reprend dans un manifeste, jamais
           # l'etiquette : une etiquette se reecrit, une empreinte non.
           #
-          # ET C'EST CELLE DU REGISTRE VISE, filtree sur son prefixe. La
+          # ET C'EST CELLE DU REGISTRE VISE, ancree sur son debut --
+          # `-F`, parce que le nom du registre porte un point, et qu'un
+          # point d'expression reguliere accepte n'importe quel caractere. La
           # premiere entree de `RepoDigests` ne l'est pas : mesure du
-          # 10/12/2026, elle a rendu `x10-verifier@sha256:...`, un depot
-          # qui n'existe nulle part. Une reference fausse recopiee dans un
-          # manifeste echouerait au tirage, loin d'ici.
-          EMPREINTE=$(docker image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$CIBLE" | grep "^$REGISTRE/$PAQUET@" | head -1)
+          # 10/12/2026, elle a rendu le nom de construction local suivi de
+          # `@sha256:...`, un depot qui n'existe nulle part. Une reference
+          # fausse recopiee dans un manifeste echouerait au tirage, loin
+          # d'ici.
+          EMPREINTE=$(docker image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$CIBLE" | awk -v prefixe="$REGISTRE/$PAQUET@" 'index($0, prefixe) == 1' | head -1)
           test -n "$EMPREINTE" || {
             echo "::error::aucune empreinte pour $REGISTRE/$PAQUET"
             exit 1

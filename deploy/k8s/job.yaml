@@ -28,6 +28,21 @@ spec:
   # L'objet s'efface une heure apres sa fin, pour qu'un rejeu ne bute pas
   # sur le precedent et qu'aucun debris ne subsiste.
   ttlSecondsAfterFinished: 3600
+  # UN BLOCAGE N'EST PAS UN ECHEC, et rien ne le couvrait. `backoffLimit`
+  # tranche le rejeu, `ttlSecondsAfterFinished` ne court qu'APRES la fin :
+  # une execution qui ne finit jamais tient sa demande de 1 Gi sans rendre
+  # de verdict. « Un echec est un verdict » ne dit rien d'une tache qui
+  # n'echoue pas.
+  #
+  # LA BORNE EST MESUREE, pas choisie ronde. Le 10/12/2026, la collecte par
+  # defaut a pris 28 s pour 56,4 Mio, et le tirage puis le demarrage 12 s :
+  # une execution nominale tient en 40 s. Une demi-heure laisse donc 45 fois
+  # une quarantaine de fois le temps nominal -- de quoi absorber une
+  # selection bien plus large que `SP1 00H06H` et un producteur lent --, et
+  # borne le cas bloque a une demi-heure au lieu de l'infini.
+  #
+  # Le delai court depuis le depart du Job, tirage de l'image compris.
+  activeDeadlineSeconds: 1800
   template:
     spec:
       restartPolicy: Never
@@ -62,6 +77,20 @@ spec:
           # controle d'import tient les deux en integration continue, pour
           # que le prochain manque apparaisse a la construction et non
           # dans le cluster.
+          #
+          # REVISION DU 11/12/2026 : LES DEUX ENONCES CI-DESSUS SONT FAUX,
+          # et ils etaient publics.
+          #
+          # CINQ SOURCES SUR SIX. `deploy/Dockerfile` installe `grib`, `s3`
+          # et `stac` -- PAS `ecmwf`. Le domaine pilote ne demarre donc pas
+          # ici : `ecmwf_ifs.py` ne reclame le client officiel qu'au
+          # premier acces reseau, donc apres que la selection s'est
+          # exprimee et que `--help` a rendu 0, et il leve dans le cluster.
+          #
+          # ET LE CONTROLE D'IMPORT NE S'EXECUTE PAS TOUT SEUL :
+          # `.github/workflows/image.yml` n'a que `workflow_dispatch` pour
+          # declencheur, et il se lance une fois par valeur de `cible`. Un
+          # controle qui se lit, presente comme un controle qui s'execute.
           #
           # Cout : 204 Mio, contre 165 sans l'imagerie.
           image: ghcr.io/mikix10/x10@sha256:a2a1d39ee206f2af640652a6c52c09b13b9bea22856f17a14d7c821c800a27e6

@@ -8,6 +8,11 @@ exploitable la ou elle tourne ».
 sorte que ce script ne puisse pas deriver de ce que le code fait reellement
 -- une URL recopiee de memoire est la faute que ce depot a deja payee.
 
+**Les modules non plus.** L'image declare ce qu'elle doit pouvoir importer
+dans `X10_IMAGE_MODULES`, et cette sonde importe cette liste-la. Une sonde
+qui porterait la sienne serait fausse pour l'une des deux images du depot,
+qui n'installent pas la meme pile.
+
 Code de sortie : 0 si tout passe, 1 sinon. C'est ce code qui constitue le
 verdict quand le script tourne comme tache d'un orchestrateur.
 """
@@ -15,9 +20,12 @@ verdict quand le script tourne comme tache d'un orchestrateur.
 from __future__ import annotations
 
 import argparse
+import importlib
+import os
 import platform
 import sys
 import time
+import types
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -25,6 +33,20 @@ from dataclasses import dataclass
 #: Delai maximal d'une sonde reseau, en secondes. Court : on mesure
 #: l'atteignabilite, pas le debit.
 TIMEOUT_S = 15
+
+#: Variable d'environnement ou L'IMAGE declare les modules qu'elle doit
+#: pouvoir importer, separes par des virgules.
+#:
+#: **Aucun nom de module n'est ecrit ici, et c'est le fond du sujet.** Les
+#: deux recettes de `deploy/` n'installent pas la meme pile -- la collecte a
+#: `grib`, `s3` et `stac`, le service a `serve` --, donc une liste tenue dans
+#: cette sonde serait fausse pour l'une des deux. La sonde fournit le
+#: mecanisme, la recette fournit les valeurs.
+#:
+#: Relevee le 11/12/2026 : la sonde ne controlait qu'`eccodes` et `cfgrib`,
+#: donc elle rendait tout-vert sur une image sans pile d'imagerie, alors que
+#: c'est elle qu'on interroge pour savoir si l'image est saine.
+MODULES_VAR = "X10_IMAGE_MODULES"
 
 
 @dataclass(frozen=True)
@@ -41,27 +63,64 @@ class Check:
     duration_ms: float | None = None
 
 
+def declared_modules(raw: str | None) -> list[str]:
+    """Les modules declares par l'image, dans l'ordre ou elle les ecrit."""
+    return [nom for nom in (part.strip() for part in (raw or "").split(",")) if nom]
+
+
+def _detail(name: str, module: types.ModuleType) -> str:
+    """Ce qu'on imprime d'un module importe : sa version, ou son fichier.
+
+    `eccodes` est nomme a part, et pour une raison mesurable : son chemin de
+    DEFINITIONS decide des tables de decodage. Deux images de meme version
+    et de chemins differents ne lisent pas la donnee de la meme facon, ce
+    qui est exactement ce que cette verification existe pour dire.
+    """
+    version = str(getattr(module, "__version__", "") or "")
+    if name == "eccodes":
+        chemin = module.codes_definition_path()  # type: ignore[attr-defined]
+        return f"{version} / {chemin}" if version else str(chemin)
+    return version or str(getattr(module, "__file__", "") or "importe")
+
+
 def _runtime_checks() -> list[Check]:
-    """Ce que l'image porte : interpreteur, systeme, pile de decodage."""
+    """Ce que l'image porte : interpreteur, puis ce qu'ELLE declare porter.
+
+    Une image qui ne declare rien ne rend pas un verdict vide : elle rend un
+    ECHEC nomme. Entre deux defauts, le plus cher est celui qui ne se voit
+    pas -- et une sonde silencieuse sur une image amputee est precisement
+    celui-la.
+    """
     checks = [
         Check("python", True, f"{platform.python_version()} / {platform.machine()}"),
     ]
 
-    try:
-        import eccodes
-
+    modules = declared_modules(os.environ.get(MODULES_VAR))
+    if not modules:
         checks.append(
-            Check("eccodes", True, str(eccodes.codes_definition_path())),
+            Check(
+                MODULES_VAR,
+                False,
+                "absent ou vide : l'image ne declare aucun module a importer",
+            )
         )
-    except Exception as exc:
-        checks.append(Check("eccodes", False, f"{type(exc).__name__}: {exc}"))
+        return checks
 
-    try:
-        import cfgrib
-
-        checks.append(Check("cfgrib", True, cfgrib.__version__))
-    except Exception as exc:
-        checks.append(Check("cfgrib", False, f"{type(exc).__name__}: {exc}"))
+    for nom in modules:
+        # **Le detail est DANS la protection, et c'est un correctif du
+        # 11/12/2026.** `_detail` appelle `codes_definition_path()` pour
+        # `eccodes` : une bibliotheque C presente mais au chemin de
+        # definitions casse faisait sortir ce script par une trace au lieu de
+        # rendre sa table de verdicts. Le code de sortie restait 1, donc
+        # l'orchestrateur voyait l'echec -- mais le diagnostic, qui est la
+        # raison d'etre du script, disparaissait.
+        try:
+            module = importlib.import_module(nom)
+            detail = _detail(nom, module)
+        except Exception as exc:
+            checks.append(Check(nom, False, f"{type(exc).__name__}: {exc}"))
+        else:
+            checks.append(Check(nom, True, detail))
 
     return checks
 

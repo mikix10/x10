@@ -3,7 +3,7 @@
 <!-- Engendrée depuis docs/conformite/promesses.yaml par
      workspace-tests/test_conformite.py. Ne pas éditer à la main. -->
 
-Révision des promesses : **2026-12-07.7**. **85 promesses**, dont **7 non tenues** (`untested`) : énoncées, et qu'aucun test ne vérifie encore. Les montrer est l'objet de cette table.
+Révision des promesses : **2026-12-11.3**. **90 promesses**, dont **8 non tenues** (`untested`) : énoncées, et qu'aucun test ne vérifie encore. Les montrer est l'objet de cette table.
 
 Une promesse est un `Invariant` (`earl:TestCriterion`) de [standards-et-outillage.yaml](standards-et-outillage.yaml). Le mode dit comment elle est vérifiée, le résultat ce que la vérification rend : `passed` quand un test la tient et que la suite est verte, `untested` quand rien ne la tient.
 
@@ -20,6 +20,7 @@ Une promesse est un `Invariant` (`earl:TestCriterion`) de [standards-et-outillag
 | PRO-134 | exposure | Coverages (brouillon 1.0.0rc4) : une valeur temporelle unique réduit la dimension. | api | Écart : X10 rend un axe `t` à une seule valeur ; pygeoapi 0.24 découpe toujours par intervalle. |
 | PRO-135 | exposure | EDR `datetime` admet les listes d'instants (EDR 1.2, A.47). | api | Écart : refusées en 400 nommé ; pygeoapi 0.24 ne déclare que la classe `core` d'EDR 1.0. |
 | PRO-136 | exposure | EDR `position` hors de la grille ne rend pas la valeur d'un nœud lointain. | api | Écart : le nœud le plus proche est rendu en 200 ; la tolérance au bord de grille n'est pas fixée. |
+| PRO-214 | normalisation | Un fichier produit nomme l'artefact qui l'a produit : la révision de l'image qui l'a écrit figure dans `history`, et aucune n'est inventée quand l'exécution n'en porte pas. | all | Le mécanisme est tenu pièce par pièce — `_outillage` rend la révision qu'on lui transmet et n'en invente aucune, chaque recette la déclare, la construction la passe — mais **rien n'écrit un fichier pour y relire l'attribut**. La propriété de bout en bout reste donc non tenue, et la montrer est préférable à la taire. |
 
 ## catalogue
 
@@ -82,6 +83,7 @@ Une promesse est un `Invariant` (`earl:TestCriterion`) de [standards-et-outillag
 | PRO-033 | Une grandeur sans nom standard est exposée quand même, sans nom inventé. | on ne devine pas à la place du producteur | all | automatic | `passed` | `test_une_grandeur_sans_nom_standard_reste_exposee`, `test_un_compte_non_declare_sort_sans_nom_standard` |
 | PRO-034 | Tout nom CF commité est dimensionnellement cohérent avec son unité. | ce qui sort est exploitable | all | automatic | `passed` | `test_chaque_couple_nom_unite_est_dimensionnellement_coherent` |
 | PRO-104 | Le créateur écrit est le producteur, le concédant sort en contributeur ; une attribution imposée sort complète, son gabarit d'origine lisible à côté, ou l'écriture est refusée. | on ne devine pas à la place du producteur | all | automatic | `passed` | `test_le_createur_est_le_producteur_et_le_concedant_un_contributeur`, `test_des_droits_sans_producteur_ne_s_ecrivent_pas`, `test_l_annee_de_l_attribution_est_celle_de_l_acquisition_et_le_gabarit_reste`, `test_sans_instant_d_acquisition_l_attribution_a_trou_est_refusee`, `test_l_annee_de_l_attribution_suit_l_instant_utc_a_la_borne_du_fuseau`, `test_le_producteur_du_catalogue_est_celui_des_droits` |
+| PRO-214 | Un fichier produit nomme l'artefact qui l'a produit : la révision de l'image qui l'a écrit figure dans `history`, et aucune n'est inventée quand l'exécution n'en porte pas. | on ne devine pas à la place du producteur | all | — | `untested` | — |
 
 ## contract
 
@@ -155,3 +157,7 @@ Une promesse est un `Invariant` (`earl:TestCriterion`) de [standards-et-outillag
 | Id | Promesse | Famille | Sources | Mode | Résultat | Tenue par |
 |---|---|---|---|---|---|---|
 | PRO-090 | Tout vocabulaire qui se dit EARL ne prend que des valeurs EARL, mode et résultat séparés. | on ne devine pas à la place du producteur | all | automatic | `passed` | `test_les_vocabulaires_dits_earl_ne_prennent_que_des_valeurs_earl`, `test_le_schema_rattache_mode_et_resultat_au_bon_vocabulaire_earl` |
+| PRO-210 | Les deux recettes d'image partent de la même base et du même `uv`, et le manifeste fait tourner l'utilisateur sans privilège que les recettes créent. | rien ne se perd en silence | all | automatic | `passed` | `test_chaque_recette_fait_tourner_l_utilisateur_qu_elle_cree`, `test_le_manifeste_lance_l_utilisateur_que_les_recettes_creent`, `test_les_deux_images_partent_de_la_meme_base_et_du_meme_uv` |
+| PRO-211 | Ce qui entre dans une image publique est une liste nommée ; un chemin de plus se relit avant d'être copié. | rien ne se perd en silence | all | automatic | `passed` | `test_aucune_recette_ne_copie_autre_chose_que_ce_qui_est_admis` |
+| PRO-212 | Aucun module livré ou exécuté de X10 — les `src/` des membres, les sondes, et `deploy/`, qui part dans l'image — ne nomme ni n'analyse un fichier d'identifiants : ni `.env`, ni `.netrc`, ni `.cdsapirc`, et pas davantage l'analyseur que la bibliothèque standard en fournit. | on ne devine pas à la place du producteur | all | automatic | `passed` | `test_aucun_module_ne_nomme_un_fichier_d_identifiants`, `test_aucun_module_n_importe_l_analyseur_de_netrc` |
+| PRO-213 | Chaque recette d'image déclare les modules que son image doit pouvoir importer, et tout point d'entrée nommé par une recette ou par le manifeste est une commande déclarée. | rien ne se perd en silence | all | automatic | `passed` | `test_chaque_recette_declare_ce_que_son_image_doit_importer`, `test_le_point_d_entree_de_chaque_image_nomme_une_commande_du_depot`, `test_l_enveloppe_du_manifeste_appelle_une_commande_du_depot` |

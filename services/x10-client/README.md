@@ -153,6 +153,12 @@ l'environnement.
 |---|---|
 | `X10_MF_APPLICATION_ID` | identifiant d'application Météo-France |
 | `X10_ECMWF_DATASTORES_TOKEN` | jeton d'accès personnel ECMWF — ouvre CDS, ADS et EWDS |
+| `X10_EARTHDATA_TOKEN` | jeton utilisateur Earthdata — ouvre NASA HLS |
+
+`credentials.ENVIRONMENT` fait foi : c'est lui qu'il faut lire si cette
+table et le code divergent. **Seul `X10_EARTHDATA_TOKEN` est lu par une
+acquisition** — `nasa_hls` est le seul module à déclarer `CREDENTIAL` ; les
+deux autres servent les sondes de `probes/`.
 
 **Une variable par part et par source.** Certains services demandent deux
 valeurs — un `login` et un mot de passe —, et `Credentials` porte donc des
@@ -212,13 +218,19 @@ car une bibliothèque HTTP met volontiers l'adresse complète dans son message
 d'erreur. **C'est le filet, pas la méthode** — un secret ne voyage jamais en
 paramètre d'URL quand un en-tête existe.
 
-### Un identifiant de longue durée, jamais un jeton
+### Le plus durable que la source émette
 
 Le jeton de Météo-France vaut **une heure**. Le poser en variable
 d'environnement condamnerait toute exécution plus longue, et toute exécution
 lancée une heure plus tard. C'est donc l'identifiant de longue durée qui se
 configure ici, et le connecteur — seul à connaître le protocole de sa
 source — qui fait l'échange.
+
+**Toutes les sources n'offrent pas ce choix.** Earthdata n'émet qu'un jeton
+utilisateur : rien de plus durable n'existe derrière lui, et c'est donc lui
+qui se pose ici, avec l'échéance que cela impose à l'exploitant. Elle est
+mesurée et datée dans [examples/README](../../examples/README.md), et
+`Credentials.check_expiry` refuse un jeton périmé avant la première requête.
 
 ## Options de traitement
 

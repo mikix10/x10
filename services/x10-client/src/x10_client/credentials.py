@@ -197,6 +197,14 @@ class Credentials(BaseModel):
     lancée une heure après l'avoir posé. C'est donc au connecteur — seul à
     connaître le protocole de sa source — de faire l'échange.
 
+    **Révision du 11/12/2026 : aucun connecteur ne fait cet échange.** Un
+    seul module déclare un identifiant, `nasa_hls`, et Earthdata n'émet rien
+    de plus durable qu'un jeton utilisateur : il n'y a donc rien à échanger.
+    La règle reste celle à appliquer le jour où une source authentifiée par
+    un identifiant de longue durée entrera — elle énonce une politique, pas
+    un mécanisme en service. Les deux `README` qui renvoient ici le disent
+    déjà ; ce module « fait foi », donc il devait le dire aussi.
+
     **Révisé le 03/12/2026 : la règle visait une durée, pas une forme.** Le
     jeton utilisateur Earthdata vaut **60 jours** et se révoque sans toucher
     au compte : il couvre toute exécution réaliste, et l'échanger contre un

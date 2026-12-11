@@ -37,10 +37,30 @@ aucun, et aucun n'est partageable.
 Les noms de variables font foi dans `x10_client.credentials.ENVIRONMENT` :
 c'est lui qu'il faut lire si cette table et le code divergent.
 
-**X10 ne lit jamais un fichier d'identifiants.** Ni `.env`, ni `.netrc`, ni
-`.cdsapirc` : il lit l'environnement, et rien d'autre. Un identifiant
-posé dans un fichier que X10 analyserait contournerait les garde-fous qui
-refusent justement de lire ces fichiers.
+**Ce que la chaîne lit aujourd'hui, et ce qui ne la traverse pas.** Un
+connecteur reçoit un identifiant quand son module déclare `CREDENTIAL`, et
+`nasa_hls` est le seul à le faire : `X10_EARTHDATA_TOKEN` est donc la seule
+variable de cette table qu'une acquisition lit. Les deux autres servent les
+sondes de [`probes/`](../probes/), qui rejouent les relevés de divergence.
+
+**Aucun fichier de X10 n'analyse un fichier d'identifiants.** Ni `.env`, ni
+`.netrc`, ni `.cdsapirc` : le client lit l'environnement, et c'est par là
+que tout identifiant entre dans notre code.
+
+**L'énoncé porte sur notre code, pas sur le processus**, et la nuance n'est
+pas rhétorique : une bibliothèque tierce garde sa propre chaîne de
+résolution, que nous ne coupons pas. `requests`, tiré par `pystac-client`,
+consulte `~/.netrc` de lui-même, et `x10_storage.s3` dit déjà la même chose
+de `boto3`.
+
+> **Révision du 11/12/2026, et ce qu'elle retire.** Ce paragraphe disait
+> jusqu'ici : « **X10 ne lit jamais un fichier d'identifiants** […] il lit
+> l'environnement, et rien d'autre. » C'était vrai de notre code et faux du
+> processus : `.netrc` y était nommément cité, alors que `requests` le
+> consulte sur le chemin STAC, qui est un chemin de source. Ce qui est
+> tenu par un contrôle — `workspace-tests/test_surface_identifiants.py` —
+> est l'énoncé en gras ci-dessus, et sa portée est celle des modules que X10
+> livre ou exécute.
 
 ### Sur une plateforme qui fournit un coffre par utilisateur
 
