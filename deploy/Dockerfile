@@ -1,9 +1,13 @@
-# Image de verification du deploiement X10 -- etape du conteneur dedie.
+# Image de collecte X10, et sonde de son propre deploiement.
 #
-# Elle ne collecte rien. Elle prouve trois choses dans un orchestrateur :
-# qu'une image a nous demarre, que la pile GRIB s'y importe avec les memes
-# tables que l'integration continue, et que le sortant atteint les
-# producteurs que les connecteurs declarent.
+# ELLE COLLECTE : c'est elle que `deploy/k8s/job.yaml` epingle et lance.
+# L'en-tete precedent disait « elle ne collecte rien » -- vrai jusqu'au
+# 30/11/2026, date que le paragraphe suivant porte.
+#
+# Elle prouve en outre trois choses dans un orchestrateur : qu'une image a
+# nous demarre, que la pile GRIB s'y importe avec les memes tables que
+# l'integration continue, et que le sortant atteint les producteurs que
+# les connecteurs declarent.
 #
 # Elle porte aussi le point d'entree de collecte depuis le 30/11/2026 :
 # `x10-client` declare `[project.scripts]`, et c'est cette commande qui est
