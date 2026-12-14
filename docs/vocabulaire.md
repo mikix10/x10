@@ -9,6 +9,8 @@ Il joue pour X10 le rôle que [GeoDCAT-AP](https://semiceu.github.io/GeoDCAT-AP/
 
 **Révision du 07/12/2026.** Les sections ajoutées depuis portent chacune leur date ; la plus récente est du 07/12/2026.
 
+**Révision du 14/12/2026.** La plus récente est désormais [Hydro-océano](#hydro-océano--verticale-station-série-qualité-statut), du 14/12/2026, avec ses référentiels et une révision de la section « Conformité ».
+
 Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un jeu de données. Celui de la **chaîne de normalisation** — les standards, leurs artefacts, les outils qui les interprètent et nos correspondances — est traité à part, dans [standards-et-outillage.md](standards-et-outillage.md), avec son modèle en [standards-et-outillage.yaml](standards-et-outillage.yaml).
 
 ## Référentiels
@@ -32,6 +34,40 @@ Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un
 Les quatre derniers sont **employés par le modèle de la chaîne de normalisation**, pas par celui du catalogue. Ils ont été retenus le 19/10/2026 ; le raisonnement, y compris les raisons d'**écarter SKOS** pour la couche correspondance, est dans [standards-et-outillage.md](standards-et-outillage.md).
 
 **Révision du 07/12/2026.** « Les quatre derniers » ne désigne plus les mêmes lignes. SKOS, ADMS, SSSOM et EARL ont été retenus le 19/10/2026 pour le modèle de la chaîne ; DQV, ISO 19157 et QARTOD le 04/12/2026, pour la plausibilité — section [Plausibilité et preuves de la chaîne](#plausibilité-et-preuves-de-la-chaîne).
+
+**Ajoutés le 14/12/2026**, pour la section [Hydro-océano](#hydro-océano--verticale-station-série-qualité-statut). Une table à part, pour que « les quatre derniers » ci-dessus garde son sens. Chaque texte est cité dans l'édition lue ; « p. » est la page imprimée, « PDF » le rang de la page dans le fichier quand l'imprimée manque ou est numérotée par partie.
+
+| Sigle | Référentiel, édition | Source |
+|---|---|---|
+| CF 1.13 | NetCDF Climate and Forecast (CF) Metadata Conventions, version 1.13 (17/12/2025) | <https://cfconventions.org/conventions.html> |
+| CF-SN v96 | CF Standard Name Table, version 96 (09/12/2026) | <https://cfconventions.org/standard-names.html> |
+| ACDD 1.3 | Attribute Convention for Data Discovery 1-3, ESIP | <https://wiki.esipfed.org/Attribute_Convention_for_Data_Discovery_1-3> |
+| MG54-3 | COI, Manuals and Guides 54 vol. 3, *Recommendation for a Quality Flag Scheme for the Exchange of Oceanographic and Marine Meteorological Data*, version 1 (mars 2013) | <https://oceanexpert.org/document/10402> |
+| Argo 3.44.0 | Argo User's Manual, version 3.44.0 (10/07/2025) | <https://doi.org/10.13155/29825> |
+| OceanSITES 1.4 | OceanSITES Data Format Reference Manual, version 1.4 (16/07/2020) | <https://www.ocean-ops.org/oceansites/docs/oceansites_data_format_reference_manual.pdf> |
+| NGDAC v4 | IOOS National Glider DAC, NetCDF File Format Version 4 | <https://ioos.github.io/glider-dac/ngdac-netcdf-file-format-version-4.html> |
+| ISO 19111 | Referencing by coordinates ; en vigueur : 19111:2019. **Non lu** (payant) : cité selon TG EL, qui cite 19111:2007 | <https://www.iso.org/standard/74039.html> |
+| ISO 19115-1 | Metadata — Fundamentals ; en vigueur : 19115-1:2014. **Non lu** : cité selon TG HY et TG MD, fondé sur 19115:2003 | <https://www.iso.org/standard/53798.html> |
+| ISO 19156 | Observations, measurements and samples ; en vigueur : 19156:2023. **Non lu** : cité selon TG OF et D2.9, qui citent 19156:2011 | <https://www.iso.org/standard/82463.html> |
+| TG EL | INSPIRE D2.8.II.1, Data Specification on Elevation – Technical Guidelines, v3.3.0 (release 2024.1, 31/01/2024) | <https://inspire-mif.github.io/technical-guidelines/data/el/dataspecification_el.pdf> |
+| TG HY | INSPIRE D2.8.I.8, Data Specification on Hydrography – Technical Guidelines, v3.4.0 (release 2024.1) | <https://inspire-mif.github.io/technical-guidelines/data/hy/dataspecification_hy.pdf> |
+| TG OF | INSPIRE D2.8.III.15, Data Specification on Oceanographic geographical features – Technical Guidelines, v3.0.0 (release 2024.2) | <https://inspire-mif.github.io/technical-guidelines/data/of/dataspecification_of.pdf> |
+| TG EF | INSPIRE D2.8.II/III.7, Data Specification on Environmental Monitoring Facilities – Technical Guidelines, v3.2.0 (release 2024.1) | <https://inspire-mif.github.io/technical-guidelines/data/ef/dataspecification_ef.pdf> |
+| D2.9 | INSPIRE, Guidelines for the use of Observations & Measurements and Sensor Web Enablement-related standards, version 3.0 (16/12/2016) | <https://knowledge-base.inspire.ec.europa.eu/publications/guidelines-use-observations-measurements-and-sensor-web-enablement-related-standards-inspire_en> |
+| TG MD | INSPIRE, Technical Guidance for dataset and service metadata based on ISO/TS 19139:2007, version 2.2.1 (release 2025.1) | <https://inspire-mif.github.io/technical-guidelines/metadata/metadata-iso19139/metadata-iso19139.pdf> |
+| S-100 | OHI, S-100 Universal Hydrographic Data Model, édition 5.2.1 (décembre 2025) | <https://iho.int/uploads/user/pubs/standards/s-100/S-100%20Ed%205.2.1_FINAL.pdf> |
+| S-102 | OHI, S-102 Bathymetric Surface Product Specification, édition 3.0.0 | <https://registry.iho.int/productspec/view.do?idx=215&statusS=5&domainS=ALL&category=product_ID> |
+| S-104 | OHI, S-104 Water Level Information for Surface Navigation, édition 2.0.0 | <https://registry.iho.int/productspec/view.do?idx=209&statusS=5&domainS=ALL&category=product_ID> |
+| S-111 | OHI, S-111 Surface Currents Product Specification, édition 2.0.0 | <https://registry.iho.int/productspec/view.do?idx=210&statusS=5&domainS=ALL&category=product_ID> |
+| WML2-P1 | OGC WaterML 2.0 Part 1 – Timeseries, OGC 10-126r4, version 2.0.1 | <https://www.opengis.net/doc/IS/waterml/2.0.1> |
+| HYF | OGC WaterML 2: Part 3 – Surface Hydrology Features (HY_Features), OGC 14-111r6, version 1.0 | <https://docs.ogc.org/is/14-111r6/14-111r6.pdf> |
+| OAF1 | OGC API – Features – Part 1: Core, OGC 17-069r4, version 1.0.1 | <https://docs.ogc.org/is/17-069r4/17-069r4.html> |
+| EDR 1.1, EDR 1.2 | OGC API – Environmental Data Retrieval, OGC 19-086r6 (1.1) et 19-086r9 (1.2) | <https://docs.ogc.org/is/19-086r6/19-086r6.pdf>, <https://docs.ogc.org/is/19-086r9/19-086r9.pdf> |
+| HYD 2.4 | SANDRE, Dictionnaire de données — Référentiel hydrométrique, version 2.4 | <https://www.sandre.eaufrance.fr/ftp/documents/fr/ddd/hyd/2.4/> |
+| ETH 2.2 | SANDRE, Dictionnaire de données — Référentiel hydrographique, version 2.2 | <https://www.sandre.eaufrance.fr/ftp/documents/fr/ddd/eth/2.2/> |
+| Hub'Eau | API Hydrométrie v2 (OpenAPI 2.0.1) : un service, pas un standard ; champs **tels que servis**, relevés le 11/12/2026 | <https://hubeau.eaufrance.fr/api/v2/hydrometrie/> |
+| STAC-DC | STAC extension `datacube`, v2.3.0 | <https://github.com/stac-extensions/datacube> |
+| STAC-FC | STAC extension `forecast`, v0.2.0 | <https://github.com/stac-extensions/forecast> |
 
 ## Classes
 
@@ -353,6 +389,97 @@ prévoit pour une modification ; la forme structurée est au compte rendu. Le
 rattachement ISO 19157 est lu par la documentation de GeoAPI, le texte ISO
 n'ayant pas été lu.
 
+## Hydro-océano — verticale, station, série, qualité, statut
+
+Ajouté le 14/12/2026. **Correspondances établies par les textes eux-mêmes,
+entre eux** ; chaque cellule a été lue dans l'édition citée — sigles et
+adresses sous [Référentiels](#référentiels). **La colonne X10 est vide :
+aucun terme n'est adopté**, et une colonne absente vaut mieux qu'une colonne
+devinée. ISO n'est pas lu, ses textes étant payants : la colonne ISO dit ce
+qu'en écrit un dérivé libre, et ne vaut que pour l'édition que ce dérivé
+cite. « — » : le texte lu ne porte pas la notion.
+
+| Notion | X10 | CF | ISO 19115 / 19156, par dérivé | INSPIRE | OHI S-100 | WaterML / SANDRE | STAC |
+|---|---|---|---|---|---|---|---|
+| sens de l'axe vertical | | `positive` = `up` / `down`, exigé hors unité de pression, `down` par défaut pour une pression (CF 1.13 §4.3, p. 43) ; ACDD : `geospatial_vertical_positive` (ACDD 1.3, *Recommended*) | — | `ElevationPropertyTypeValue` : *height*, « opposite to the gravity field », ou *depth* (TG EL §5.4.2.1.1, p. 50 ; p. 6) | `verticalCS` : EPSG 6498, profondeur vers le bas, ou 6499, hauteur vers le haut (S-100 Part 10c, Table 10c-6, PDF 547) ; S-102 n'admet que 6498 (S-102 Table 10-2, PDF 35) | — | — : la dimension verticale n'a pas d'attribut de sens (STAC-DC, *Vertical Spatial Dimension Object*) |
+| référence verticale | | `geoid_name` ou `geopotential_datum_name`, attributs de grid mapping, mutuellement exclusifs (CF 1.13 annexe F, Table F.1, p. 177-178) ; `VERTCRS` d'un `crs_wkt` (§5.6.1, exemple 5.12, p. 66-67) ; référence dans le nom standard : `height_above_geopotential_datum`, `water_surface_height_above_reference_datum`… (CF-SN v96) ; ACDD : `geospatial_bounds_vertical_crs`, code EPSG (ACDD 1.3) | CRS vertical `SC_VerticalCRS`, ou CRS composé — ISO 19111:2007 selon TG EL §6.2.1.4.1, p. 111-114 | composante verticale d'un CRS composé : LAT en mer à marée appréciable, MSL sinon, EVRS à terre (TG EL §6.1.1.2, p. 105 ; bathymétrie §6.2.1.2, p. 110-111) | `verticalDatumReference` (1 : liste S-100, 2 : registre EPSG) et `verticalDatum` (Part 10c, Tables 10c-6 et 10c-23, PDF 547 et 580) ; liste `S100_VerticalAndSoundingDatum` (Table 10c-25, PDF 581-582) | WaterML : `verticalDatum` du `MonitoringPoint`, un `CD_VerticalDatum` d'ISO 19111 ou un identifiant EPSG (WML2-P1 §9.19.10, p. 64) ; SANDRE : référence altimétrique de la station, datée, et `SysAltiRefAlti`, nomenclature n° 76 (HYD 2.4 §V.29, §VI.179) ; Hub'Eau : `code_systeme_alti_serie` | `reference_system` d'une dimension `z` : EPSG, WKT2 ou PROJJSON, **4326 par défaut**, système sans axe vertical (STAC-DC) |
+| zéro hydrographique, datum de carte | | **aucun terme** (constat ci-dessous) ; seul nom standard rapporté à un niveau de marée : `tidal_sea_surface_height_above_lowest_astronomical_tide` (CF-SN v96) | absent d'ISO 19111 selon TG EL : « important properties of these datums are missing from ISO 19111 » (p. 113) | `ChartDatum`, datum de carte non enregistré (TG EL §6.2.1.4.2, p. 115-116) ; niveau d'eau `WaterLevelValue` (TG HY §5.5.2.3.4, p. 92) | `hydrographicZero` = 49, « near the lowest astronomical tide (LAT) » ; `lowestAstronomicalTide` = 23 (Table 10c-25, PDF 582) | SANDRE : la laisse des plus basses eaux « correspond au zéro des cartes marines » (ETH 2.2 §V.10) | — |
+| étendue verticale du jeu | | ACDD : `geospatial_vertical_min`, `geospatial_vertical_max` ; unités par défaut EPSG:4979, hauteur ellipsoïdale (ACDD 1.3) | `EX_Extent`, élément 45 d'ISO 19115 : « bounding box, bounding polygon, vertical, and temporal extent » — selon TG HY §8.3.3, p. 137 | facultative ; `EX_VerticalExtent` absent des textes lus (constat ci-dessous) | — | — | `extent` ou `values` d'une dimension `z` (STAC-DC) |
+| station, point de mesure | | instance d'une `timeSeries` ; une variable de station `cf_role = timeseries_id` « strongly recommended », `platform_name`, `surface_altitude`, `platform_id` recommandées (CF 1.13 annexe H.2, p. 184) | `SF_SamplingPoint`, que `MonitoringPoint` spécialise (selon WML2-P1 §9.19, p. 62) ; « no formal facility or station concept within the O&M standard » (selon D2.9, PDF 90) | `EnvironmentalMonitoringFacility`, « a georeferenced object directly collecting or processing data » ; `specialisedEMFType` en donne pour exemples « platform, site, station, sensor » (TG EF §5.3.2.1.4, p. 55-56) | S-111 : `stationName`, `stationIdentification`, `locationMRN` (S-111 Table 12-4, PDF 117-118) | WaterML : `MonitoringPoint` (WML2-P1 §9.19) ; SANDRE : site et station hydrométriques (HYD 2.4 §VI.22, §VI.16) | — |
+| identifiant de station | | `cf_role` = `timeseries_id`, `profile_id`, `trajectory_id` (CF 1.13 §9.5, p. 144) ; nom standard `platform_id`, « this may be a WMO station identification number » (CF-SN v96) | — | `inspireId` et `thematicId` (TG EF §5.3.2.1.2, p. 49) | `stationIdentification` : « Letter-number combination, or 'Not Available' » (S-111 Table 12-4, PDF 118) | SANDRE : `CdSiteHydro`, 8 caractères, zone hydrographique et numéro ; `CdStationHydro`, code du site et 2 caractères, « sous la responsabilité des producteurs » (HYD 2.4 §VI.22, §VI.16) ; Hub'Eau : `code_site`, `code_station` | — |
+| réseau de stations | | — | — | `EnvironmentalMonitoringNetwork` (TG EF §5.3.2.1.5, p. 57) | — | `HY_HydrometricNetwork` (HYF §7.5.1) | — |
+| série en station | | `featureType = timeSeries`, temps strictement croissants ; un seul type par fichier (CF 1.13 §9.1, Table 9.1, p. 138-139) | point `SF_SamplingPoint`, période `TM_Period` — selon TG OF §5.3.1.3, p. 60 | `PointTimeSeriesObservation`, dont le résultat est « a TimeSeries (from WaterML) » (TG OF §5.3.1.3, p. 60) | groupe `Group_nnn` : « a time point in a time series, or for different stations » (Part 10c, Table 10c-2, PDF 538) ; codages `fixedStations` = 1, `stationwiseFixed` = 8 (Table 10c-20, PDF 579) | WaterML : série de mesures en paires temps-valeur, *Measurement Timeseries TVP* (WML2-P1 §9.15, p. 45) | — |
+| profil, trajectoire | | `profile`, `trajectory`, `timeSeriesProfile`, `trajectoryProfile` (CF 1.13 Table 9.1) | `SF_SamplingCurve` — selon TG OF §5.3.1.3, p. 61 | `ProfileObservation`, `TrajectoryObservation` (TG OF §5.3.1.2.7-8, p. 51-53 ; §5.3.1.3, p. 61) | codage `movingPlatform` = 4 (Table 10c-20, PDF 579) | — | — |
+| nature du produit : observation, prévision, simulation | | — | — | `ResultNatureValue` : « primary data, processed data or coming from simulation models » ; valeurs au registre INSPIRE, non lues (TG EF p. 44) | `dataDynamicity` : `observation` 1, `astronomicalPrediction` 2, `analysisOrHybrid` 3, `hydrodynamicForecast` 5 (S-104 Table 12-10, PDF 98) | `processType` : `Simulation`, `ManualMethod`, `Sensor`, `Algorithm` (WML2-P1 §9.22, Table 8, p. 67) | `forecast:reference_datetime`, obligatoire, en UTC (STAC-FC) |
+| **drapeau du producteur**, par valeur | | variable de drapeau liée par `ancillary_variables` (CF 1.13 §3.4, p. 35-36), décrite par `flag_values`, `flag_meanings`, `flag_masks` (§3.5, p. 37-40) ; noms standard `quality_flag`, `status_flag`, `<test>_quality_flag` (CF-SN v96) ; **aucun attribut ne nomme le schéma** (annexe A) | `resultQuality : DQ_Element [0..*]` de l'observation, ISO 19156:2011 selon D2.9 (figure, PDF 46) | aucun vocabulaire de drapeau | S-102 : qualité **par cellule**, non par valeur — `dataAssessment` et table d'attributs (S-102 Table 10-8, PDF 41) | WaterML : `quality`, six catégories `good`, `suspect`, `estimate`, `poor`, `unchecked`, `missing` (WML2-P1 §9.12.3.2.1, Table 5, p. 41) ; `qualifier`, pour le code du producteur (§9.12.3.2.5) ; Hub'Eau : `code_qualification_obs` | — |
+| **drapeau de plausibilité calculé par X10**, QARTOD | | les **mêmes** noms standard : `gross_range_test_quality_flag`, `spike_test_quality_flag`, `rate_of_change_test_quality_flag`, `flat_line_test_quality_flag` (CF-SN v96) | — | — | — | — | — |
+| exigence de qualité minimale | | — | mesures numérotées d'après ISO/DIS 19157:2012 — selon TG EL p. 121 | « No minimum data quality requirements » (TG EL §7.2, p. 136 ; TG OF p. 79) | « All the S-100 Quality measures are intentionally optional » (S-100 Part 4c, PDF 182) | — | — |
+| incertitude verticale | | variable ancillaire d'incertitude (CF 1.13 §3.4, p. 35) | — | erreur quadratique moyenne, mesure 39 d'ISO/DIS 19157:2012 (TG EL §7.1.7, Rec. 29, p. 134-135) | S-102 : « 1-dimensional and at the 2-sigma or 95% confidence level » (S-102 §1.3.2.24, PDF 10) | — | — |
+| **statut provisoire / validé** | | **aucun terme** (constat ci-dessous) | — | **aucun terme** ; le lignage, texte libre, peut dire « whether the data set has been validated or quality assured » (TG EL §8.1.2, p. 143) | non relevé | WaterML : `status` de la série, « e.g. 'Validated', 'Provisional' », mais « WaterML2.0 does not currently define a code list » (WML2-P1 §9.4.1.8.2, p. 25) ; Hub'Eau : `code_statut` **par valeur**, 4 « Brute », 16 « Donnée validée » | — |
+
+**Le statut existe chez les réseaux, pas dans les conventions.** Argo le
+porte en `DATA_MODE` — `R` temps réel, `A` ajusté, `D` différé (Argo 3.44.0
+§1.7, p. 16) —, OceanSITES en `data_mode` et `<PARAM>_DM` — `R`, `P`
+provisoire, `D`, `M` mixte (OceanSITES 1.4 §3.4, p. 24). Ni l'un ni l'autre
+n'a de nom CF.
+
+### Drapeau du producteur, drapeau de X10 : deux notions, deux lignes
+
+X10 juge déjà la plausibilité de **ses** sorties en drapeaux QARTOD
+(`QartodFlag`, section [Plausibilité](#plausibilité-et-preuves-de-la-chaîne)).
+Un producteur porte **les siens**, dans son schéma, et certains sont
+QARTOD : le format des planeurs IOOS réserve
+`qartod_<variable>_gross_range_flag`, `_spike_flag`, `_rate_of_change_flag`,
+`_flat_line_flag`, `_primary_flag` aux résultats des tests QARTOD (NGDAC v4,
+*Variables*, « Important Note »).
+
+**Ce que produirait leur confusion.** CF donne aux deux les mêmes noms
+standard et **aucun attribut ne dit qui a émis un drapeau, ni selon quel
+schéma** (CF 1.13 annexe A) : un `gross_range_test_quality_flag` lu dans une
+sortie ne dirait plus si le producteur a jugé la valeur ou si X10 l'a fait.
+Un `FAIL` du producteur passerait pour un rejet de X10 ; un `UNKNOWN` de X10
+— grandeur sans seuil — recouvrirait un `GOOD` du producteur. Et le même code
+ne dit pas la même chose d'un schéma à l'autre :
+
+| Code | MG54-3 v1, niveau primaire (§5.1, Table 1) | Argo 3.44.0, table 2 (§3.2.1, p. 76) | OceanSITES 1.4, table 2 (§3.2, p. 23) | QARTOD, repris par X10 |
+|---|---|---|---|---|
+| 0 | — | No QC is performed | unknown | — |
+| 1 | Good | Good data | good data | `GOOD` |
+| 2 | Not evaluated, not available or unknown | Probably good data | probably good data | `UNKNOWN` |
+| 3 | Questionable/suspect | Probably bad data that are potentially adjustable | potentially correctable bad data | `SUSPECT` |
+| 4 | Bad | Bad data | bad data | `FAIL` |
+| 9 | Missing data | Missing value | missing value | `MISSING` |
+
+Un 2 est « non évalué » chez la COI et chez QARTOD, « probablement bon »
+chez Argo et OceanSITES. Les codes 5 à 8 d'Argo et d'OceanSITES ne sont pas
+repris ici.
+
+### Ce que les textes lus ne portent pas — constats du 14/12/2026
+
+Mesurés par recherche dans le texte de l'édition citée.
+
+- **Aucun statut provisoire / validé dans CF, ACDD ni INSPIRE.** CF 1.13 :
+  *provisional* n'apparaît que dans l'historique de gouvernance du document,
+  *real-time* que pour la représentation ragged indexée (§9.3.4 et ses
+  exemples de l'annexe H). ACDD 1.3 :
+  ni *provisional*, ni *real-time*, ni *delayed*. INSPIRE : *provisional*
+  absent de TG EL, TG HY, TG OF, TG EF, D2.9 et TG MD.
+- **Aucun terme CF pour le zéro hydrographique.** Les attributs de datum
+  vertical de CF 1.13 sont `geoid_name` et `geopotential_datum_name` (Table
+  F.1) ; aucune des 5 164 entrées de CF-SN v96 ne nomme un datum de carte ni
+  un zéro hydrographique, et la seule rapportée à un niveau de marée l'est à
+  la LAT. Un tel zéro ne se dit en CF que par un `VERTCRS` en WKT (§5.6.1).
+  S-100 a le terme (`hydrographicZero`, 49) ; CF non.
+- **La troisième coordonnée n'a pas le même sens selon l'API.** OGC API –
+  Features : « the (optional) third coordinate number is always the
+  ellipsoidal height » (OAF1 §7.11, `/req/core/crs84`). EDR, sans `crs` :
+  « heights will be assumed to be in meters above mean sea level » (EDR 1.1
+  §8.2.4, p. 39-40 ; même texte en EDR 1.2 §8.2.4). Un même triplet
+  `(lon, lat, z)` change de référence d'une API à l'autre, sans signal.
+- **Aucune étendue verticale imposée par INSPIRE.** `EX_VerticalExtent`
+  n'apparaît dans aucun des six textes INSPIRE lus ; le CRS, composante
+  verticale comprise, se déclare par `referenceSystemInfo` (TG EL p. 146).
+
 ## Extensions X10, sans équivalent
 
 | Champ | Pourquoi |
@@ -370,6 +497,20 @@ STAC reste pertinent pour le catalogage d'imagerie et pour consommer les sources
 **Compatible, non conforme.** X10 n'émet pas de métadonnées INSPIRE et ne prétend à aucune conformité. L'alignement du vocabulaire rend cette production mécanique le jour où elle serait exigée, par exemple si X10 alimentait une infrastructure de données géographiques publique.
 
 Trois écarts subsisteraient à combler ce jour-là : les éléments de métadonnée obligatoires du profil INSPIRE que nous ne portons pas — identifiant de ressource, emprise géographique, référentiel de coordonnées, contact de la métadonnée ; la sérialisation, INSPIRE attendant du XML ISO 19139 ; et l'énoncé de lignée en texte libre, à dériver de `Retrieval`.
+
+**Révision du 14/12/2026 : « compatible, non conforme » n'est pas un degré INSPIRE.** Le degré de conformité déclaré à une spécification prend trois valeurs : `true` pour une ressource conforme, `false` pour une ressource non conforme, ou un `gmd:pass` vide portant `nilReason="unknown"` quand la conformité n'a pas été évaluée (TG MD, TG Requirement C.22, p. 62). Notre formule n'est aucune des trois.
+
+**Révision du 14/12/2026, seconde : les trois écarts ne sont pas les seuls.** Le TG MD rend obligatoires d'autres éléments que ce document ne met en correspondance avec rien — établi contre le vocabulaire de la Rosette, pas contre le code :
+
+| Élément | Obligation | Source |
+|---|---|---|
+| mot-clé de thème INSPIRE, avec la citation du vocabulaire d'origine | au moins un | TG MD, TG Requirement 1.4, p. 67 |
+| catégorie de sujet ISO 19115 (`MD_TopicCategoryCode`) | au moins une | TG Requirement 1.7, p. 72 |
+| référence temporelle : une date de publication, de révision ou de création de la ressource | au moins une | TG Requirement C.11, p. 44 |
+| adresse électronique **fonctionnelle** de l'organisation responsable | pour chaque organisation | TG Requirement C.10, p. 43 ; même exigence pour le contact de la métadonnée, C.6, p. 39 |
+| date de la métadonnée | une | TG Requirement C.7, p. 40 |
+| conditions d'accès et d'usage : quand aucune ne s'applique ou qu'elles sont inconnues, les valeurs réservées `noConditionsApply` ou `conditionsUnknown` | un élément, au moins une condition | TG Requirement C.18, p. 54-55 |
+| conformité : une spécification citée et son degré | au moins une | TG Requirements C.20 à C.22, p. 59-62 |
 
 ---
 
