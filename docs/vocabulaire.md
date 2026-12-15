@@ -9,7 +9,7 @@ Il joue pour X10 le rôle que [GeoDCAT-AP](https://semiceu.github.io/GeoDCAT-AP/
 
 **Révision du 07/12/2026.** Les sections ajoutées depuis portent chacune leur date ; la plus récente est du 07/12/2026.
 
-**Révision du 14/12/2026.** La plus récente est désormais [Hydro-océano](#hydro-océano--verticale-station-série-qualité-statut), du 14/12/2026, avec ses référentiels et une révision de la section « Conformité ».
+**Révision du 14/12/2026.** La plus récente est désormais [Hydro-océano](#hydro-océano--verticale-station-série-qualité-statut), du 14/12/2026, avec ses référentiels et une révision de la section « Conformité ». Le même jour, sous « Classes » : [Format d'une distribution](#format-dune-distribution--modèle-encodage-conteneur-emballage).
 
 Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un jeu de données. Celui de la **chaîne de normalisation** — les standards, leurs artefacts, les outils qui les interprètent et nos correspondances — est traité à part, dans [standards-et-outillage.md](standards-et-outillage.md), avec son modèle en [standards-et-outillage.yaml](standards-et-outillage.yaml).
 
@@ -134,6 +134,47 @@ Il ne remplace pas `Distribution`, qui dit **où aller chercher** ; un granule
 est ce qu'on rapporte. Et « paquet » reste employé pour désigner un produit
 **nommé** du producteur — le paquet SP1, le paquet HP1 —, où le mot est le
 sien et ne prête pas à confusion.
+
+### Format d'une distribution — modèle, encodage, conteneur, emballage
+
+*Ajouté le 14/12/2026.* « Format » recouvre quatre notions, et GeoPackage
+pousse à les confondre : son nom évoque un emballage, sa norme se range parmi
+les encodages, et son fichier est un conteneur. DCAT 3 les sépare.
+
+| Notion | Ce qu'elle fixe | Exemple vecteur | DCAT 3 |
+|---|---|---|---|
+| **modèle** | ce qu'est une donnée : entité, géométrie, attributs | *Simple Features*, commun à GeoPackage, GeoParquet et aux géométries simples CF | `dcterms:conformsTo`, §6.8.15 — « the model, schema, ontology, view or profile that this representation of a dataset conforms to », « a complementary concern to the media-type or format » |
+| **encodage** | comment la géométrie s'écrit en octets | GeoPackageBinary (en-tête `GP` puis WKB) ; WKB ou GeoArrow pour GeoParquet | avec le conteneur, `dcat:mediaType` (type IANA) ou `dcterms:format`, §6.8.16-17 |
+| **conteneur** | le fichier qui range tables, métadonnées et index | base SQLite ; fichier Parquet ; fichier HDF5 pour NetCDF-4 | idem |
+| **emballage** | le regroupement de fichiers pour le transfert | ZIP, TAR, 7z, BagIt | `dcat:packageFormat`, §6.8.19 ; la compression : `dcat:compressFormat`, §6.8.18 |
+
+**GeoPackage est un encodage dans un conteneur, pas un emballage.** OGC le
+classe *Encoding Standard* ; son introduction le dit « a platform-independent
+SQLite database file », et sa clause 2.1.3.1.1 (exigence 19) impose l'encodage
+GeoPackageBinary des géométries. Un GPKG peut en revanche voyager **dans** un
+emballage : une archive `.7z` qui contient un `.gpkg` relève de deux
+propriétés DCAT distinctes, `dcat:packageFormat` pour l'archive et
+`dcat:mediaType` pour ce qu'elle contient. GeoParquet suit le même partage :
+une convention d'encodage — « Geometry columns MUST be encoded as WKB or
+using the single-geometry type encodings based on the GeoArrow
+specification » — dans le conteneur Parquet.
+
+**Ce qui en découle.** Comparer GeoPackage, GeoParquet et les géométries
+simples CF ne revient pas à comparer trois modèles : le modèle est le même.
+On compare ce que chaque encodage et chaque conteneur gardent de ce modèle, et
+où chacun range la licence.
+
+**Écart, 14/12/2026.** `Distribution` ne porte que `media_type`, en face de
+`dcat:mediaType`. Il n'a aucun champ pour `dcat:packageFormat` ni pour
+`dcat:compressFormat` : une distribution servie en archive doit nommer soit
+l'archive, soit son contenu, et perd l'autre.
+
+Sources : W3C, *Data Catalog Vocabulary (DCAT) – Version 3*, §6.8.15 à
+§6.8.19, <https://www.w3.org/TR/vocab-dcat-3/> ; OGC 12-128r19,
+*GeoPackage Encoding Standard* 1.4.0, introduction et §2.1.3.1.1,
+<https://docs.ogc.org/is/12-128r19/12-128r19.html> ; *GeoParquet* 1.1.0,
+« Geometry columns », <https://geoparquet.org/releases/>. Que NetCDF-4 soit
+un fichier HDF5 : [formats-de-sortie](formats-de-sortie.md), §1.
 
 ## Imagerie — emprise, acquisition, bande
 
