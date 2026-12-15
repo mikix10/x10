@@ -20,5 +20,5 @@ ecarts.mode.automatic	13
 ecarts.mode.manual	13
 ecarts.mode.none	3
 sondes	29
-docs.notes	23
+docs.notes	24
 skills.versionnes	4

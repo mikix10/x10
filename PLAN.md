@@ -41,6 +41,14 @@ passe jamais en silence : ce qu'une sortie n'a pas pu porter est nommé.
 Les points à **avoir en tête au moment de trancher**, pas au moment d'ouvrir
 un chantier.
 
+- **L'empreinte d'une sortie et la traçabilité de l'exécution se tranchent
+  ensemble.** Deux exécutions du même ordre rendent la même donnée et des
+  empreintes différentes, parce que `history` date chaque ligne : un
+  consommateur qui compare deux livraisons par leur empreinte conclut à tort
+  que la donnée a changé, et rien dans le fichier ne le lui signale. Ce que
+  l'empreinte doit couvrir, et où vivent les instants de l'exécution, sont
+  posés dans
+  [empreinte-et-tracabilite](docs/empreinte-et-tracabilite.md).
 - **Ce qui dépend de la cible d'exploitation.** Ce que `x10-storage` doit
   porter au-delà du journal des exécutions, le sort de Zarr, et l'endroit
   où vivent les modèles que l'API expose dépendent de la manière dont le
