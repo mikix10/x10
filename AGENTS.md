@@ -152,6 +152,13 @@ commité, et la CI le vérifie avec `--locked`.
   `Decimal`, pas `float` — les coordonnées restent en `float`.
 - Toute donnée exploitée porte sa **provenance** et sa **licence** —
   exigence produit, pas détail.
+- **Une sortie porte ce qui est propriété de la donnée ; le compte rendu
+  porte ce qui est propriété de l'exécution.** Une information objectivement
+  associable à la donnée rapportée ou à son traitement s'écrit dans le
+  fichier ; ce qui ne décrit que l'exécution qui l'a rapportée va au journal.
+  L'écart connu — `history` date chacune de ses lignes, donc deux exécutions
+  du même ordre rendent des empreintes différentes à donnée identique — est
+  mesuré dans [empreinte-et-tracabilite](docs/empreinte-et-tracabilite.md).
 - **Documentation et commentaires en français, identifiants et code en
   anglais — ainsi que tout message qu'un programme lit.** La portée est le
   code, y compris les champs de modèles et les vocabulaires sérialisés ; elle

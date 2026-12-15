@@ -336,6 +336,7 @@ packages/x10-connectors/tests/test_meteofrance_pnt.py::test_une_echeance_absente
 packages/x10-connectors/tests/test_meteofrance_pnt.py::test_une_echeance_en_double_est_refusee
 packages/x10-connectors/tests/test_meteofrance_pnt.py::test_une_requete_sans_paquet_est_refusee
 packages/x10-connectors/tests/test_meteofrance_pnt.py::test_une_selection_introuvable_echoue_clairement
+packages/x10-connectors/tests/test_netcdf_cf.py::test_a_instant_fige_deux_ecritures_rendent_les_memes_octets
 packages/x10-connectors/tests/test_netcdf_cf.py::test_acdd_n_est_pas_declare
 packages/x10-connectors/tests/test_netcdf_cf.py::test_aucune_coordonnee_ne_porte_de_valeur_de_remplissage
 packages/x10-connectors/tests/test_netcdf_cf.py::test_aucune_methode_n_est_declaree_hors_de_l_axe_temporel

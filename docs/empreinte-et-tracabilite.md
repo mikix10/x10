@@ -96,3 +96,73 @@ n'établit rien sur la voie raster ni sur une source servie en netCDF. Et la
 sonde compare les attributs et les valeurs : **elle n'inspecte pas la
 disposition interne du conteneur**. Elle établit donc « `history` seul diffère
 parmi ce qui a été comparé », non « `history` seul diffère ».
+
+> **Révision du 15/12/2026 — la disposition du conteneur est mesurée.** La
+> section ci-dessus reste exacte pour `T-19`. Une mesure de plus la complète :
+> **à instant figé, deux écritures du même jeu rendent les mêmes octets**,
+> disposition interne comprise. Le contrôle s'exécute hors ligne —
+> `test_a_instant_fige_deux_ecritures_rendent_les_memes_octets`. Même portée
+> qu'au-dessus : une source, voie GRIB2 vers NetCDF-CF.
+
+## Ce que l'empreinte doit couvrir — trois propriétés
+
+Elles se lisent sur les objets que la chaîne manipule, et chacune se réfute
+par une mesure.
+
+| | Énoncé | Réfutée si |
+|---|---|---|
+| **P-A** | Deux `Retrieval` de mêmes `dataset`, `selection` et `origin`, sur une source non actualisée, rapportent des `artefacts` de **même empreinte** | une empreinte d'artefact diffère |
+| **P-B** | Les `outputs` que la chaîne en tire portent alors les **mêmes** `output_digests` | un `output_digests` diffère |
+| **P-C** | Entre ces deux passes, **seul** le compte rendu écrit au journal diffère | un écart subsiste ailleurs que dans le journal |
+
+**« Source non actualisée » se mesure et ne se suppose pas.** Une `selection`
+ne fige pas nécessairement le réseau de prévision : la condition est **même
+réseau résolu, et `origin_last_modified` inchangé**.
+
+**État au 15/12/2026.** `P-B` est **réfutée** — c'est l'écart que cette note
+mesure. `P-A` n'est **pas mesurée** : la comparaison porte sur les sorties,
+jamais sur les octets des artefacts d'entrée. `P-C` est ce vers quoi la
+séparation ci-dessous conduit.
+
+## Quel champ relève de la donnée, et lequel relève de l'exécution
+
+Un champ est objectivement associable à **la donnée rapportée ou à son
+traitement**, ou bien il ne décrit que **l'exécution qui l'a rapportée**. La
+règle se lit champ par champ, elle ne se déduit pas d'un récit.
+
+| Champ | Propriété de | Fichier | Compte rendu |
+|---|---|---|---|
+| `Retrieval.dataset`, `.origin`, `.agent`, `.license`, `.rights` | la donnée rapportée et sa provenance | oui | oui |
+| `Retrieval.selection` | l'ordre, donc ce qui a été rapporté | oui | oui |
+| `Retrieval.origin_last_modified` | la donnée, **datée par l'origine** | oui, attribut `x10_origin_last_modified` | oui |
+| coordonnée `forecast_reference_time` | la donnée, **datée par le producteur** | oui | — |
+| `Retrieval.retrieved_at` | **l'exécution** | aujourd'hui dans `history` | oui |
+| l'instant d'écriture | **l'exécution** | aujourd'hui dans `history` | les bornes de l'exécution |
+
+**Les deux dernières lignes sont l'écart**, et elles seules. Les quatre
+premières sont déjà en place : une sortie porte déjà la date de l'origine et
+celle du producteur, de sorte que **le fichier ne perdrait aucune date**.
+
+**Écart connu, 15/12/2026** : `origin_last_modified` n'est renseigné que par
+**une source sur six**. Pour les cinq autres, la date déclarée par l'origine
+n'existe pas dans la sortie, et ne doit pas y être inventée (**C3**).
+
+## Quand la question se pose, et quand elle ne se pose pas
+
+Une seconde collecte n'a lieu que si l'on ignore que la donnée est inchangée.
+Deux règles se suivent donc, et ne s'opposent pas :
+
+1. **Faut-il collecter ?** Si l'origine signale l'absence de changement, la
+   collecte n'a pas lieu, et la question de l'empreinte ne se pose pas.
+2. **Que porte la sortie, une fois collecté ?** C'est l'objet de cette note.
+
+**Et la première a besoin de la seconde.** Un signal d'origine est une
+autorité, qui se vérifie avant d'être reprise (**C10**). La seule
+vérification locale possible est de comparer ce qui vient d'être rapporté à
+ce que l'on détient — donc par empreinte. Tant que `P-B` est réfutée, cette
+vérification ne peut pas se faire.
+
+**État du contrôle au 15/12/2026** : X10 ne fait **aucune requête
+conditionnelle** — ni `If-Modified-Since` ni `If-None-Match` — et ne saute
+aucun téléchargement. `origin_last_modified` n'en est pas un : il enregistre
+la date déclarée par l'origine, il ne l'interroge pas.
