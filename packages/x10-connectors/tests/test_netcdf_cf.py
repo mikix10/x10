@@ -6,6 +6,7 @@ produits vivent dans le `tmp_path` de pytest et disparaissent avec lui.
 
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime
 
 import numpy as np
@@ -1343,3 +1344,34 @@ def test_chaque_regle_de_retrait_ecrit_une_ligne_history(tmp_path):
         f"excluded GRIB2 (0, 2, 0), GRIB2 (0, 2, 1) (rule derived_from_components) by {AGENT}"
     )
     assert "excluded kappa0 (rule outside_served_quantities)" in lignes[1]
+
+
+# --- Déterminisme des octets : ce que l'instant seul fait varier ---------------
+
+
+def test_a_instant_fige_deux_ecritures_rendent_les_memes_octets(tmp_path, monkeypatch):
+    """NetCDF — deux écritures du même jeu ne diffèrent que par l'horodatage.
+
+    Mesuré par `T-19` le 14/12/2026 : deux exécutions du même ordre rendent la
+    même donnée et six empreintes différentes. La sonde de cet essai compare
+    attributs et valeurs, **jamais les octets** : elle ne pouvait donc pas dire
+    si l'horodatage est le *seul* écart, ni si la disposition interne du
+    conteneur en introduit un autre. Ce test le dit, et il est la forme
+    exécutable de la question (C9).
+
+    Un échec ici ne se corrige pas en relâchant l'assertion : il **nomme** ce
+    qui, en plus de l'instant, varie d'une écriture à l'autre.
+    """
+    import x10_connectors.netcdf_cf as netcdf_cf
+
+    monkeypatch.setattr(netcdf_cf, "_maintenant", lambda: "2026-12-15 00:00:00 UTC")
+    jeu = _jeu(tmp_path)
+    cible = tmp_path / "sortie.nc"
+
+    write_netcdf(jeu, cible, retrieval=_lignage())
+    premiere = hashlib.sha256(cible.read_bytes()).hexdigest()
+    cible.unlink()
+    write_netcdf(jeu, cible, retrieval=_lignage())
+    seconde = hashlib.sha256(cible.read_bytes()).hexdigest()
+
+    assert premiere == seconde

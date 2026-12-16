@@ -60,6 +60,7 @@ date qui les fondent.** Elles ne décrivent pas le code — le code se lit — m
 | Note | Ce qu'elle tranche |
 |---|---|
 | [qualite-des-sorties](qualite-des-sorties.md) | plausibilité des valeurs et preuves de la chaîne : trois sujets, deux vocabulaires, ce que la mesure sur les sources a établi |
+| [empreinte-et-tracabilite](empreinte-et-tracabilite.md) | ce qu'une empreinte de sortie recouvre, pourquoi deux exécutions du même ordre n'en rendent pas la même, et ce qui sépare une propriété de la donnée d'une propriété de l'exécution |
 | [divergences-observees](divergences-observees.md) | le registre engendré depuis les sondes, et ce qu'une sonde établit |
 | [conformite](conformite.md) | **engendrée** : les promesses de la chaîne, les tests qui les tiennent, et celles qu'aucun ne tient |
 
