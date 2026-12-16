@@ -2,8 +2,8 @@
 
 **L'objectif et les axes sur lesquels le travail porte.** Ce document ne
 suit pas l'avancement : ce que X10 sait faire se lit dans
-[README.md](README.md), comment la chaîne s'enchaîne dans
-[chaine-de-traitement](docs/chaine-de-traitement.md), et le *pourquoi* des
+[README.md](README.md), ce qu'il fait et par quels modules dans
+[architecture-fonctionnelle](docs/architecture-fonctionnelle.md), et le *pourquoi* des
 choix dans les notes de [docs/](docs/README.md).
 
 ## Objectif

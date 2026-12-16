@@ -12,7 +12,7 @@ date qui les fondent.** Elles ne décrivent pas le code — le code se lit — m
 
 | Note | Ce qu'elle montre |
 |---|---|
-| [chaine-de-traitement](chaine-de-traitement.md) | la chaîne de bout en bout : six étapes, les modules et les objets qui circulent, qui dépend de qui, le compte rendu d'une exécution |
+| [architecture-fonctionnelle](architecture-fonctionnelle.md) | ce que fait X10 de bout en bout : six fonctions, les modules et les objets qui circulent, qui dépend de qui, le compte rendu d'une exécution |
 
 ## Principes
 

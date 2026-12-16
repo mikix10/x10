@@ -1,4 +1,4 @@
-# La chaîne de traitement, de bout en bout
+# Architecture fonctionnelle, de bout en bout
 
 **Une carte pour entrer dans le dépôt** : ce que fait X10, par quels
 modules, avec quels objets entre eux. Les décisions et leurs mesures sont
@@ -8,7 +8,13 @@ tranche aucune, il dit **où elles s'appliquent**.
 **Elle ne nomme que des modules et les objets principaux** : le détail —
 fonctions, champs, options — se lit dans le code, qui ne se périme pas.
 
-## 1. En six étapes
+**Une architecture fonctionnelle, plusieurs filières.** Les six fonctions
+sont les mêmes pour toute donnée ; chaque **forme** — grille, image, série,
+entités… — les réalise par sa **filière**, et chaque **cas d'usage** en
+parcourt tout ou partie. Ces termes sont définis dans
+[vocabulaire](vocabulaire.md#architecture--architecture-fonctionnelle-cas-dusage-chaîne-fonctionnelle-forme-filière).
+
+## 1. Six fonctions
 
 ```
    ┌────────────┐   ┌────────────┐   ┌────────────┐
@@ -44,7 +50,7 @@ fonctions, champs, options — se lit dans le code, qui ne se périme pas.
    sert à une adresse stable par produit, qui ne porte que le dernier réseau
    complet : le client l'y bascule quand tous ses granules sont complets.
 
-## 2. Techniquement
+## 2. Les modules qui les réalisent
 
 ```
  x10-client ── Session ────────────────────────────────────────────┐

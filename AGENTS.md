@@ -19,8 +19,8 @@ paramètre et par échéance, requêtes HTTP Byte-Range sur les GRIB2,
 normalisation vers NetCDF-CF.
 
 Avant toute décision d'architecture : [README.md](README.md) pour
-l'architecture cible, [chaine-de-traitement](docs/chaine-de-traitement.md)
-pour la carte de la chaîne, [PLAN.md](PLAN.md) pour l'objectif et les axes
+l'architecture cible, [architecture-fonctionnelle](docs/architecture-fonctionnelle.md)
+pour ce que fait X10 et par quels modules, [PLAN.md](PLAN.md) pour l'objectif et les axes
 en cours.
 
 ## Où vit quoi
@@ -164,6 +164,10 @@ commité, et la CI le vérifie avec `--locked`.
   code, y compris les champs de modèles et les vocabulaires sérialisés ; elle
   ne couvre **pas** les noms `def test_*`, que pytest affiche comme
   description.
+- **Un terme qui entre dans la documentation se vérifie deux fois** : en
+  interne, contre le vocabulaire de X10 — Rosette, notes, code —, sans
+  collision avec une notion voisine (C7) ; en externe, contre les normes et
+  la bibliographie du champ géo-hydro-océano-météo.
 - **Un renommage de masse se fait par jetons, jamais par texte** : un `sed`
   réécrit la prose au passage. `tokenize` ne rend un `NAME` que pour un
   identifiant réel ; trois catégories lui échappent et se reprennent à la

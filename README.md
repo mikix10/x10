@@ -11,8 +11,8 @@
 > mise en route, portes de qualité, et ce qui n'entre jamais dans ce dépôt.
 > [AGENTS.md](AGENTS.md) pour le guide de travail complet, y compris pour un
 > agent. [docs/README.md](docs/README.md) pour les décisions arrêtées et leur
-> mesure. [chaine-de-traitement](docs/chaine-de-traitement.md) pour la carte
-> de la chaîne, de bout en bout. [PLAN.md](PLAN.md) pour l'objectif et les
+> mesure. [architecture-fonctionnelle](docs/architecture-fonctionnelle.md) pour ce
+> que fait X10, de bout en bout, et par quels modules. [PLAN.md](PLAN.md) pour l'objectif et les
 > axes en cours.
 
 ## Contexte
@@ -55,7 +55,7 @@ Les volumes à jour sont engendrés dans
 | `x10-api` | exposition OGC API, et COG du relief et de l'imagerie sur `/files` |
 | `x10-client` | l'appelant de la chaîne, son compte rendu et ses sondes |
 
-Comment ils s'enchaînent : [chaine-de-traitement](docs/chaine-de-traitement.md).
+Comment ils s'enchaînent : [architecture-fonctionnelle](docs/architecture-fonctionnelle.md).
 
 ## Positionnement technique
 

@@ -193,7 +193,7 @@ La configuration concrète — valeurs, chemin de clé, commandes à rejouer sur
 
 - ce que X10 sait faire, dans « Ce que X10 sait faire » du
   [README.md](../../../README.md) ;
-- un schéma de [chaine-de-traitement](../../../docs/chaine-de-traitement.md) —
+- un schéma de [architecture-fonctionnelle](../../../docs/architecture-fonctionnelle.md) —
   un module, un objet, une dépendance ;
 - un axe de [PLAN.md](../../../PLAN.md) qui s'ouvre ou se ferme, ou une
   contrainte de conception levée ;
