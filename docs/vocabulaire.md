@@ -9,7 +9,9 @@ Il joue pour X10 le rôle que [GeoDCAT-AP](https://semiceu.github.io/GeoDCAT-AP/
 
 **Révision du 07/12/2026.** Les sections ajoutées depuis portent chacune leur date ; la plus récente est du 07/12/2026.
 
-**Révision du 14/12/2026.** La plus récente est désormais [Hydro-océano](#hydro-océano--verticale-station-série-qualité-statut), du 14/12/2026, avec ses référentiels et une révision de la section « Conformité ».
+**Révision du 14/12/2026.** La plus récente est désormais [Hydro-océano](#hydro-océano--verticale-station-série-qualité-statut), du 14/12/2026, avec ses référentiels et une révision de la section « Conformité ». Le même jour, sous « Classes » : [Format d'une distribution](#format-dune-distribution--modèle-encodage-conteneur-emballage).
+
+**Révision du 15/12/2026.** La plus récente est désormais [Géo-carto](#géo-carto--unité-administrative-identifiant-édition-nomenclature-droits), du 15/12/2026, avec ses référentiels.
 
 Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un jeu de données. Celui de la **chaîne de normalisation** — les standards, leurs artefacts, les outils qui les interprètent et nos correspondances — est traité à part, dans [standards-et-outillage.md](standards-et-outillage.md), avec son modèle en [standards-et-outillage.yaml](standards-et-outillage.yaml).
 
@@ -68,6 +70,33 @@ Les quatre derniers sont **employés par le modèle de la chaîne de normalisati
 | Hub'Eau | API Hydrométrie v2 (OpenAPI 2.0.1) : un service, pas un standard ; champs **tels que servis**, relevés le 11/12/2026 | <https://hubeau.eaufrance.fr/api/v2/hydrometrie/api-docs> |
 | STAC-DC | STAC extension `datacube`, v2.3.0 | <https://github.com/stac-extensions/datacube> |
 | STAC-FC | STAC extension `forecast`, v0.2.0 | <https://github.com/stac-extensions/forecast> |
+
+**Ajoutés le 15/12/2026**, pour la section [Géo-carto](#géo-carto--unité-administrative-identifiant-édition-nomenclature-droits). Même convention : chaque texte est cité dans l'édition lue ; « p. » est le rang de la page dans le PDF.
+
+| Sigle | Référentiel, édition | Source |
+|---|---|---|
+| TG AU | INSPIRE D2.8.I.4, Data Specification on Administrative Units – Technical Guidelines, v3.2.0 (31/01/2024) | <https://inspire-mif.github.io/technical-guidelines/data/au/dataspecification_au.pdf> |
+| TG LC | INSPIRE D2.8.II.2, Data Specification on Land Cover – Technical Guidelines, v3.1.0 (31/01/2024) | <https://inspire-mif.github.io/technical-guidelines/data/lc/dataspecification_lc.pdf> |
+| GP OAPIF | INSPIRE Good Practice, *Setting up an INSPIRE Download service based on the OGC API – Features standard* | <https://github.com/INSPIRE-MIF/gp-ogc-api-features> |
+| DCAT-AP 3 | DCAT Application Profile for data portals in Europe, 3.0.0 | <https://semiceu.github.io/DCAT-AP/releases/3.0.0/> |
+| GeoDCAT-AP 3 | GeoDCAT-AP, 3.0.0 | <https://semiceu.github.io/GeoDCAT-AP/releases/3.0.0/> |
+| OAF2 | OGC API – Features – Part 2: Coordinate Reference Systems by Reference, OGC 18-058r1, version 1.0.1 | <https://docs.ogc.org/is/18-058r1/18-058r1.html> |
+| WFS 2.0.2 | OGC Web Feature Service 2.0 Interface Standard, OGC 09-025r2, version 2.0.2 | <https://docs.ogc.org/is/09-025r2/09-025r2.html> |
+| GPKG 1.4 | OGC GeoPackage Encoding Standard, version 1.4 | <https://www.geopackage.org/spec140/index.html> |
+| RFC 7946 | IETF, *The GeoJSON Format* (août 2016) | <https://www.rfc-editor.org/rfc/rfc7946> |
+| GeoParquet 1.1 | GeoParquet, version 1.1.0 (19/06/2024) | <https://github.com/opengeospatial/geoparquet/blob/v1.1.0/format-specs/geoparquet.md> |
+| GeoParquet 2.0 | GeoParquet, version 2.0.0 (05/11/2026) ; texte lu : branche `main` au 14/12/2026, qui se déclare 2.0.0 | <https://github.com/opengeospatial/geoparquet/blob/main/format-specs/geoparquet.md> |
+| FGB | FlatGeobuf, schéma `header.fbs`, branche `master` au 14/12/2026 | <https://github.com/flatgeobuf/flatgeobuf/blob/master/src/fbs/header.fbs> |
+| MVT 2.1 | Mapbox Vector Tile Specification, version 2.1 | <https://github.com/mapbox/vector-tile-spec/tree/master/2.1> |
+| TileJSON 3 | TileJSON, version 3.0.0 | <https://github.com/mapbox/tilejson-spec/tree/master/3.0.0> |
+| STAC-CL | STAC extension `classification`, branche `main` au 14/12/2026 | <https://github.com/stac-extensions/classification> |
+| STAC-PJ | STAC extension `projection`, branche `main` au 14/12/2026 | <https://github.com/stac-extensions/projection> |
+| ODbL 1.0 | Open Data Commons Open Database License, version 1.0 | <https://opendatacommons.org/licenses/odbl/1-0/> |
+| OSMF-CG | OpenStreetMap Foundation, *Licence/Community Guidelines* : *Collective Database* (entérinée le 17/06/2016), *Horizontal Map Layers*, *Substantial*, *Produced Work* (entérinées le 06/06/2014), *Geocoding* | <https://osmfoundation.org/wiki/Licence/Community_Guidelines> |
+| OSMF-AG | OpenStreetMap Foundation, *Licence/Attribution Guidelines* (adoptées le 25/06/2021) | <https://osmfoundation.org/wiki/Licence/Attribution_Guidelines> |
+| LO 2.0 | Licence Ouverte / Open Licence, version 2.0 (Etalab) | <https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf> |
+| CDLA-P 2.0 | Community Data License Agreement – Permissive, version 2.0 | <https://cdla.dev/permissive-2-0/> |
+| IGN | Géoplateforme, WFS 2.0 et téléchargement : un service, pas un standard ; champs **tels que servis**, relevés les 14 et 15/12/2026 | <https://data.geopf.fr/wfs/ows?SERVICE=WFS&REQUEST=GetCapabilities> |
 
 ## Classes
 
@@ -134,6 +163,47 @@ Il ne remplace pas `Distribution`, qui dit **où aller chercher** ; un granule
 est ce qu'on rapporte. Et « paquet » reste employé pour désigner un produit
 **nommé** du producteur — le paquet SP1, le paquet HP1 —, où le mot est le
 sien et ne prête pas à confusion.
+
+### Format d'une distribution — modèle, encodage, conteneur, emballage
+
+*Ajouté le 14/12/2026.* « Format » recouvre quatre notions, et GeoPackage
+pousse à les confondre : son nom évoque un emballage, sa norme se range parmi
+les encodages, et son fichier est un conteneur. DCAT 3 les sépare.
+
+| Notion | Ce qu'elle fixe | Exemple vecteur | DCAT 3 |
+|---|---|---|---|
+| **modèle** | ce qu'est une donnée : entité, géométrie, attributs | *Simple Features*, commun à GeoPackage, GeoParquet et aux géométries simples CF | `dcterms:conformsTo`, §6.8.15 — « the model, schema, ontology, view or profile that this representation of a dataset conforms to », « a complementary concern to the media-type or format » |
+| **encodage** | comment la géométrie s'écrit en octets | GeoPackageBinary (en-tête `GP` puis WKB) ; WKB ou GeoArrow pour GeoParquet | avec le conteneur, `dcat:mediaType` (type IANA) ou `dcterms:format`, §6.8.16-17 |
+| **conteneur** | le fichier qui range tables, métadonnées et index | base SQLite ; fichier Parquet ; fichier HDF5 pour NetCDF-4 | idem |
+| **emballage** | le regroupement de fichiers pour le transfert | ZIP, TAR, 7z, BagIt | `dcat:packageFormat`, §6.8.19 ; la compression : `dcat:compressFormat`, §6.8.18 |
+
+**GeoPackage est un encodage dans un conteneur, pas un emballage.** OGC le
+classe *Encoding Standard* ; son introduction le dit « a platform-independent
+SQLite database file », et sa clause 2.1.3.1.1 (exigence 19) impose l'encodage
+GeoPackageBinary des géométries. Un GPKG peut en revanche voyager **dans** un
+emballage : une archive `.7z` qui contient un `.gpkg` relève de deux
+propriétés DCAT distinctes, `dcat:packageFormat` pour l'archive et
+`dcat:mediaType` pour ce qu'elle contient. GeoParquet suit le même partage :
+une convention d'encodage — « Geometry columns MUST be encoded as WKB or
+using the single-geometry type encodings based on the GeoArrow
+specification » — dans le conteneur Parquet.
+
+**Ce qui en découle.** Comparer GeoPackage, GeoParquet et les géométries
+simples CF ne revient pas à comparer trois modèles : le modèle est le même.
+On compare ce que chaque encodage et chaque conteneur gardent de ce modèle, et
+où chacun range la licence.
+
+**Écart, 14/12/2026.** `Distribution` ne porte que `media_type`, en face de
+`dcat:mediaType`. Il n'a aucun champ pour `dcat:packageFormat` ni pour
+`dcat:compressFormat` : une distribution servie en archive doit nommer soit
+l'archive, soit son contenu, et perd l'autre.
+
+Sources : W3C, *Data Catalog Vocabulary (DCAT) – Version 3*, §6.8.15 à
+§6.8.19, <https://www.w3.org/TR/vocab-dcat-3/> ; OGC 12-128r19,
+*GeoPackage Encoding Standard* 1.4.0, introduction et §2.1.3.1.1,
+<https://docs.ogc.org/is/12-128r19/12-128r19.html> ; *GeoParquet* 1.1.0,
+« Geometry columns », <https://geoparquet.org/releases/>. Que NetCDF-4 soit
+un fichier HDF5 : [formats-de-sortie](formats-de-sortie.md), §1.
 
 ## Imagerie — emprise, acquisition, bande
 
@@ -479,6 +549,58 @@ Mesurés par recherche dans le texte de l'édition citée.
 - **Aucune étendue verticale imposée par INSPIRE.** `EX_VerticalExtent`
   n'apparaît dans aucun des six textes INSPIRE lus ; le CRS, composante
   verticale comprise, se déclare par `referenceSystemInfo` (TG EL p. 146).
+
+## Géo-carto — unité administrative, identifiant, édition, nomenclature, droits
+
+Ajouté le 15/12/2026, même régime que la section précédente :
+correspondances lues dans les textes de l'édition citée, **colonne X10
+vide**, « — » quand le texte lu ne porte pas la notion, « non lu » quand
+aucun texte de la colonne n'a été lu pour elle. La colonne IGN dit ce que le
+service **sert**, pas ce qu'un standard prescrit.
+
+| Notion | X10 | INSPIRE | DCAT-AP / GeoDCAT-AP | OGC API Features, WFS, GeoPackage | Formats d'échange | STAC | IGN, tel que servi |
+|---|---|---|---|---|---|---|---|
+| unité administrative | | `AdministrativeUnit` ; `nationalCode`, « thematic identifier corresponding to the national administrative codes » ; `nationalLevel`, niveau dans la hiérarchie nationale (TG AU §5.4.2.1.2, p. 51 ; p. 36) | non lu pour cette notion | — | — | non lu | Admin Express `commune` : `code_insee`, `code_insee_du_departement`, `code_siren`, `statut` |
+| identifiant d'objet | | `inspireId`, « external object identifier … published by the responsible body » (TG LC p. 54) | — | chemin `/collections/{collectionId}/items/{featureId}` (OAF1 §7.1) | GeoJSON : un identifiant usuel « SHOULD be included » sous `id` (RFC 7946 §3.2) ; MVT : `id` facultatif par objet, « SHOULD be unique » dans la couche (MVT 2.1 §4.2) ; GeoParquet : aucun champ réservé, il est « RECOMMENDED » de désigner la colonne d'identifiant dans des métadonnées clé/valeur propres (GeoParquet 2.0, *Feature identifiers*) ; FGB : aucun champ réservé, une colonne peut être marquée `primary_key` (table `Column`) | non lu | `cleabs`, chaîne de 24 caractères (`COMMUNE_0000000000097601`) |
+| version d'un objet | | `beginLifespanVersion`, « date and time at which this version of the spatial object was inserted or changed » (TG AU §5.4.2.1.1, p. 47, fiche *AdministrativeBoundary* ; §5.2.7, p. 32) | — | — | — | non lu | `date_creation`, `date_modification` (BD TOPO) |
+| **édition d'un jeu** (millésime) | | non lu | `dcat:version`, `adms:versionNotes`, `dcat:hasVersion`, `dcat:inSeries` (DCAT-AP 3, *Quick Reference*) | `gpkg_contents.last_change`, « should be treated as informative » (GPKG 1.4 §1.1.3.1.2) | TileJSON : `version`, numéro semver **des tuiles**, facultatif (§3.17) | non lu | dans le **nom** du livrable (`…_D976_2023-03-15`) et dans une table propre au produit (`metadonnees_lot.titre_ressource`) ; aucun champ d'édition dans l'objet servi par WFS |
+| CRS de stockage | | au moins un CRS du registre INSPIRE par collection, recommandé (GP OAPIF §8.5, `/rec/inspire-crs/recognised-crs`) | système de référence déclaré, propriété *reference system* (GeoDCAT-AP 3) ; pas de notion de stockage | `storageCrs`, exigé quand toutes les entités d'une collection partagent un CRS (OAF2 §6.2.2, Req. 3) ; CRS84 par défaut en sortie (OAF1 §7.11, `/req/core/crs84`) ; table `gpkg_spatial_ref_sys` (GPKG 1.4 §1.1.2.1.1) | GeoParquet 1.1 : `crs` en PROJJSON, **CRS84 si absent** ; GeoParquet 2.0 : CRS porté par le type logique Parquet ; GeoJSON : CRS84, sauf accord préalable entre parties (RFC 7946 §4) ; FGB : `Crs.org`, `Crs.code` (0 = inconnu), `Crs.wkt` | `proj:code`, `proj:wkt2`, `proj:projjson` (STAC-PJ) | `gpkg_spatial_ref_sys` EPSG:4471 et, dans `metadonnees_lot`, `urn:ogc:def:crs:IGNF:1.1` `RGM04UTM38S` pour le même livrable |
+| sens des anneaux | | — | — | — | RFC 7946 : extérieur anti-horaire, mais un lecteur « SHOULD NOT reject » l'inverse (§3.1.6) ; GeoParquet 1.1 : `orientation`, absente = aucune assertion | non lu | — |
+| page, troncature | | suivre les liens `next` « is considered to meet the requirements for a download service » (GP OAPIF §8.1, NOTE 5) | — | WFS : plafond annoncé par `CountDefault` (§7.6.3.5), pagination par `next`/`previous` (§7.7.4.4.1) ; OAF1 : `limit` au-delà du maximum n'est pas une erreur (`/req/core/fc-limit-response-1`), lien `next` **recommandé** seulement (`/rec/core/fc-next-1`) | — | non lu | `CountDefault` 5000 annoncé ; au-delà, 5 000 objets rendus, **sans** `next`, en GeoJSON comme en GML |
+| **classe d'occupation du sol** | | `LandCoverNomenclature`, nomenclature de référence selon ISO 19144-2 (TG LC §5.4.2.1.1) ; `LandCoverValue` = `class` + `coveredPercentage` (§5.5.2.2.2) ; liste `CorineValue` (§5.4.2.2.1) | — | — | — | `classification:classes`, « unique coded integer values » d'un raster ou d'une bande (STAC-CL) | RPG : la nomenclature servie comme **couche** (`codes_cultures` : `code_culture`, `libelle_culture`) |
+| **licence** du jeu | | lien vers la licence du jeu dans `/collections`, relation `license`, exigé (GP OAPIF §8.1, `/req/pre-defined/licence`) | *licence* sur la distribution ; *access rights* sur le jeu et la distribution : deux propriétés distinctes (GeoDCAT-AP 3, propriétés des classes) | lien de licence par collection, relation `license`, recommandé (OAF1 §7.13.2, `/rec/core/fc-md-license`) ; GeoPackage **peut** la porter dans un document de métadonnées, dont `md_standard_uri` nomme la structure (GPKG 1.4, *Metadata Table*) | TileJSON : `attribution`, facultatif (§3.4) ; FGB : `metadata` libre, aucun champ de licence ; MVT : — | non lu | flux Atom sans élément `rights` trouvé ; BD TOPO GPKG : licence en texte dans `metadonnees_lot` (« licence ouverte Etalab », sans version) |
+
+Une **republication** d'OCS GE en GeoParquet, hors de l'IGN, porte par objet
+deux codes — couverture `code_cs`, usage `code_us` — et un `millesime` : la
+classe y est un couple, et l'édition un attribut de l'objet.
+
+### Droits propres au vecteur
+
+Les licences ouvertes du domaine ne se distinguent pas par le droit
+d'usage mais par **ce qu'elles imposent à la sortie**.
+
+| Obligation | ODbL 1.0 | OSMF-CG, OSMF-AG | LO 2.0 | CDLA-P 2.0 |
+|---|---|---|---|---|
+| attribution | avis pour la base (§4.2) ; avis pour une œuvre produite utilisée publiquement (§4.3) | crédit à « OpenStreetMap » et mention de l'ODbL, par exemple par un lien vers la page de copyright (OSMF-AG, *Attribution text*) | source, « au moins le nom du Concédant », **et date de dernière mise à jour** (p. 1) | — |
+| partage à l'identique | toute base dérivée utilisée publiquement (§4.4) ; une œuvre produite n'en est pas une (§4.5 b) | une base **collective**, non dérivée, tant qu'un même type de données est tout OSM ou tout non-OSM dans un même découpage régional (*Collective Database*) | — | — |
+| mise à disposition | la base dérivée entière, le fichier de ses modifications ou leur méthode, **aux destinataires** (§4.6) | publier une œuvre produite oblige à publier la base (*Produced Work*) | — | le texte de la licence avec la donnée partagée (§2.1) |
+| seuil | « Substantial », défini à l'article 1 ; des extractions répétées et systématiques de parties non substantielles peuvent en constituer une | moins de 100 objets, extraction non systématique, ou zone d'au plus 1 000 habitants — une seule fois (*Substantial*) | — | — |
+
+### Ce que les textes lus ne portent pas — constats du 15/12/2026
+
+- **Aucun format d'échange vecteur lu n'a de champ de licence** :
+  GeoParquet, FlatGeobuf, MVT, GeoJSON. GeoPackage peut la porter dans un
+  document de métadonnées, dont `md_standard_uri` nomme la structure.
+- **L'édition d'un jeu n'a de champ que dans les formats de tuiles** :
+  `version` en TileJSON (§3.17) ; GeoPackage déclare informatif son seul
+  horodatage de contenu (`last_change`) ; GeoParquet, FlatGeobuf et GeoJSON
+  n'en ont pas.
+- **Aucun identifiant d'objet n'est réservé** par GeoParquet ni FlatGeobuf :
+  le premier recommande de désigner la colonne, le second permet de la
+  marquer ; GeoJSON et MVT le recommandent sous `id`.
+- **Une tuile vectorielle ne dit ni son emprise ni sa projection** : « A
+  Vector Tile SHOULD NOT contain information about its bounds and
+  projection » (MVT 2.1 §3).
 
 ## Extensions X10, sans équivalent
 

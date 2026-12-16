@@ -54,6 +54,13 @@ un chantier.
   où vivent les modèles que l'API expose dépendent de la manière dont le
   système sera exploité. Voir « Préciser la cible d'exploitation avant de
   trancher » dans [AGENTS.md](AGENTS.md).
+- **Le stockage du vecteur se tranche pour tous les domaines à la fois.**
+  Réseau hydrographique, limites maritimes, référentiels topographiques ou
+  OpenStreetMap portent le même modèle d'entités : un choix fait depuis un
+  seul domaine fixerait pour les autres le conteneur, l'emplacement de la
+  licence et la voie d'exposition, sans les avoir mesurés. Les candidats ne
+  s'opposent pas par leur modèle mais par leur encodage et leur conteneur —
+  voir [vocabulaire](docs/vocabulaire.md#format-dune-distribution--modèle-encodage-conteneur-emballage).
 - **Codecov, à réexaminer une fois, à la publication de la 1.0.0.** La
   barrière de couverture est locale et sans service tiers ; les courbes de
   tendance et le commentaire de couverture différentielle prennent leur sens
