@@ -13,7 +13,11 @@ Il joue pour X10 le rôle que [GeoDCAT-AP](https://semiceu.github.io/GeoDCAT-AP/
 
 **Révision du 15/12/2026.** La plus récente est désormais [Géo-carto](#géo-carto--unité-administrative-identifiant-édition-nomenclature-droits), du 15/12/2026, avec ses référentiels.
 
+**Révision du 16/12/2026.** La plus récente est désormais [Architecture](#architecture--architecture-fonctionnelle-cas-dusage-chaîne-fonctionnelle-forme-filière), du 16/12/2026, avec ses référentiels.
+
 Ce document couvre le vocabulaire de **catalogue** — ce que nous exposons d'un jeu de données. Celui de la **chaîne de normalisation** — les standards, leurs artefacts, les outils qui les interprètent et nos correspondances — est traité à part, dans [standards-et-outillage.md](standards-et-outillage.md), avec son modèle en [standards-et-outillage.yaml](standards-et-outillage.yaml).
+
+*Révision du 16/12/2026 : il couvre aussi le vocabulaire d'**architecture** de X10 — ce que le système fait et comment il le réalise —, dans sa section [Architecture](#architecture--architecture-fonctionnelle-cas-dusage-chaîne-fonctionnelle-forme-filière).*
 
 ## Référentiels
 
@@ -601,6 +605,91 @@ d'usage mais par **ce qu'elles imposent à la sortie**.
 - **Une tuile vectorielle ne dit ni son emprise ni sa projection** : « A
   Vector Tile SHOULD NOT contain information about its bounds and
   projection » (MVT 2.1 §3).
+
+## Architecture — architecture fonctionnelle, cas d'usage, chaîne fonctionnelle, forme, filière
+
+Ajouté le 16/12/2026. Ces termes décrivent X10 lui-même, pas un jeu de
+données. Ils sont repris de l'ingénierie système (SEBoK) quand elle les
+définit, et sinon attestés dans le domaine ou déclarés forgés.
+
+| Notion | X10 (fr) | X10 (en) | Référentiel | Combien |
+|---|---|---|---|---|
+| ce que fait X10, indépendamment des composants qui le réalisent : chercher, rapporter, traduire, étiqueter et contrôler, rendre compte, servir | **architecture fonctionnelle** | *functional architecture* | « a set of functions and their sub-functions that defines the transformations of input flows into output flows performed by the system to achieve its mission » (SEBoK, glossaire) | une |
+| un usage de X10 : ce qu'il fait pour un acteur, et comment cet acteur s'y adresse | **cas d'usage** | *use case* | « description of the behavioral requirements of a system and its interaction with a user » (ISO/IEC/IEEE 26515, repris par le glossaire SEBoK) | un par usage, ci-dessous |
+| la suite des fonctions qu'un cas d'usage parcourt, en tout ou en partie | **chaîne fonctionnelle** | *functional chain* | voisin du SEBoK : « a chain of functions that are performed as a sequence and synchronized by a set of control flows to work to achieve a global transformation of inputs into outputs », sous le nom *scenario of functions* (*Logical Architecture* §1.2). Le SEBoK n'emploie pas *functional chain*, et son scénario porte en plus la synchronisation, que la notion X10 ne retient pas. Le terme est attesté en ingénierie système à base de modèles : « A functional chain is a means to describe one specific path among all possible paths traversing the dataflow », « in a given context » (Arcadia-QA §4.5, p. 19), chacune « describing a use case » d'une capacité (§4.1, p. 16) | une par cas d'usage |
+| l'axe qui sépare les filières | **forme** | *data form*, **forgé** | le terme établi le plus proche est le *feature type* du CDM d'Unidata, auquel renvoie ACDD ; il n'est pas repris parce qu'il entre en collision avec `featureType` de CF et avec le *feature type* d'ISO 19109, une classe d'entités | — |
+| ce que l'architecture fonctionnelle fait d'une forme : format normalisé, étiquetage, voie d'exposition | **filière** | *processing chain* | mot attesté, sens différent : à l'Ifremer, « un ensemble de données cohérentes pouvant avoir en commun une thématique, un mode de collecte ou de traitement, une finalité (usages), et/ou une communauté d'utilisateurs ; et pour laquelle il existe un pilotage scientifique significatif dédié » (Ifremer-P8, p. 5) — un découpage par thème, collecte ou usage, non par forme ; *processing chain* désigne en observation de la Terre une réalisation propre à un instrument et à un niveau de produit (ESA-PC) | une par forme |
+
+**Les cas d'usage.** Notre propre vérification de bout en bout, par
+`x10-client` ; un système externe qui réutilise les paquets comme
+bibliothèque ; l'exposition des résultats par API, par `x10-api` ; un SIG
+externe qui exploite les sorties. Ils parcourent la même architecture
+fonctionnelle, mais pas par les mêmes fonctions.
+
+**Une filière se nomme par sa forme, jamais par sa source ni par son
+domaine.** Elle fixe ce qui suit l'acquisition ; l'acquisition elle-même
+reste propre à chaque source, et une filière sert plusieurs connecteurs.
+Sentinel-2, le relief, HLS et GOES-19 relèvent de la même forme, `Image`,
+par des accès différents. Les formes que X10 écrit sont celles de
+`CdmDataType`, dans `x10_models`.
+
+**Deux écarts, au 16/12/2026**, à côté de l'énoncé qu'ils démentent :
+
+- **une même forme n'a pas encore une seule voie d'exposition** : GOES-19,
+  une `Image`, n'est pas servi en COG faute de `crs_wkt`
+  ([exposition-ogc](exposition-ogc.md)) ;
+- **la frontière entre grille et image suit l'origine plus que la forme** :
+  le relief, une grille latitude-longitude, est déclaré `Image` parce qu'il
+  vient d'un raster observé servi en COG ; CF, CovJSON et ISO 19115-1 ne
+  séparent pas les deux, seul le CDM le fait.
+
+| Forme | CDM `FeatureType` (netCDF-Java 5.6), d'où ACDD 1.3 tire `cdm_data_type` | CF 1.13 | CovJSON 1.0 `domainType` (§9.10) | ISO 19115-1 `MD_SpatialRepresentationTypeCode` |
+|---|---|---|---|---|
+| grille | `GRID` ; X10 écrit `Grid` | sans `featureType` : hors géométries discrètes (chap. 9) | `Grid` | `grid` |
+| image | `IMAGE` ; X10 écrit `Image` | sans `featureType` | `Grid` | `grid` |
+| série en station | `STATION` | `featureType = timeSeries` | `PointSeries` | `vector` |
+| profil | `PROFILE` | `featureType = profile` | `VerticalProfile` | `vector` |
+| trajectoire | `TRAJECTORY` | `featureType = trajectory` | `Trajectory` | `vector` |
+| entités vectorielles | `SIMPLE_GEOMETRY` | géométries (§7.6), seules ou combinées à un `featureType` | `Point`, `MultiPoint`, `Polygon`, `MultiPolygon` ; aucune ligne | `vector` |
+
+ACDD n'énumère pas les valeurs de `cdm_data_type` : il renvoie au
+`dataType` de THREDDS, dérivé du CDM. ISO 19115-1 classe toutes ces formes
+sous `grid` ou `vector` parmi ses six codes : il ne suffit pas comme axe.
+CovJSON voit toute donnée comme une couverture, et n'a pas de type pour des
+entités attributaires.
+
+### Deux notions voisines, deux noms
+
+- **Chaîne fonctionnelle et filière.** La première suit un cas d'usage à
+  travers les fonctions ; la seconde fixe ce que ces fonctions font d'une
+  forme. Les confondre ferait croire qu'une nouvelle forme exige de
+  nouvelles fonctions, alors qu'elle exige une nouvelle filière.
+- **Filière et source.** Les « quatre chaînes »
+  d'[imagerie-et-acces-raster](imagerie-et-acces-raster.md) sont quatre
+  sources éprouvées de bout en bout, toutes de forme `Image`, et non quatre
+  filières.
+- **« La chaîne », sans qualificatif**, a trois sens dans les notes, que le
+  contexte sépare : le plus souvent l'acquisition jusqu'à l'écriture (la
+  « chaîne ETL » de `x10-connectors`) ; parfois tout ce que X10 réalise ;
+  et, dans « chaîne de normalisation », les standards et l'outillage
+  qu'elle mobilise ([standards-et-outillage](standards-et-outillage.md)).
+  Aucun n'est une filière ni une chaîne fonctionnelle.
+- **Forme et requête.** Les types de requête d'EDR — `position`, `area`,
+  `trajectory`… — sont des formes **demandées** ; une forme de X10 est
+  celle de la donnée **stockée**.
+
+### Référentiels de cette section
+
+| Sigle | Référentiel | Source |
+|---|---|---|
+| SEBoK | *Guide to the Systems Engineering Body of Knowledge*, v. 2.15 (30/11/2026) : *Logical Architecture* §1.2 ; glossaire, *Functional Architecture*, *Use Case* | <https://sebokwiki.org/wiki/Logical_Architecture>, <https://sebokwiki.org/wiki/Functional_Architecture_(glossary)>, <https://sebokwiki.org/wiki/Use_Case_(glossary)> |
+| ISO/IEC/IEEE 26515 | *Systems and software engineering — Developing user documentation in an agile environment*, 2011, cité par le glossaire SEBoK ; texte non lu | — |
+| CDM | Unidata netCDF-Java 5.6, énumération `ucar.nc2.constants.FeatureType` | <https://docs.unidata.ucar.edu/netcdf-java/5.6/javadoc/ucar/nc2/constants/FeatureType.html> |
+| CovJSON 1.0 | OGC CoverageJSON Community Standard 1.0, 21-069r2, §9.10 *Common Domain Types* | <https://docs.ogc.org/cs/21-069r2/21-069r2.html> |
+| ISO 19115-1 (codes) | catalogue de codes ISO/TC 211, `MD_SpatialRepresentationTypeCode` | <https://schemas.isotc211.org/resources/codelists/ISO19115-1.1.mcc.MD-SpatialRepresentationTypeCode/> |
+| Ifremer-P8 | Ifremer, fiche processus P8 « Recueillir et mettre à disposition des données sur le milieu marin », v4.4 (février 2023), sous-processus A, p. 5 | <https://data-sismer.ifremer.fr/rda_wcs_coretrustseal/R0-D3-ISO9001_Ifremer-P8_process_sheet_v4.4.pdf> |
+| Arcadia-QA | J.-L. Voirin, *Arcadia — Questions & Answers*, Thales, 2023, §4.1 et §4.5 | <https://mbse-capella.org/resources/arcadia-reference/Arcadia%20Q&A.pdf> |
+| ESA-PC | ESA, *Ground Processor Prototype* (MetOp, GOME-2) : « level 0-1 processing chain » | <https://www.esa.int/Applications/Observing_the_Earth/Meteorological_missions/MetOp/Ground_Processor_Prototype> |
 
 ## Extensions X10, sans équivalent
 
