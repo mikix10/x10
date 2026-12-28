@@ -38,7 +38,7 @@ dependencies = [
 # mineure : trois reglages de la configuration engendree corrigent des
 # defauts mesures sur 0.24 (`docs/exposition-ogc.md`).
 serve = [
-  "pygeoapi>=0.24,<0.25",
+  "pygeoapi>=0.24,<0.26",
   "xarray>=2025.1",
   "netCDF4>=1.7",
   # Importe sans etre declare par le fournisseur xarray de pygeoapi.

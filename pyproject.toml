@@ -47,7 +47,7 @@ dev = [
   "pyyaml>=6.0",
   # Serveur OGC API : `x10-api` le declare en extra `serve`, et l'integration
   # continue doit exercer la configuration qu'il engendre.
-  "pygeoapi>=0.24,<0.25",
+  "pygeoapi>=0.24,<0.26",
   "fsspec>=2024.1",
   "tinydb>=4.8",
   "httpx>=0.27",
